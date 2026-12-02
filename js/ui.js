@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP,
-} from './constants.js?v=10';
+} from './constants.js?v=11';
 import {
   esc, scoreClass, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=10';
-import { getListEntry } from './storage.js?v=10';
+} from './utils.js?v=11';
+import { getListEntry } from './storage.js?v=11';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -193,12 +193,6 @@ const ACCENT_THEMES = [
   { id: 'ruby',    name: 'Рубин',   grad: 'linear-gradient(135deg,#ef4444,#ec4899)' },
 ];
 
-const CARD_SIZES = [
-  { id: 'compact', label: 'Компактные' },
-  { id: 'normal',  label: 'Обычные' },
-  { id: 'large',   label: 'Крупные' },
-];
-
 export function renderAvatarInner(profile, user) {
   const av = profile?.avatar || '';
   if (/^(https?:\/\/|data:image\/)/i.test(av)) return `<img src="${esc(av)}" alt="">`;
@@ -206,122 +200,174 @@ export function renderAvatarInner(profile, user) {
   return esc(((profile?.nickname || user?.displayName || user?.email || 'А')[0] || 'А').toUpperCase());
 }
 
-function renderPersonalizationSection(profile, user) {
+function renderProfileEditDrawer(profile, user) {
   const curAccent = profile?.accent || 'indigo';
-  const curDensity = profile?.density || 'normal';
   const hasPhoto = /^(https?:\/\/|data:image\/)/i.test(profile?.avatar || '');
+  const hasBanner = /^(https?:\/\/|data:image\/)/i.test(profile?.banner || '');
   return `
-    <div class="pers-section">
-      <span class="pers-label">Аватар профиля</span>
-      <div class="avatar-upload-box">
-        <label class="avatar-pick-circle" title="Выбрать фото с устройства">
-          ${renderAvatarInner(profile, user)}
-          <span class="avatar-cam-badge" aria-hidden="true">📷</span>
-          <input type="file" id="pers-avatar-file" accept="image/*" hidden>
-        </label>
-        <div class="avatar-upload-actions">
-          <label class="btn-secondary avatar-file-btn">
-            📁 Выбрать с устройства
-            <input type="file" id="pers-avatar-file-2" accept="image/*" hidden>
-          </label>
-          ${hasPhoto ? '<button type="button" class="remove-list-btn" id="pers-avatar-clear" style="margin-left:0">Удалить фото</button>' : ''}
-          <span class="avatar-hint">Также можно поставить любого персонажа через его карточку.</span>
+    <div class="profile-editor">
+      <div class="profile-editor-head">
+        <h4>Настройка профиля</h4>
+        <button type="button" class="link-btn" id="pers-cancel">Свернуть</button>
+      </div>
+
+      <div class="profile-editor-grid">
+        <div class="pers-section">
+          <span class="pers-label">Аватар (с компьютера / телефона)</span>
+          <div class="avatar-upload-box">
+            <label class="avatar-pick-circle" title="Выбрать фото с устройства">
+              ${renderAvatarInner(profile, user)}
+              <span class="avatar-cam-badge" aria-hidden="true">📷</span>
+              <input type="file" id="pers-avatar-file" accept="image/*" hidden>
+            </label>
+            <div class="avatar-upload-actions">
+              <label class="btn-secondary avatar-file-btn">
+                📁 Выбрать фото
+                <input type="file" id="pers-avatar-file-2" accept="image/*" hidden>
+              </label>
+              ${hasPhoto ? '<button type="button" class="remove-list-btn" id="pers-avatar-clear" style="margin-left:0">Удалить фото</button>' : ''}
+            </div>
+          </div>
+        </div>
+
+        <div class="pers-section">
+          <span class="pers-label">Шапка-баннер профиля</span>
+          <div class="banner-upload-box">
+            <div class="banner-mini-prev" style="${hasBanner ? `background-image:url('${esc(profile.banner)}')` : ''}"></div>
+            <div class="avatar-upload-actions">
+              <label class="btn-secondary avatar-file-btn">
+                🖼 Загрузить баннер с устройства
+                <input type="file" id="pers-banner-file" accept="image/*" hidden>
+              </label>
+              ${hasBanner ? '<button type="button" class="remove-list-btn" id="pers-banner-clear" style="margin-left:0">Сбросить баннер</button>' : ''}
+            </div>
+          </div>
         </div>
       </div>
-    </div>
 
-    <div class="pers-section">
-      <span class="pers-label">Цветовая тема интерфейса</span>
-      <div class="accent-cards-grid">
-        ${ACCENT_THEMES.map(a => `
-          <button type="button" class="accent-card-btn ${curAccent === a.id ? 'active' : ''}" data-accent="${a.id}">
-            <span class="accent-dot" style="background:${a.grad}"></span>
-            <span>${esc(a.name)}</span>
-          </button>`).join('')}
+      <div class="pers-section">
+        <span class="pers-label">Цветовая тема сайта</span>
+        <div class="accent-cards-grid">
+          ${ACCENT_THEMES.map(a => `
+            <button type="button" class="accent-card-btn ${curAccent === a.id ? 'active' : ''}" data-accent="${a.id}">
+              <span class="accent-dot" style="background:${a.grad}"></span>
+              <span>${esc(a.name)}</span>
+            </button>`).join('')}
+        </div>
       </div>
-    </div>
 
-    <div class="pers-section">
-      <span class="pers-label">Размер карточек каталога</span>
-      <div class="density-row">
-        ${CARD_SIZES.map(sz => `
-          <button type="button" class="density-btn ${curDensity === sz.id ? 'active' : ''}" data-density="${sz.id}">${esc(sz.label)}</button>`).join('')}
+      <div class="pers-section">
+        <span class="pers-label">Никнейм и статус</span>
+        <div class="profile-inputs-row">
+          <input type="text" id="pers-nick" maxlength="28" placeholder="Введите ваш никнейм" value="${esc(profile?.nickname || '')}">
+          <input type="text" id="pers-bio" maxlength="80" placeholder="Короткий статус или девиз профиля" value="${esc(profile?.bio || '')}">
+        </div>
       </div>
-    </div>
 
-    <div class="pers-section">
-      <span class="pers-label">Никнейм и статус</span>
-      <div class="auth-form">
-        <input type="text" id="pers-nick" maxlength="28" placeholder="Ваш никнейм" value="${esc(profile?.nickname || '')}">
-        <input type="text" id="pers-bio" maxlength="70" placeholder="Короткий статус (например: Люблю фэнтези)" value="${esc(profile?.bio || '')}">
-        <button type="button" class="btn-primary" id="pers-save">Сохранить профиль</button>
+      <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
+        <button type="button" class="btn-secondary" id="pers-cancel-2">Отмена</button>
+        <button type="button" class="btn-primary" id="pers-save">Сохранить изменения</button>
       </div>
     </div>`;
 }
 
-export function renderAuthModalHTML(authState, tab = 'login', stats = { count: 0, eps: 0, avg: 0 }, profile = {}) {
-  const statsHTML = `
-    <div class="stats-strip">
-      <div class="stat-cell"><span class="stat-num">${stats.count}</span><span class="stat-lbl">Тайтлов</span></div>
-      <div class="stat-cell"><span class="stat-num">${stats.eps}</span><span class="stat-lbl">Серий</span></div>
-      <div class="stat-cell"><span class="stat-num">${stats.avg ? `★ ${stats.avg}` : '—'}</span><span class="stat-lbl">Ср. оценка</span></div>
-    </div>`;
-
-  if (authState.user) {
+export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profile = {}, editingProfile = false) {
+  if (authState.user || tab === 'profile') {
     const u = authState.user;
-    const displayName = profile?.nickname || u.displayName || u.email?.split('@')[0] || 'Пользователь';
-    const syncText = authState.sync === 'syncing' ? 'Синхронизация…'
+    const displayName = profile?.nickname || u?.displayName || u?.email?.split('@')[0] || 'Ваш профиль';
+    const hasBanner = /^(https?:\/\/|data:image\/)/i.test(profile?.banner || '');
+    const syncText = !u ? 'Локальный профиль (войдите, чтобы синхронизировать в облаке)'
+      : authState.sync === 'syncing' ? 'Синхронизация с облаком…'
       : authState.sync === 'error' ? `Ошибка синхронизации: ${authState.error || ''}`
-      : 'Профиль и списки синхронизированы ☁';
-    const isPers = tab === 'personalize';
+      : 'Профиль и списки синхронизированы в облаке ☁';
+
+    const topGenres = stats.topGenres || [];
+    const recentItems = stats.recent || [];
+
     return `
-      <h3 id="auth-title">Ваш аккаунт</h3>
-      <p class="auth-sub">${esc(syncText)}</p>
-      <div class="auth-profile-card">
-        <div class="auth-big-avatar">${renderAvatarInner(profile, u)}</div>
-        <div style="min-width:0">
-          <div style="font-weight:800;font-size:16px">${esc(displayName)}</div>
-          <div style="font-size:12px;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis">${esc(u.email)}</div>
-          ${profile?.bio ? `<div style="font-size:12px;color:var(--accent);margin-top:3px">${esc(profile.bio)}</div>` : ''}
+      <div class="profile-fullpage">
+        <div class="profile-hero-banner" style="${hasBanner ? `background-image:url('${esc(profile.banner)}')` : ''}">
+          <div class="profile-hero-fade"></div>
         </div>
-      </div>
 
-      <div class="auth-tabs" role="tablist">
-        <button type="button" class="auth-tab ${!isPers ? 'active' : ''}" data-auth-tab="profile">Профиль</button>
-        <button type="button" class="auth-tab ${isPers ? 'active' : ''}" data-auth-tab="personalize">Персонализация</button>
-      </div>
+        <div class="profile-content-wrap">
+          <div class="profile-identity-row">
+            <div class="profile-avatar-xl">${renderAvatarInner(profile, u)}</div>
+            <div class="profile-identity-text">
+              <h3 id="auth-title">${esc(displayName)}</h3>
+              ${profile?.bio ? `<p class="profile-bio">${esc(profile.bio)}</p>` : ''}
+              <p class="profile-sync-line">${esc(syncText)}</p>
+            </div>
+            <div class="profile-identity-actions">
+              <button type="button" class="btn-primary" id="pers-toggle-edit">
+                ${editingProfile ? '✕ Закрыть редактор' : '✏ Персонализировать'}
+              </button>
+              ${u ? `
+                <button class="btn-secondary" type="button" id="auth-sync-now" title="Синхронизировать с облаком">↻ Синхр.</button>
+                <button class="btn-secondary" type="button" id="auth-logout">Выйти</button>
+              ` : `
+                <button class="btn-secondary" type="button" data-auth-tab="login">Войти в аккаунт</button>
+              `}
+            </div>
+          </div>
 
-      ${isPers
-        ? renderPersonalizationSection(profile, u)
-        : `${statsHTML}
-           <div style="display:flex;gap:10px;flex-wrap:wrap">
-             <button class="btn-primary" type="button" id="auth-sync-now" style="flex:1">↻ Синхронизировать</button>
-             <button class="btn-secondary" type="button" id="auth-logout">Выйти</button>
-           </div>`}
-    `;
+          ${editingProfile ? renderProfileEditDrawer(profile, u) : ''}
+
+          <div class="profile-stats-grid">
+            <div class="stat-cell"><span class="stat-num">${stats.count || 0}</span><span class="stat-lbl">Всего тайтлов</span></div>
+            <div class="stat-cell"><span class="stat-num">${stats.watching || 0}</span><span class="stat-lbl">Смотрю</span></div>
+            <div class="stat-cell"><span class="stat-num">${stats.completed || 0}</span><span class="stat-lbl">Просмотрено</span></div>
+            <div class="stat-cell"><span class="stat-num">${stats.planned || 0}</span><span class="stat-lbl">В планах</span></div>
+            <div class="stat-cell"><span class="stat-num">${stats.eps || 0}</span><span class="stat-lbl">Серий просмотрено</span></div>
+            <div class="stat-cell"><span class="stat-num">${stats.avg ? `★ ${stats.avg}` : '—'}</span><span class="stat-lbl">Средняя оценка</span></div>
+          </div>
+
+          ${topGenres.length ? `
+            <div class="profile-block">
+              <h4>Любимые жанры</h4>
+              <div class="profile-genres-row">
+                ${topGenres.map(([g, cnt]) => `<span class="genre-chip">${esc(g)} · ${cnt}</span>`).join('')}
+              </div>
+            </div>` : ''}
+
+          ${recentItems.length ? `
+            <div class="profile-block">
+              <h4>Последние в ваших списках</h4>
+              <div class="profile-recent-grid">
+                ${recentItems.map(it => `
+                  <button type="button" class="profile-mini-card" data-profile-open="${esc(it.key)}">
+                    <img src="${esc(it.poster || PLACEHOLDER_SVG)}" alt="${esc(it.titleRu || it.title)}" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+                    <span class="pmc-info">
+                      <span class="pmc-title">${esc(it.titleRu || it.title)}</span>
+                      <span class="pmc-meta">${esc(LIST_STATUS_MAP[it.listStatus]?.label || '')}${it.userScore ? ` · ★ ${it.userScore}` : ''}</span>
+                    </span>
+                  </button>`).join('')}
+              </div>
+            </div>` : ''}
+        </div>
+      </div>`;
   }
 
   const isReg = tab === 'register';
-  const isPers = tab === 'personalize';
   return `
-    <h3 id="auth-title">${isPers ? 'Персонализация' : isReg ? 'Регистрация' : 'Вход в аккаунт'}</h3>
-    <p class="auth-sub">${isPers ? 'Настройте аватар, тему и размер карточек — после входа всё синхронизируется в облаке.' : 'Списки, оценки и персонализация автоматически сохраняются в облаке на всех устройствах.'}</p>
-    <div class="auth-tabs" style="grid-template-columns:1fr 1fr 1fr" role="tablist">
-      <button type="button" class="auth-tab ${tab === 'login' ? 'active' : ''}" data-auth-tab="login">Вход</button>
-      <button type="button" class="auth-tab ${isReg ? 'active' : ''}" data-auth-tab="register">Регистрация</button>
-      <button type="button" class="auth-tab ${isPers ? 'active' : ''}" data-auth-tab="personalize">Стиль</button>
-    </div>
-    ${isPers ? renderPersonalizationSection(profile, null) : `
+    <div class="auth-card-center">
+      <h3 id="auth-title">${isReg ? 'Регистрация' : 'Вход в аккаунт'}</h3>
+      <p class="auth-sub">Списки, оценки и персонализация профиля автоматически сохраняются в облаке на всех устройствах.</p>
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab ${!isReg ? 'active' : ''}" data-auth-tab="login">Вход</button>
+        <button type="button" class="auth-tab ${isReg ? 'active' : ''}" data-auth-tab="register">Регистрация</button>
+      </div>
       <div class="auth-error" id="auth-error" hidden></div>
       <form class="auth-form" id="auth-form">
-        ${isReg ? '<input type="text" id="auth-name" placeholder="Ваше имя или ник" autocomplete="nickname">' : ''}
+        ${isReg ? '<input type="text" id="auth-name" placeholder="Ваш никнейм" autocomplete="nickname">' : ''}
         <input type="email" id="auth-email" placeholder="Электронная почта" required autocomplete="email">
         <input type="password" id="auth-pass" placeholder="Пароль (минимум 6 символов)" required minlength="6" autocomplete="${isReg ? 'new-password' : 'current-password'}">
         <button class="btn-primary" type="submit" id="auth-submit">${isReg ? 'Создать аккаунт' : 'Войти'}</button>
       </form>
       <div class="auth-divider">или</div>
       <button class="btn-secondary" type="button" id="auth-google" style="width:100%">Войти через Google</button>
-    `}
+      <button class="link-btn" type="button" data-auth-tab="profile" style="display:block;margin:14px auto 0">Открыть локальный профиль без входа →</button>
+    </div>
   `;
 }
 

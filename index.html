@@ -11,7 +11,7 @@
   <title>АниНовинки — русский каталог аниме</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/styles.css?v=10">
+  <link rel="stylesheet" href="css/styles.css?v=11">
 </head>
 <body>
 <a class="skip" href="#main">Перейти к каталогу</a>
@@ -68,15 +68,24 @@
       <p class="heading-sub" id="head-sub">Актуальные онгоинги с датами выхода новых серий</p>
     </div>
 
-    <div class="toolbar-actions" id="filters-controls">
-      <button class="pill-btn filter-toggle-btn" id="filter-toggle" type="button" aria-expanded="false" aria-controls="filters-panel">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-          <path d="M3 6h18M6 12h12M10 18h4"></path>
-        </svg>
-        <span>Фильтры</span>
-        <span class="filter-count" id="filter-count" hidden>0</span>
-      </button>
-      <button class="reset-btn" id="f-reset" type="button" hidden>Сбросить</button>
+    <div class="toolbar-right">
+      <div class="view-switcher" id="view-switcher" role="group" aria-label="Вид отображения каталога">
+        <button type="button" class="view-btn active" data-layout="normal" title="Обычная сетка" aria-label="Обычная сетка">⊞</button>
+        <button type="button" class="view-btn" data-layout="compact" title="Компактная сетка" aria-label="Компактная сетка">▦</button>
+        <button type="button" class="view-btn" data-layout="large" title="Крупные карточки" aria-label="Крупные карточки">▣</button>
+        <button type="button" class="view-btn" data-layout="list" title="Вид списком" aria-label="Вид списком">☰</button>
+      </div>
+
+      <div class="toolbar-actions" id="filters-controls">
+        <button class="pill-btn filter-toggle-btn" id="filter-toggle" type="button" aria-expanded="false" aria-controls="filters-panel">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M3 6h18M6 12h12M10 18h4"></path>
+          </svg>
+          <span>Фильтры</span>
+          <span class="filter-count" id="filter-count" hidden>0</span>
+        </button>
+        <button class="reset-btn" id="f-reset" type="button" hidden>Сбросить</button>
+      </div>
     </div>
   </div>
 
@@ -248,6 +257,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=10"></script>
+<script type="module" src="js/app.js?v=11"></script>
 </body>
 </html>

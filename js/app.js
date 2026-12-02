@@ -1,25 +1,25 @@
 import {
   GENRES, VIEWS, LIST_STATUSES, LIST_STATUS_MAP, buildSeasonOptions,
-} from './constants.js?v=10';
-import { esc } from './utils.js?v=10';
+} from './constants.js?v=11';
+import { esc } from './utils.js?v=11';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=10';
+} from './storage.js?v=11';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=10';
+} from './api.js?v=11';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=10';
+} from './ui.js?v=11';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=10';
+} from './auth.js?v=11';
 
 // --- Состояние приложения ---
 const state = {
@@ -57,6 +57,7 @@ let sideTimer = null;
 let sideHovered = false;
 let authState = { configured: false, user: null, sync: 'local' };
 let authTab = 'login';
+let editingProfile = false;
 
 // --- DOM ---
 const $tabs = document.getElementById('tabs');
@@ -64,6 +65,7 @@ const $grid = document.getElementById('grid');
 const $schedule = document.getElementById('schedule-wrap');
 const $head = document.getElementById('head');
 const $headSub = document.getElementById('head-sub');
+const $viewSwitcher = document.getElementById('view-switcher');
 const $filtersControls = document.getElementById('filters-controls');
 const $filterToggle = document.getElementById('filter-toggle');
 const $filterCount = document.getElementById('filter-count');
@@ -144,15 +146,27 @@ function applyAccent(accent) {
   }
 }
 function applyDensity(density) {
-  if (!density || density === 'normal') {
+  const val = ['compact', 'normal', 'large', 'list'].includes(density) ? density : 'normal';
+  if (val === 'normal') {
     delete document.documentElement.dataset.density;
   } else {
-    document.documentElement.dataset.density = density;
+    document.documentElement.dataset.density = val;
   }
+  $viewSwitcher?.querySelectorAll('.view-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.layout === val);
+  });
 }
 applyTheme(getSavedTheme());
 applyAccent(userProfile.accent);
 applyDensity(userProfile.density);
+
+$viewSwitcher?.addEventListener('click', e => {
+  const btn = e.target.closest('[data-layout]');
+  if (!btn) return;
+  const layout = btn.dataset.layout;
+  setProfilePatch({ density: layout });
+  applyDensity(layout);
+});
 $themeToggle.addEventListener('click', () => {
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 });
@@ -363,6 +377,7 @@ function updateHeading() {
   const hideFilters = isMyList || isSchedule;
 
   $filtersControls.style.display = hideFilters ? 'none' : '';
+  if ($viewSwitcher) $viewSwitcher.hidden = isSchedule;
   if (hideFilters) setFiltersOpen(false);
   $mylistBar.hidden = !isMyList;
   $grid.hidden = isSchedule;
@@ -657,26 +672,46 @@ $stateActions.addEventListener('click', e => {
   if (act === 'reset-all') resetAllFilters(state.view);
 });
 
-// --- Аккаунт, персонализация и облачная синхронизация (Firebase) ---
+// --- Аккаунт, полноэкранный профиль и облачная синхронизация (Firebase) ---
 function computeUserStats() {
   const entries = Object.values(userList);
   const count = entries.length;
   let eps = 0;
   let ratedSum = 0;
   let ratedCnt = 0;
+  let watching = 0;
+  let completed = 0;
+  let planned = 0;
+  const genreCounts = new Map();
+
   for (const e of entries) {
     eps += Number(e.watchedEp) || 0;
     if (e.userScore) { ratedSum += Number(e.userScore); ratedCnt += 1; }
+    if (e.listStatus === 'watching') watching++;
+    if (e.listStatus === 'completed') completed++;
+    if (e.listStatus === 'planned') planned++;
+    for (const g of (e.genres || [])) {
+      const name = g?.ru || g;
+      if (name) genreCounts.set(name, (genreCounts.get(name) || 0) + 1);
+    }
   }
+  const topGenres = [...genreCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const recent = [...entries].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 8);
+
   return {
     count,
+    watching,
+    completed,
+    planned,
     eps,
     avg: ratedCnt ? (ratedSum / ratedCnt).toFixed(1) : 0,
+    topGenres,
+    recent,
   };
 }
 
-// Сжатие выбранного фото с устройства в лёгкий квадратный аватар (160x160)
-function compressAvatarFile(file) {
+// Сжатие выбранного фото с устройства (квадрат для аватара или широкий баннер)
+function compressImageFile(file, outW = 160, outH = 160, quality = 0.84) {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith('image/')) {
       return reject(new Error('Выберите файл изображения (JPG, PNG, WebP).'));
@@ -687,16 +722,22 @@ function compressAvatarFile(file) {
       const img = new Image();
       img.onerror = () => reject(new Error('Файл изображения повреждён.'));
       img.onload = () => {
-        const size = 160;
         const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
+        canvas.width = outW;
+        canvas.height = outH;
         const ctx = canvas.getContext('2d');
-        const side = Math.min(img.width, img.height);
-        const sx = (img.width - side) / 2;
-        const sy = (img.height - side) / 2;
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
-        resolve(canvas.toDataURL('image/jpeg', 0.84));
+        const targetRatio = outW / outH;
+        const srcRatio = img.width / img.height;
+        let sx = 0, sy = 0, sw = img.width, sh = img.height;
+        if (srcRatio > targetRatio) {
+          sw = img.height * targetRatio;
+          sx = (img.width - sw) / 2;
+        } else {
+          sh = img.width / targetRatio;
+          sy = (img.height - sh) / 2;
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+        resolve(canvas.toDataURL('image/jpeg', quality));
       };
       img.src = reader.result;
     };
@@ -727,10 +768,11 @@ function updateAuthUI() {
 
 function renderAuthModal() {
   const stats = computeUserStats();
-  if (authState.user && !['profile', 'personalize'].includes(authTab)) authTab = 'profile';
-  if (!authState.user && !['login', 'register', 'personalize'].includes(authTab)) authTab = 'login';
+  if (authState.user) authTab = 'profile';
+  const isFullProfile = Boolean(authState.user || authTab === 'profile');
+  $authModal.classList.toggle('is-full-profile', isFullProfile);
 
-  $authBody.innerHTML = renderAuthModalHTML(authState, authTab, stats, userProfile);
+  $authBody.innerHTML = renderAuthModalHTML(authState, authTab, stats, userProfile, editingProfile);
 
   const $err = document.getElementById('auth-error');
   const showAuthErr = msg => {
@@ -742,30 +784,59 @@ function renderAuthModal() {
   $authBody.querySelectorAll('[data-auth-tab]').forEach(btn => {
     btn.addEventListener('click', () => {
       authTab = btn.dataset.authTab;
+      editingProfile = false;
       renderAuthModal();
     });
   });
 
+  document.getElementById('pers-toggle-edit')?.addEventListener('click', () => {
+    editingProfile = !editingProfile;
+    renderAuthModal();
+  });
+  const closeEditor = () => { editingProfile = false; renderAuthModal(); };
+  document.getElementById('pers-cancel')?.addEventListener('click', closeEditor);
+  document.getElementById('pers-cancel-2')?.addEventListener('click', closeEditor);
+
   // Загрузка аватара с компьютера / телефона
-  const handleFilePick = async e => {
+  const handleAvatarPick = async e => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     try {
-      const dataUrl = await compressAvatarFile(file);
+      const dataUrl = await compressImageFile(file, 160, 160, 0.84);
       setProfilePatch({ avatar: dataUrl });
       updateAuthUI();
-      showToast('Аватар загружен и сохранён!');
+      showToast('Аватар загружен!');
     } catch (err) {
       showToast(err.message);
     }
   };
-  document.getElementById('pers-avatar-file')?.addEventListener('change', handleFilePick);
-  document.getElementById('pers-avatar-file-2')?.addEventListener('change', handleFilePick);
+  document.getElementById('pers-avatar-file')?.addEventListener('change', handleAvatarPick);
+  document.getElementById('pers-avatar-file-2')?.addEventListener('change', handleAvatarPick);
   document.getElementById('pers-avatar-clear')?.addEventListener('click', () => {
     setProfilePatch({ avatar: '' });
     updateAuthUI();
     showToast('Фото аватара удалено');
+  });
+
+  // Загрузка шапки-баннера профиля с компьютера
+  document.getElementById('pers-banner-file')?.addEventListener('change', async e => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 960, 320, 0.78);
+      setProfilePatch({ banner: dataUrl });
+      updateAuthUI();
+      showToast('Баннер профиля обновлён!');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+  document.getElementById('pers-banner-clear')?.addEventListener('click', () => {
+    setProfilePatch({ banner: '' });
+    updateAuthUI();
+    showToast('Баннер сброшен');
   });
 
   // Цветовая тема
@@ -778,23 +849,28 @@ function renderAuthModal() {
     });
   });
 
-  // Размер карточек каталога
-  $authBody.querySelectorAll('[data-density]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      setProfilePatch({ density: btn.dataset.density });
-      applyDensity(userProfile.density);
-      renderAuthModal();
-      showToast('Размер карточек обновлён!');
-    });
-  });
-
-  // Сохранение ника и статуса
+  // Сохранение ника и статуса (после сохранения редактор сразу сворачивается!)
   document.getElementById('pers-save')?.addEventListener('click', () => {
     const nick = document.getElementById('pers-nick')?.value.trim() || '';
     const bio = document.getElementById('pers-bio')?.value.trim() || '';
     setProfilePatch({ nickname: nick, bio });
+    editingProfile = false;
     updateAuthUI();
     showToast('Профиль сохранён!');
+  });
+
+  // Клик по последним тайтлам в профиле сразу открывает страницу аниме
+  $authBody.querySelectorAll('[data-profile-open]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const entry = getListEntry(btn.dataset.profileOpen);
+      if (!entry) return;
+      closeAuthModal();
+      const targetId = state.source === 'shiki'
+        ? (entry.shikiId || entry.malId || entry.id)
+        : (entry.alId || entry.malId || entry.id);
+      const byMalId = Boolean(state.source === 'anilist' && !entry.alId && (entry.malId || entry.shikiId));
+      openModal(state.source, targetId, true, { byMalId });
+    });
   });
 
   document.getElementById('auth-form')?.addEventListener('submit', async e => {
@@ -844,11 +920,15 @@ function renderAuthModal() {
 }
 
 function openAuthModal() {
+  editingProfile = false;
   renderAuthModal();
   $authModal.hidden = false;
+  document.body.style.overflow = 'hidden';
 }
 function closeAuthModal() {
+  editingProfile = false;
   $authModal.hidden = true;
+  if ($modal.hidden) document.body.style.overflow = '';
 }
 
 $accountBtn.addEventListener('click', openAuthModal);
