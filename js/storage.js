@@ -1,4 +1,4 @@
-import { LIST_STATUS_MAP } from './constants.js?v=11';
+import { LIST_STATUS_MAP } from './constants.js?v=12';
 
 const LIST_KEY = 'aninovinki_mylist_v2';
 const PROFILE_KEY = 'aninovinki_profile_v1';
@@ -284,6 +284,11 @@ const DEFAULT_PROFILE = {
   bio: '',
   avatar: '',
   banner: '',
+  bannerPos: 50,
+  showBanner: true,
+  showStats: true,
+  showGenres: true,
+  showRecent: true,
   accent: 'indigo',
   density: 'normal',
   updatedAt: 0,

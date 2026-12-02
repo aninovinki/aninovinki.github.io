@@ -1,25 +1,25 @@
 import {
   GENRES, VIEWS, LIST_STATUSES, LIST_STATUS_MAP, buildSeasonOptions,
-} from './constants.js?v=11';
-import { esc } from './utils.js?v=11';
+} from './constants.js?v=12';
+import { esc } from './utils.js?v=12';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=11';
+} from './storage.js?v=12';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=11';
+} from './api.js?v=12';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=11';
+} from './ui.js?v=12';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=11';
+} from './auth.js?v=12';
 
 // --- Состояние приложения ---
 const state = {
@@ -58,6 +58,7 @@ let sideHovered = false;
 let authState = { configured: false, user: null, sync: 'local' };
 let authTab = 'login';
 let editingProfile = false;
+let profileFilter = { genre: '', status: '' };
 
 // --- DOM ---
 const $tabs = document.getElementById('tabs');
@@ -695,8 +696,8 @@ function computeUserStats() {
       if (name) genreCounts.set(name, (genreCounts.get(name) || 0) + 1);
     }
   }
-  const topGenres = [...genreCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
-  const recent = [...entries].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 8);
+  const topGenres = [...genreCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
+  const all = [...entries].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
 
   return {
     count,
@@ -706,7 +707,7 @@ function computeUserStats() {
     eps,
     avg: ratedCnt ? (ratedSum / ratedCnt).toFixed(1) : 0,
     topGenres,
-    recent,
+    all,
   };
 }
 
@@ -772,7 +773,7 @@ function renderAuthModal() {
   const isFullProfile = Boolean(authState.user || authTab === 'profile');
   $authModal.classList.toggle('is-full-profile', isFullProfile);
 
-  $authBody.innerHTML = renderAuthModalHTML(authState, authTab, stats, userProfile, editingProfile);
+  $authBody.innerHTML = renderAuthModalHTML(authState, authTab, stats, userProfile, editingProfile, profileFilter);
 
   const $err = document.getElementById('auth-error');
   const showAuthErr = msg => {
@@ -797,8 +798,8 @@ function renderAuthModal() {
   document.getElementById('pers-cancel')?.addEventListener('click', closeEditor);
   document.getElementById('pers-cancel-2')?.addEventListener('click', closeEditor);
 
-  // Загрузка аватара с компьютера / телефона
-  const handleAvatarPick = async e => {
+  // Загрузка аватара по клику на круглый аватар
+  document.getElementById('pers-avatar-file')?.addEventListener('change', async e => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -810,23 +811,21 @@ function renderAuthModal() {
     } catch (err) {
       showToast(err.message);
     }
-  };
-  document.getElementById('pers-avatar-file')?.addEventListener('change', handleAvatarPick);
-  document.getElementById('pers-avatar-file-2')?.addEventListener('change', handleAvatarPick);
+  });
   document.getElementById('pers-avatar-clear')?.addEventListener('click', () => {
     setProfilePatch({ avatar: '' });
     updateAuthUI();
     showToast('Фото аватара удалено');
   });
 
-  // Загрузка шапки-баннера профиля с компьютера
+  // Загрузка шапки-баннера профиля и регулировка положения
   document.getElementById('pers-banner-file')?.addEventListener('change', async e => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file, 960, 320, 0.78);
-      setProfilePatch({ banner: dataUrl });
+      const dataUrl = await compressImageFile(file, 1100, 420, 0.8);
+      setProfilePatch({ banner: dataUrl, bannerPos: 50, showBanner: true });
       updateAuthUI();
       showToast('Баннер профиля обновлён!');
     } catch (err) {
@@ -834,10 +833,36 @@ function renderAuthModal() {
     }
   });
   document.getElementById('pers-banner-clear')?.addEventListener('click', () => {
-    setProfilePatch({ banner: '' });
+    setProfilePatch({ banner: '', bannerPos: 50 });
     updateAuthUI();
     showToast('Баннер сброшен');
   });
+
+  const $posSlider = document.getElementById('pers-banner-pos');
+  $posSlider?.addEventListener('input', () => {
+    const pos = Number($posSlider.value);
+    const valEl = document.getElementById('banner-pos-val');
+    if (valEl) valEl.textContent = `${pos}%`;
+    const hero = document.getElementById('profile-hero-banner');
+    if (hero) hero.style.backgroundPosition = `center ${pos}%`;
+    const mini = $authBody.querySelector('.banner-mini-prev');
+    if (mini) mini.style.backgroundPosition = `center ${pos}%`;
+  });
+  $posSlider?.addEventListener('change', () => {
+    setProfilePatch({ bannerPos: Number($posSlider.value) });
+  });
+
+  // Видимость блоков и картинок в профиле
+  const bindVis = (id, key) => {
+    document.getElementById(id)?.addEventListener('change', e => {
+      setProfilePatch({ [key]: e.target.checked });
+      renderAuthModal();
+    });
+  };
+  bindVis('vis-banner', 'showBanner');
+  bindVis('vis-stats', 'showStats');
+  bindVis('vis-genres', 'showGenres');
+  bindVis('vis-recent', 'showRecent');
 
   // Цветовая тема
   $authBody.querySelectorAll('[data-accent]').forEach(btn => {
@@ -859,7 +884,59 @@ function renderAuthModal() {
     showToast('Профиль сохранён!');
   });
 
-  // Клик по последним тайтлам в профиле сразу открывает страницу аниме
+  // Фильтр по любимому жанру прямо в профиле
+  $authBody.querySelectorAll('[data-profile-genre]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const g = btn.dataset.profileGenre;
+      profileFilter = profileFilter.genre === g ? { genre: '', status: '' } : { genre: g, status: '' };
+      renderAuthModal();
+    });
+  });
+
+  // Фильтр по статусу (клик по карточкам статистики в профиле)
+  $authBody.querySelectorAll('[data-profile-status]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const st = btn.dataset.profileStatus;
+      profileFilter = profileFilter.status === st ? { genre: '', status: '' } : { genre: '', status: st };
+      renderAuthModal();
+    });
+  });
+
+  document.getElementById('profile-filter-clear')?.addEventListener('click', () => {
+    profileFilter = { genre: '', status: '' };
+    renderAuthModal();
+  });
+
+  // Переход из жанра в профиле в общий каталог по этому жанру
+  $authBody.querySelectorAll('[data-profile-genre-catalog]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const gName = btn.dataset.profileGenreCatalog;
+      const found = GENRES.find(g => g.ru.toLowerCase() === gName.toLowerCase());
+      closeAuthModal();
+      if (state.view === 'mylist' || state.view === 'schedule') state.view = 'popular';
+      state.search = '';
+      $q.value = '';
+      syncSearchUI();
+      if (found) {
+        const gId = state.source === 'shiki' ? found.id : found.al;
+        customGenre = { source: state.source, id: gId, ru: found.ru };
+        state.genre = gId;
+      } else {
+        // Если редкий жанр — ищем id среди сохранённых записей
+        const matchObj = Object.values(userList)
+          .flatMap(it => it.genres || [])
+          .find(g => g?.ru === gName && g?.id);
+        if (matchObj) {
+          customGenre = { source: state.source, id: String(matchObj.id), ru: gName };
+          state.genre = String(matchObj.id);
+        }
+      }
+      reloadCatalog();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  // Клик по тайтлам в профиле сразу открывает страницу аниме
   $authBody.querySelectorAll('[data-profile-open]').forEach(btn => {
     btn.addEventListener('click', () => {
       const entry = getListEntry(btn.dataset.profileOpen);
@@ -921,6 +998,7 @@ function renderAuthModal() {
 
 function openAuthModal() {
   editingProfile = false;
+  profileFilter = { genre: '', status: '' };
   renderAuthModal();
   $authModal.hidden = false;
   document.body.style.overflow = 'hidden';

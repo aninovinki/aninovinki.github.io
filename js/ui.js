@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP,
-} from './constants.js?v=11';
+} from './constants.js?v=12';
 import {
   esc, scoreClass, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=11';
-import { getListEntry } from './storage.js?v=11';
+} from './utils.js?v=12';
+import { getListEntry } from './storage.js?v=12';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -204,6 +204,12 @@ function renderProfileEditDrawer(profile, user) {
   const curAccent = profile?.accent || 'indigo';
   const hasPhoto = /^(https?:\/\/|data:image\/)/i.test(profile?.avatar || '');
   const hasBanner = /^(https?:\/\/|data:image\/)/i.test(profile?.banner || '');
+  const bannerPos = Number.isFinite(Number(profile?.bannerPos)) ? Number(profile.bannerPos) : 50;
+  const showBanner = profile?.showBanner !== false;
+  const showStats = profile?.showStats !== false;
+  const showGenres = profile?.showGenres !== false;
+  const showRecent = profile?.showRecent !== false;
+
   return `
     <div class="profile-editor">
       <div class="profile-editor-head">
@@ -213,18 +219,15 @@ function renderProfileEditDrawer(profile, user) {
 
       <div class="profile-editor-grid">
         <div class="pers-section">
-          <span class="pers-label">Аватар (с компьютера / телефона)</span>
+          <span class="pers-label">Аватар (нажмите на круг, чтобы загрузить с устройства)</span>
           <div class="avatar-upload-box">
-            <label class="avatar-pick-circle" title="Выбрать фото с устройства">
+            <label class="avatar-pick-circle" title="Нажмите, чтобы выбрать фото с устройства">
               ${renderAvatarInner(profile, user)}
               <span class="avatar-cam-badge" aria-hidden="true">📷</span>
               <input type="file" id="pers-avatar-file" accept="image/*" hidden>
             </label>
             <div class="avatar-upload-actions">
-              <label class="btn-secondary avatar-file-btn">
-                📁 Выбрать фото
-                <input type="file" id="pers-avatar-file-2" accept="image/*" hidden>
-              </label>
+              <span class="avatar-hint">Кликните по аватару для выбора картинки с компьютера или телефона.</span>
               ${hasPhoto ? '<button type="button" class="remove-list-btn" id="pers-avatar-clear" style="margin-left:0">Удалить фото</button>' : ''}
             </div>
           </div>
@@ -233,15 +236,31 @@ function renderProfileEditDrawer(profile, user) {
         <div class="pers-section">
           <span class="pers-label">Шапка-баннер профиля</span>
           <div class="banner-upload-box">
-            <div class="banner-mini-prev" style="${hasBanner ? `background-image:url('${esc(profile.banner)}')` : ''}"></div>
-            <div class="avatar-upload-actions">
-              <label class="btn-secondary avatar-file-btn">
-                🖼 Загрузить баннер с устройства
-                <input type="file" id="pers-banner-file" accept="image/*" hidden>
-              </label>
-              ${hasBanner ? '<button type="button" class="remove-list-btn" id="pers-banner-clear" style="margin-left:0">Сбросить баннер</button>' : ''}
+            <label class="banner-mini-prev" title="Нажмите, чтобы загрузить баннер с устройства"
+              style="${hasBanner ? `background-image:url('${esc(profile.banner)}');background-position:center ${bannerPos}%` : ''}">
+              <span class="banner-cam-pill">🖼 Загрузить</span>
+              <input type="file" id="pers-banner-file" accept="image/*" hidden>
+            </label>
+            <div class="avatar-upload-actions" style="flex:1">
+              ${hasBanner ? `
+                <label class="pos-slider-wrap">
+                  <span>Положение: <b id="banner-pos-val">${bannerPos}%</b></span>
+                  <input type="range" id="pers-banner-pos" min="0" max="100" value="${bannerPos}">
+                </label>
+                <button type="button" class="remove-list-btn" id="pers-banner-clear" style="margin-left:0">Сбросить баннер</button>
+              ` : '<span class="avatar-hint">Нажмите на прямоугольник слева, чтобы загрузить свой баннер.</span>'}
             </div>
           </div>
+        </div>
+      </div>
+
+      <div class="pers-section">
+        <span class="pers-label">Какие блоки и картинки показывать в профиле</span>
+        <div class="toggle-chips-row">
+          <label class="toggle-chip"><input type="checkbox" id="vis-banner" ${showBanner ? 'checked' : ''}><span>Шапка-баннер</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="vis-stats" ${showStats ? 'checked' : ''}><span>Статистика</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="vis-genres" ${showGenres ? 'checked' : ''}><span>Любимые жанры</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="vis-recent" ${showRecent ? 'checked' : ''}><span>Карточки тайтлов</span></label>
         </div>
       </div>
 
@@ -271,7 +290,7 @@ function renderProfileEditDrawer(profile, user) {
     </div>`;
 }
 
-export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profile = {}, editingProfile = false) {
+export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profile = {}, editingProfile = false, profileFilter = { genre: '', status: '' }) {
   if (authState.user || tab === 'profile') {
     const u = authState.user;
     const displayName = profile?.nickname || u?.displayName || u?.email?.split('@')[0] || 'Ваш профиль';
@@ -282,13 +301,33 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
       : 'Профиль и списки синхронизированы в облаке ☁';
 
     const topGenres = stats.topGenres || [];
-    const recentItems = stats.recent || [];
+    const allItems = stats.all || stats.recent || [];
+    const activeGenre = profileFilter?.genre || '';
+    const activeStatus = profileFilter?.status || '';
+    const bannerPos = Number.isFinite(Number(profile?.bannerPos)) ? Number(profile.bannerPos) : 50;
+    const showBanner = profile?.showBanner !== false;
+    const showStats = profile?.showStats !== false;
+    const showGenres = profile?.showGenres !== false;
+    const showRecent = profile?.showRecent !== false;
+
+    let shownItems = allItems;
+    let listTitle = 'Последние в ваших списках';
+    if (activeGenre) {
+      shownItems = allItems.filter(it => (it.genres || []).some(g => (g?.ru || g) === activeGenre));
+      listTitle = `Ваши аниме в жанре «${activeGenre}» (${shownItems.length})`;
+    } else if (activeStatus) {
+      shownItems = allItems.filter(it => it.listStatus === activeStatus);
+      listTitle = `${LIST_STATUS_MAP[activeStatus]?.label || activeStatus} (${shownItems.length})`;
+    } else {
+      shownItems = allItems.slice(0, 12);
+    }
 
     return `
-      <div class="profile-fullpage">
-        <div class="profile-hero-banner" style="${hasBanner ? `background-image:url('${esc(profile.banner)}')` : ''}">
-          <div class="profile-hero-fade"></div>
-        </div>
+      <div class="profile-fullpage ${showBanner ? '' : 'no-banner'}">
+        ${showBanner ? `
+          <div class="profile-hero-banner" id="profile-hero-banner" style="${hasBanner ? `background-image:url('${esc(profile.banner)}');background-position:center ${bannerPos}%` : ''}">
+            <div class="profile-hero-fade"></div>
+          </div>` : ''}
 
         <div class="profile-content-wrap">
           <div class="profile-identity-row">
@@ -313,36 +352,58 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
 
           ${editingProfile ? renderProfileEditDrawer(profile, u) : ''}
 
-          <div class="profile-stats-grid">
-            <div class="stat-cell"><span class="stat-num">${stats.count || 0}</span><span class="stat-lbl">Всего тайтлов</span></div>
-            <div class="stat-cell"><span class="stat-num">${stats.watching || 0}</span><span class="stat-lbl">Смотрю</span></div>
-            <div class="stat-cell"><span class="stat-num">${stats.completed || 0}</span><span class="stat-lbl">Просмотрено</span></div>
-            <div class="stat-cell"><span class="stat-num">${stats.planned || 0}</span><span class="stat-lbl">В планах</span></div>
-            <div class="stat-cell"><span class="stat-num">${stats.eps || 0}</span><span class="stat-lbl">Серий просмотрено</span></div>
-            <div class="stat-cell"><span class="stat-num">${stats.avg ? `★ ${stats.avg}` : '—'}</span><span class="stat-lbl">Средняя оценка</span></div>
-          </div>
+          ${showStats ? `
+            <div class="profile-stats-grid">
+              <button type="button" class="stat-cell stat-btn ${!activeStatus && !activeGenre ? 'active' : ''}" data-profile-status="">
+                <span class="stat-num">${stats.count || 0}</span><span class="stat-lbl">Всего тайтлов</span>
+              </button>
+              <button type="button" class="stat-cell stat-btn ${activeStatus === 'watching' ? 'active' : ''}" data-profile-status="watching">
+                <span class="stat-num">${stats.watching || 0}</span><span class="stat-lbl">Смотрю</span>
+              </button>
+              <button type="button" class="stat-cell stat-btn ${activeStatus === 'completed' ? 'active' : ''}" data-profile-status="completed">
+                <span class="stat-num">${stats.completed || 0}</span><span class="stat-lbl">Просмотрено</span>
+              </button>
+              <button type="button" class="stat-cell stat-btn ${activeStatus === 'planned' ? 'active' : ''}" data-profile-status="planned">
+                <span class="stat-num">${stats.planned || 0}</span><span class="stat-lbl">В планах</span>
+              </button>
+              <div class="stat-cell"><span class="stat-num">${stats.eps || 0}</span><span class="stat-lbl">Серий просмотрено</span></div>
+              <div class="stat-cell"><span class="stat-num">${stats.avg ? `★ ${stats.avg}` : '—'}</span><span class="stat-lbl">Средняя оценка</span></div>
+            </div>` : ''}
 
-          ${topGenres.length ? `
+          ${showGenres && topGenres.length ? `
             <div class="profile-block">
-              <h4>Любимые жанры</h4>
+              <div class="profile-block-head">
+                <h4>Любимые жанры</h4>
+                <span class="section-hint">Нажмите на жанр, чтобы посмотреть ваши тайтлы</span>
+              </div>
               <div class="profile-genres-row">
-                ${topGenres.map(([g, cnt]) => `<span class="genre-chip">${esc(g)} · ${cnt}</span>`).join('')}
+                ${topGenres.map(([g, cnt]) => `
+                  <button type="button" class="genre-chip profile-genre-btn ${activeGenre === g ? 'active' : ''}" data-profile-genre="${esc(g)}">
+                    ${esc(g)} · ${cnt}
+                  </button>`).join('')}
               </div>
             </div>` : ''}
 
-          ${recentItems.length ? `
+          ${(showRecent || activeGenre || activeStatus) && allItems.length ? `
             <div class="profile-block">
-              <h4>Последние в ваших списках</h4>
-              <div class="profile-recent-grid">
-                ${recentItems.map(it => `
-                  <button type="button" class="profile-mini-card" data-profile-open="${esc(it.key)}">
-                    <img src="${esc(it.poster || PLACEHOLDER_SVG)}" alt="${esc(it.titleRu || it.title)}" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
-                    <span class="pmc-info">
-                      <span class="pmc-title">${esc(it.titleRu || it.title)}</span>
-                      <span class="pmc-meta">${esc(LIST_STATUS_MAP[it.listStatus]?.label || '')}${it.userScore ? ` · ★ ${it.userScore}` : ''}</span>
-                    </span>
-                  </button>`).join('')}
+              <div class="profile-block-head">
+                <h4>${esc(listTitle)}</h4>
+                <div style="display:flex;gap:10px;align-items:center">
+                  ${activeGenre ? `<button type="button" class="link-btn" data-profile-genre-catalog="${esc(activeGenre)}">Найти ещё в каталоге →</button>` : ''}
+                  ${(activeGenre || activeStatus) ? '<button type="button" class="link-btn" id="profile-filter-clear">✕ Сбросить</button>' : ''}
+                </div>
               </div>
+              ${shownItems.length ? `
+                <div class="profile-recent-grid">
+                  ${shownItems.map(it => `
+                    <button type="button" class="profile-mini-card" data-profile-open="${esc(it.key)}">
+                      <img src="${esc(it.poster || PLACEHOLDER_SVG)}" alt="${esc(it.titleRu || it.title)}" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+                      <span class="pmc-info">
+                        <span class="pmc-title">${esc(it.titleRu || it.title)}</span>
+                        <span class="pmc-meta">${esc(LIST_STATUS_MAP[it.listStatus]?.label || '')}${it.watchedEp ? ` · ${it.watchedEp} эп.` : ''}${it.userScore ? ` · ★ ${it.userScore}` : ''}</span>
+                      </span>
+                    </button>`).join('')}
+                </div>` : '<p class="heading-sub">В этой выборке пока нет тайтлов.</p>'}
             </div>` : ''}
         </div>
       </div>`;
