@@ -1,28 +1,28 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=22';
-import { esc } from './utils.js?v=22';
+} from './constants.js?v=23';
+import { esc } from './utils.js?v=23';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=22';
+} from './storage.js?v=23';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=22';
+} from './api.js?v=23';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=22';
+} from './ui.js?v=23';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=22';
+} from './auth.js?v=23';
 
 // --- Состояние приложения ---
 const state = {
@@ -342,38 +342,110 @@ function renderMediaUI() {
 }
 
 const MEDIA_ORDER = ['anime', 'manga', 'manhwa', 'manhua'];
-let pendingMediaFlip = null; // 'next' | 'prev' | null
+let pendingGridMotion = null; // { type: 'flip'|'wave'|'fan'|'scatter'|'vortex', dir: 'next'|'prev' }
+let tabSwitchCounter = 0;
 let flipCleanupTimer = null;
+
+const ALL_GRID_MOTION_CLASSES = [
+  'is-flip-waiting',
+  'is-flip-out-next', 'is-flip-out-prev', 'is-flip-in-next', 'is-flip-in-prev',
+  'is-tab-wave-out-next', 'is-tab-wave-out-prev', 'is-tab-wave-in-next', 'is-tab-wave-in-prev',
+  'is-tab-fan-out', 'is-tab-fan-in',
+  'is-tab-scatter-out', 'is-tab-scatter-in',
+  'is-tab-vortex-out', 'is-tab-vortex-in',
+];
 
 function clearGridFlipClasses() {
   clearTimeout(flipCleanupTimer);
-  $grid.classList.remove('is-flip-waiting', 'is-flip-out-next', 'is-flip-out-prev', 'is-flip-in-next', 'is-flip-in-prev');
+  $grid.classList.remove(...ALL_GRID_MOTION_CLASSES);
+  $grid.querySelectorAll('li').forEach(li => {
+    if (li.style.length) {
+      li.style.removeProperty('--sx');
+      li.style.removeProperty('--sy');
+      li.style.removeProperty('--sr');
+    }
+  });
 }
 
-function triggerGridFlipIn(dir) {
-  if (!dir) return;
+function assignOrganicVectors(mode, isOut) {
+  const items = $grid.querySelectorAll(':scope > li');
+  const maxAnimated = Math.min(items.length, 18);
+  for (let i = 0; i < maxAnimated; i++) {
+    const li = items[i];
+    if (mode === 'scatter') {
+      const angle = ((i * 137.508 + (isOut ? 18 : 75)) % 360) * (Math.PI / 180);
+      const dist = isOut ? (65 + (i % 4) * 24) : (70 + (i % 5) * 22);
+      const sx = Math.round(Math.cos(angle) * dist);
+      const sy = Math.round(Math.sin(angle) * dist * 0.72);
+      const sr = Math.round(((i % 2 === 0 ? 1 : -1) * (8 + (i % 4) * 4)));
+      li.style.setProperty('--sx', `${sx}px`);
+      li.style.setProperty('--sy', `${sy}px`);
+      li.style.setProperty('--sr', `${sr}deg`);
+    } else if (mode === 'vortex') {
+      const angle = ((i * 58 + (isOut ? 0 : 120)) % 360) * (Math.PI / 180);
+      const dist = isOut ? 42 : 48;
+      li.style.setProperty('--sx', `${Math.round(Math.cos(angle) * dist)}px`);
+      li.style.setProperty('--sy', `${Math.round(Math.sin(angle) * dist)}px`);
+      li.style.setProperty('--sr', `${(i % 2 === 0 ? 1 : -1) * 15}deg`);
+    } else if (mode === 'fan') {
+      const tilt = ((i % 4) - 1.5) * 2.4;
+      li.style.setProperty('--sr', `${tilt.toFixed(1)}deg`);
+    }
+  }
+}
+
+function getMotionClass(motion, phase) {
+  const { type, dir } = motion;
+  if (type === 'flip') return `is-flip-${phase}-${dir === 'prev' ? 'prev' : 'next'}`;
+  if (type === 'wave') return `is-tab-wave-${phase}-${dir === 'prev' ? 'prev' : 'next'}`;
+  if (type === 'fan') return `is-tab-fan-${phase}`;
+  if (type === 'scatter') return `is-tab-scatter-${phase}`;
+  if (type === 'vortex') return `is-tab-vortex-${phase}`;
+  return `is-tab-wave-${phase}-next`;
+}
+
+function triggerGridMotionIn(motion) {
+  if (!motion) return;
   clearGridFlipClasses();
+  assignOrganicVectors(motion.type, false);
   void $grid.offsetWidth;
-  $grid.classList.add(dir === 'prev' ? 'is-flip-in-prev' : 'is-flip-in-next');
-  flipCleanupTimer = setTimeout(clearGridFlipClasses, 780);
+  $grid.classList.add(getMotionClass(motion, 'in'));
+  const dur = motion.type === 'scatter' || motion.type === 'vortex' ? 840 : 780;
+  flipCleanupTimer = setTimeout(clearGridFlipClasses, dur);
 }
 
-async function flipSwapGridHTML(newHtml, dir, signal = null) {
+async function flipSwapGridHTML(newHtml, motion, signal = null) {
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const hasExisting = !$grid.hidden && $grid.children.length > 0;
-  if (!dir || reduced || !hasExisting) {
+  if (!motion || reduced || !hasExisting) {
     clearGridFlipClasses();
     $grid.innerHTML = newHtml;
-    if (dir && !reduced && newHtml) triggerGridFlipIn(dir);
+    if (motion && !reduced && newHtml) triggerGridMotionIn(motion);
     return;
   }
   clearGridFlipClasses();
+  assignOrganicVectors(motion.type, true);
   void $grid.offsetWidth;
-  $grid.classList.add(dir === 'prev' ? 'is-flip-out-prev' : 'is-flip-out-next');
-  await new Promise(r => setTimeout(r, 210));
+  $grid.classList.add(getMotionClass(motion, 'out'));
+  const outMs = motion.type === 'scatter' ? 250 : motion.type === 'vortex' ? 235 : 205;
+  await new Promise(r => setTimeout(r, outMs));
   if (signal?.aborted) return;
   $grid.innerHTML = newHtml;
-  triggerGridFlipIn(dir);
+  triggerGridMotionIn(motion);
+}
+
+let sinceLastSpecial = 0;
+function pickTabMotion(dir) {
+  tabSwitchCounter += 1;
+  sinceLastSpecial += 1;
+  // Обычно плавная направленная волна или мягкий веер, а редко (примерно раз в 6–9 переключений) —
+  // неожиданная фишка: разлёт карточек по экрану или лёгкий вихрь!
+  if (sinceLastSpecial >= 5 && (Math.random() < 0.22 || sinceLastSpecial >= 9)) {
+    sinceLastSpecial = 0;
+    const special = Math.random() < 0.65 ? 'scatter' : 'vortex';
+    return { type: special, dir };
+  }
+  return { type: tabSwitchCounter % 3 === 0 ? 'fan' : 'wave', dir };
 }
 
 function setMediaSection(nextMedia, doReload = true) {
@@ -401,7 +473,7 @@ function setMediaSection(nextMedia, doReload = true) {
   populateGenres();
   if (doReload) {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    pendingMediaFlip = reduced ? null : flipDir;
+    pendingGridMotion = reduced ? null : { type: 'flip', dir: flipDir };
     reloadCatalog();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -650,10 +722,10 @@ function renderMyList() {
   }
   hideState();
   const listHtml = filtered.map(it => cardHTML(it, true, state.source)).join('');
-  if (pendingMediaFlip) {
-    const dir = pendingMediaFlip;
-    pendingMediaFlip = null;
-    flipSwapGridHTML(listHtml, dir);
+  if (pendingGridMotion) {
+    const motion = pendingGridMotion;
+    pendingGridMotion = null;
+    flipSwapGridHTML(listHtml, motion);
   } else {
     $grid.innerHTML = listHtml;
   }
@@ -744,7 +816,7 @@ async function loadPage(append = false) {
   isLoadingPage = true;
 
   hideState();
-  const smoothFlipSwap = Boolean(!append && pendingMediaFlip && !$grid.hidden && $grid.children.length > 0);
+  const smoothFlipSwap = Boolean(!append && pendingGridMotion && !$grid.hidden && $grid.children.length > 0);
   if (!append) {
     $moreWrap.hidden = true;
     clearGridFlipClasses();
@@ -776,12 +848,12 @@ async function loadPage(append = false) {
       data.items.forEach(it => cardIndex.set(it.key, it));
       if (data.items.length) {
         const html = data.items.map(it => cardHTML(it, false)).join('');
-        if (!append && pendingMediaFlip) {
-          const dir = pendingMediaFlip;
-          pendingMediaFlip = null;
-          // Предзагружаем первые постеры во время переворота (210ms), чтобы новые карточки раскрывались сразу чёткими
+        if (!append && pendingGridMotion) {
+          const motion = pendingGridMotion;
+          pendingGridMotion = null;
+          // Предзагружаем первые постеры во время анимации выхода, чтобы новые карточки появлялись сразу чёткими
           data.items.slice(0, 8).forEach(it => { const p = new Image(); p.src = it.poster; });
-          await flipSwapGridHTML(html, dir, signal);
+          await flipSwapGridHTML(html, motion, signal);
         } else if (!append) {
           clearGridFlipClasses();
           $grid.innerHTML = html;
@@ -789,7 +861,7 @@ async function loadPage(append = false) {
           $grid.insertAdjacentHTML('beforeend', html);
         }
       } else if (!append) {
-        pendingMediaFlip = null;
+        pendingGridMotion = null;
         clearGridFlipClasses();
         $grid.innerHTML = '';
         const isNarrowTab = ['ongoing', 'season', 'anons'].includes(state.view);
@@ -895,10 +967,18 @@ function refreshCardStatusUI(key, { inPlaceOnly = false } = {}) {
 $tabs.addEventListener('click', e => {
   const btn = e.target.closest('.tab');
   if (!btn) return;
+  const nextView = btn.dataset.view;
+  if (!state.search && state.view === nextView) return;
+  const tabKeys = Object.keys(getViewsForMedia(state.media));
+  const prevIdx = tabKeys.indexOf(state.view);
+  const nextIdx = tabKeys.indexOf(nextView);
+  const dir = nextIdx < prevIdx ? 'prev' : 'next';
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  pendingGridMotion = (!reduced && nextView !== 'schedule') ? pickTabMotion(dir) : null;
   state.search = '';
   $q.value = '';
   syncSearchUI();
-  state.view = btn.dataset.view;
+  state.view = nextView;
   reloadCatalog();
 });
 

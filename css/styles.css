@@ -3198,8 +3198,113 @@ html[data-theme="light"] .theme-icon-svg .moon-stars .star {
   .grid.is-flip-in-next > li .card,
   .grid.is-flip-in-prev > li .card,
   .grid.is-flip-in-next > li .card::after,
-  .grid.is-flip-in-prev > li .card::after {
+  .grid.is-flip-in-prev > li .card::after,
+  .grid[class*="is-tab-"] > li .card {
     animation: none !important;
+  }
+}
+
+/* Dynamic Tab-Switch Motion Animations (Wave, Fan + Special Scatter & Vortex) */
+.grid[class*="is-tab-"] > li {
+  content-visibility: visible !important;
+  will-change: transform, opacity;
+}
+.grid[class*="is-tab-"] > li .card {
+  will-change: transform, opacity;
+}
+
+/* 1. Directional Wave Glide */
+.grid.is-tab-wave-out-next > li .card { animation: tabWaveOutNext 0.2s cubic-bezier(0.4, 0, 1, 1) forwards; }
+.grid.is-tab-wave-out-prev > li .card { animation: tabWaveOutPrev 0.2s cubic-bezier(0.4, 0, 1, 1) forwards; }
+.grid.is-tab-wave-in-next > li .card  { animation: tabWaveInNext 0.48s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.grid.is-tab-wave-in-prev > li .card  { animation: tabWaveInPrev 0.48s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* 2. Collector Deck Fan */
+.grid.is-tab-fan-out > li .card { animation: tabFanOut 0.22s cubic-bezier(0.4, 0, 1, 1) forwards; }
+.grid.is-tab-fan-in > li .card  { animation: tabFanIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* 3. Special WOW: Organic Scatter / Dispersal (cards run away & magnetically snap back!) */
+.grid.is-tab-scatter-out > li .card { animation: tabScatterOut 0.28s cubic-bezier(0.45, 0, 0.85, 0.35) forwards; }
+.grid.is-tab-scatter-in > li .card  { animation: tabScatterIn 0.62s cubic-bezier(0.2, 1.15, 0.36, 1) both; }
+
+/* 4. Special WOW: Orbital Vortex Swirl */
+.grid.is-tab-vortex-out > li .card { animation: tabVortexOut 0.26s cubic-bezier(0.45, 0, 0.85, 0.35) forwards; }
+.grid.is-tab-vortex-in > li .card  { animation: tabVortexIn 0.58s cubic-bezier(0.22, 1.08, 0.36, 1) both; }
+
+.grid[class*="is-tab-"][class*="-in"] > li:nth-child(2) .card  { animation-delay: 20ms; }
+.grid[class*="is-tab-"][class*="-in"] > li:nth-child(3) .card  { animation-delay: 40ms; }
+.grid[class*="is-tab-"][class*="-in"] > li:nth-child(4) .card  { animation-delay: 60ms; }
+.grid[class*="is-tab-"][class*="-in"] > li:nth-child(5) .card  { animation-delay: 78ms; }
+.grid[class*="is-tab-"][class*="-in"] > li:nth-child(6) .card  { animation-delay: 96ms; }
+.grid[class*="is-tab-"][class*="-in"] > li:nth-child(7) .card  { animation-delay: 112ms; }
+.grid[class*="is-tab-"][class*="-in"] > li:nth-child(8) .card  { animation-delay: 128ms; }
+.grid[class*="is-tab-"][class*="-in"] > li:nth-child(9) .card  { animation-delay: 142ms; }
+.grid[class*="is-tab-"][class*="-in"] > li:nth-child(n+10) .card { animation-delay: 155ms; }
+
+@keyframes tabWaveOutNext {
+  to { opacity: 0; transform: translate3d(-24px, -6px, 0) scale(0.96); }
+}
+@keyframes tabWaveOutPrev {
+  to { opacity: 0; transform: translate3d(24px, -6px, 0) scale(0.96); }
+}
+@keyframes tabWaveInNext {
+  0%   { opacity: 0; transform: translate3d(28px, 16px, 0) scale(0.95); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes tabWaveInPrev {
+  0%   { opacity: 0; transform: translate3d(-28px, 16px, 0) scale(0.95); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes tabFanOut {
+  to { opacity: 0; transform: translate3d(0, 18px, 0) rotate(var(--sr, -3deg)) scale(0.93); }
+}
+@keyframes tabFanIn {
+  0%   { opacity: 0; transform: translate3d(0, 26px, 0) rotate(var(--sr, 4deg)) scale(0.92); }
+  65%  { opacity: 1; transform: translate3d(0, -2px, 0) rotate(0deg) scale(1.01); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+}
+@keyframes tabScatterOut {
+  to {
+    opacity: 0;
+    transform: translate3d(var(--sx, 48px), var(--sy, -36px), 0) rotate(var(--sr, 12deg)) scale(0.84);
+  }
+}
+@keyframes tabScatterIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--sx, -54px), var(--sy, 42px), 0) rotate(var(--sr, -11deg)) scale(0.82);
+    box-shadow: 0 18px 34px rgba(0, 0, 0, 0.42);
+  }
+  68% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) rotate(0deg) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+@keyframes tabVortexOut {
+  to {
+    opacity: 0;
+    transform: translate3d(var(--sx, 28px), var(--sy, 22px), 0) rotate(var(--sr, 16deg)) scale(0.78);
+  }
+}
+@keyframes tabVortexIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--sx, -32px), var(--sy, -24px), 0) rotate(var(--sr, -14deg)) scale(0.8);
+    filter: brightness(1.12);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(1deg) scale(1.01);
+    filter: brightness(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    filter: brightness(1);
   }
 }
 
