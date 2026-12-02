@@ -423,21 +423,21 @@ export async function fetchCatalogPage(params, signal) {
   if (hit) return hit;
 
   const scoreNum = params.minScore ? Number(params.minScore) : 0;
-  const scoreMode = params.scoreMode || 'exact'; // 'exact' (например 1.0–1.99) или 'min' (от N и выше)
 
   let result;
   if (params.source === 'shiki') {
-    // Для точного диапазона (1★..8★) у Shikimori нет верхнего порога в API —
-    // находим кандидатов по диапазону через AniList (idMal) и подгружаем русские карточки из Shikimori!
-    if (scoreNum >= 1 && scoreNum <= 8 && scoreMode === 'exact') {
-      const alVars = buildAlVars(params, 48);
+    // Точный диапазон по звёздам (1★..8★): находим кандидатов через AniList (idMal)
+    // с калиброванным окном оценок и подгружаем русские карточки из Shikimori
+    if (scoreNum >= 1 && scoreNum <= 8) {
+      const alVars = buildAlVars(params, 50);
       if (scoreNum === 1) {
         alVars.minScore = 1;
-        alVars.maxScore = 30;
+        alVars.maxScore = 35;
         alVars.sort = ['SCORE'];
       } else {
-        alVars.minScore = Math.max(1, scoreNum * 10 - 12);
-        alVars.maxScore = Math.min(100, (scoreNum + 1) * 10 + 10);
+        alVars.minScore = Math.max(1, scoreNum * 10 - 16);
+        alVars.maxScore = Math.min(100, scoreNum * 10 + 6);
+        alVars.sort = scoreNum <= 4 ? ['SCORE'] : ['POPULARITY_DESC'];
       }
       const alData = await gqlFetch(ANILIST_API, AL_LIST_Q, alVars, signal);
       const alPage = alData.Page;
@@ -487,7 +487,7 @@ export async function fetchCatalogPage(params, signal) {
   } else {
     const vars = buildAlVars(params, PER_PAGE);
     if (scoreNum) {
-      if (scoreMode === 'exact' && scoreNum <= 8) {
+      if (scoreNum <= 8) {
         vars.minScore = scoreNum === 1 ? 1 : scoreNum * 10 - 1;
         vars.maxScore = (scoreNum + 1) * 10;
       } else {

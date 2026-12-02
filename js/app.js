@@ -29,7 +29,6 @@ const state = {
   kind: '',
   season: '',
   minScore: '',
-  scoreMode: 'exact', // 'exact' (например 1.0–1.9) или 'min' (от N и выше)
   sort: 'default',
   hasNext: false,
 };
@@ -68,7 +67,6 @@ const $fSeason = document.getElementById('f-season');
 const $fScoreStars = document.getElementById('f-score-stars');
 const $starsRow = document.getElementById('stars-row');
 const $starValueLabel = document.getElementById('star-value-label');
-const $scoreModeToggle = document.getElementById('score-mode-toggle');
 const $fSort = document.getElementById('f-sort');
 const $fReset = document.getElementById('f-reset');
 const $q = document.getElementById('q');
@@ -132,11 +130,11 @@ $themeToggle.addEventListener('click', () => {
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 });
 
-// --- Звёздный выбор оценки (1..9 ★ или Любая, режим «Точно» / «От и выше») ---
+// --- Звёздный выбор оценки (точный диапазон: 1★ = 1.0–1.9, ..., 9★ = 9.0–10) ---
 function initStarPicker() {
   $starsRow.innerHTML = Array.from({ length: 9 }, (_, idx) => {
     const val = idx + 1;
-    return `<button type="button" class="star-btn" data-score="${val}" role="radio" aria-checked="false" title="Оценка ${val} ★">
+    return `<button type="button" class="star-btn" data-score="${val}" role="radio" aria-checked="false" title="Только ${val}★">
       <span class="st-ic" aria-hidden="true">★</span><span>${val}</span>
     </button>`;
   }).join('');
@@ -151,36 +149,20 @@ function renderStarPicker(hoverVal = null) {
     anyBtn.classList.toggle('active', isAny);
     anyBtn.setAttribute('aria-checked', String(isAny));
   }
-  $scoreModeToggle.querySelectorAll('.mode-chip').forEach(ch => {
-    ch.classList.toggle('active', ch.dataset.mode === state.scoreMode);
-  });
   $starsRow.querySelectorAll('.star-btn').forEach(btn => {
     const v = Number(btn.dataset.score);
-    const isLit = state.scoreMode === 'exact'
-      ? (activeVal > 0 && v === activeVal)
-      : (activeVal > 0 && v <= activeVal);
-    btn.classList.toggle('lit', isLit);
+    btn.classList.toggle('lit', activeVal > 0 && v === activeVal);
     btn.classList.toggle('exact', selected > 0 && v === selected);
     btn.setAttribute('aria-checked', String(selected === v));
   });
   if (activeVal === 0) {
     $starValueLabel.textContent = 'Любая';
-  } else if (state.scoreMode === 'exact') {
-    $starValueLabel.textContent = activeVal === 9
-      ? '9★ и выше (9.0–10)'
-      : `Только ${activeVal}★ (${activeVal}.0–${activeVal}.9)`;
+  } else if (activeVal === 9) {
+    $starValueLabel.textContent = '9★ (9.0–10)';
   } else {
-    $starValueLabel.textContent = `От ${activeVal}.0 ★ и выше`;
+    $starValueLabel.textContent = `${activeVal}★ (${activeVal}.0–${activeVal}.9)`;
   }
 }
-
-$scoreModeToggle.addEventListener('click', e => {
-  const btn = e.target.closest('.mode-chip');
-  if (!btn || btn.dataset.mode === state.scoreMode) return;
-  state.scoreMode = btn.dataset.mode;
-  renderStarPicker();
-  if (state.minScore) reloadCatalog();
-});
 
 function setFiltersOpen(open) {
   $filtersPanel.hidden = !open;
@@ -451,30 +433,39 @@ async function loadPage(append = false) {
   }
 
   try {
-    const data = await fetchCatalogPage({
-      source: state.source,
-      view: state.view,
-      page: state.page,
-      search: state.search,
-      genre: state.genre,
-      kind: state.kind,
-      season: state.season,
-      minScore: state.minScore,
-      scoreMode: state.scoreMode,
-      sort: state.sort,
-    }, signal);
+      const data = await fetchCatalogPage({
+        source: state.source,
+        view: state.view,
+        page: state.page,
+        search: state.search,
+        genre: state.genre,
+        kind: state.kind,
+        season: state.season,
+        minScore: state.minScore,
+        sort: state.sort,
+      }, signal);
 
-    data.items.forEach(it => cardIndex.set(it.key, it));
-    if (!append) $grid.innerHTML = '';
-    if (data.items.length) {
-      $grid.insertAdjacentHTML('beforeend', data.items.map(it => cardHTML(it, false)).join(''));
-    } else if (!append) {
-      showState(
-        'Ничего не найдено',
-        'Попробуйте изменить запрос или ослабить фильтры (жанр, сезон, минимальную оценку).',
-        '<button class="btn-secondary" type="button" data-action="reset-all">Сбросить фильтры</button>'
-      );
-    }
+      data.items.forEach(it => cardIndex.set(it.key, it));
+      if (!append) $grid.innerHTML = '';
+      if (data.items.length) {
+        $grid.insertAdjacentHTML('beforeend', data.items.map(it => cardHTML(it, false)).join(''));
+      } else if (!append) {
+        const isNarrowTab = ['ongoing', 'season', 'anons'].includes(state.view);
+        if (state.minScore && isNarrowTab) {
+          showState(
+            `В разделе «${VIEWS[state.view].label}» нет аниме с оценкой ${state.minScore}★`,
+            'Такие оценки встречаются среди уже вышедших тайтлов. Можно сразу поискать эту оценку по всему каталогу.',
+            `<button class="btn-primary" type="button" data-action="search-all-catalog">Показать ${esc(state.minScore)}★ по всему каталогу</button>
+             <button class="btn-secondary" type="button" data-action="reset-all">Сбросить фильтры</button>`
+          );
+        } else {
+          showState(
+            'Ничего не найдено',
+            'Попробуйте изменить запрос или ослабить фильтры (жанр, сезон, оценку).',
+            '<button class="btn-secondary" type="button" data-action="reset-all">Сбросить фильтры</button>'
+          );
+        }
+      }
     state.hasNext = data.hasNext;
     $moreWrap.hidden = !state.hasNext;
   } catch (err) {
@@ -598,6 +589,7 @@ $stateActions.addEventListener('click', e => {
   if (act === 'retry') loadPage(state.page > 1);
   if (act === 'switch-source') setSource(state.source === 'shiki' ? 'anilist' : 'shiki');
   if (act === 'go-ongoing') { state.view = 'ongoing'; reloadCatalog(); }
+  if (act === 'search-all-catalog') { state.view = 'popular'; reloadCatalog(); }
   if (act === 'reset-all') resetAllFilters(state.view);
 });
 
@@ -777,7 +769,7 @@ $schedule.addEventListener('click', e => {
   }
 });
 
-// --- Динамический фон тайтла и интерактивные персонажи по бокам ---
+// --- Динамический передний + задний фон тайтла и высокие боковые персонажи ---
 function setAnimeBackdrop(url) {
   $animeBgImg.classList.remove('loaded');
   if (!url) {
@@ -787,6 +779,26 @@ function setAnimeBackdrop(url) {
   $animeBgImg.onload = () => $animeBgImg.classList.add('loaded');
   $animeBgImg.src = url;
   if ($animeBgImg.complete) $animeBgImg.classList.add('loaded');
+
+  // Меняем и ПЕРЕДНИЙ яркий баннер самой страницы тайтла!
+  const heroImg = document.getElementById('hero-banner-img');
+  if (heroImg && heroImg.src !== url) {
+    heroImg.classList.add('switching');
+    const pre = new Image();
+    pre.onload = () => {
+      heroImg.src = url;
+      heroImg.classList.remove('switching');
+    };
+    pre.onerror = () => heroImg.classList.remove('switching');
+    pre.src = url;
+  }
+}
+
+function stepAnimeBackdrop(delta) {
+  if (bgFrames.length <= 1) return;
+  bgIdx = (bgIdx + delta + bgFrames.length) % bgFrames.length;
+  setAnimeBackdrop(bgFrames[bgIdx]);
+  $bgDots.querySelectorAll('.bg-dot').forEach((d, i) => d.classList.toggle('active', i === bgIdx));
 }
 
 function setupAnimeBackdrop(detail, preview) {
@@ -807,7 +819,7 @@ function setupAnimeBackdrop(detail, preview) {
 
   if (bgFrames.length > 1) {
     $bgDots.innerHTML = bgFrames.map((_, i) =>
-      `<button type="button" class="bg-dot ${i === 0 ? 'active' : ''}" data-bg-idx="${i}" title="Фон ${i + 1}" aria-label="Фон ${i + 1}"></button>`
+      `<button type="button" class="bg-dot ${i === 0 ? 'active' : ''}" data-bg-idx="${i}" title="Сцена ${i + 1}" aria-label="Сцена ${i + 1}"></button>`
     ).join('');
     $bgDots.hidden = false;
   } else {
@@ -826,7 +838,7 @@ $bgDots.addEventListener('click', e => {
 
 function renderSideCharacters(characters = []) {
   const mains = characters.filter(c => c.roleRaw === 'Main');
-  const pool = (mains.length >= 2 ? mains : characters).slice(0, 6);
+  const pool = (mains.length >= 2 ? mains : characters).slice(0, 4);
   const left = [];
   const right = [];
   pool.forEach((ch, idx) => (idx % 2 === 0 ? left : right).push(ch));
@@ -834,7 +846,7 @@ function renderSideCharacters(characters = []) {
   $sideRight.innerHTML = right.map((c, i) => sideCharCardHTML(c, i)).join('');
 }
 
-// Интерактивный лёгкий параллакс боковых персонажей при движении мыши
+// Интерактивный 3D-параллакс высоких боковых персонажей при движении мыши
 let parallaxTick = false;
 $modal.addEventListener('mousemove', e => {
   if (parallaxTick || window.innerWidth <= 1280) return;
@@ -843,14 +855,16 @@ $modal.addEventListener('mousemove', e => {
     const nx = (e.clientX / window.innerWidth - 0.5) * 2;
     const ny = (e.clientY / window.innerHeight - 0.5) * 2;
     $sideLeft.querySelectorAll('.side-char-card').forEach((card, i) => {
-      const k = 7 + i * 3;
+      const k = 9 + i * 4;
       card.style.setProperty('--px', `${(-nx * k).toFixed(1)}px`);
       card.style.setProperty('--py', `${(-ny * k).toFixed(1)}px`);
+      card.style.setProperty('--ry', `${(nx * 6).toFixed(1)}deg`);
     });
     $sideRight.querySelectorAll('.side-char-card').forEach((card, i) => {
-      const k = 7 + i * 3;
+      const k = 9 + i * 4;
       card.style.setProperty('--px', `${(nx * k).toFixed(1)}px`);
       card.style.setProperty('--py', `${(-ny * k).toFixed(1)}px`);
+      card.style.setProperty('--ry', `${(-nx * 6).toFixed(1)}deg`);
     });
     parallaxTick = false;
   });
@@ -1098,6 +1112,14 @@ $modalShare.addEventListener('click', async () => {
 });
 
 $mBody.addEventListener('click', e => {
+  if (e.target.closest('#hero-prev')) {
+    stepAnimeBackdrop(-1);
+    return;
+  }
+  if (e.target.closest('#hero-next')) {
+    stepAnimeBackdrop(1);
+    return;
+  }
   const charBtn = e.target.closest('[data-open-char]');
   if (charBtn) {
     const [src, id] = charBtn.dataset.openChar.split(':');

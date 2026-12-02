@@ -1615,9 +1615,9 @@ main {
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  filter: blur(8px) saturate(1.25) brightness(0.45);
+  filter: blur(10px) saturate(1.3) brightness(0.55);
   transform: scale(1.08);
-  transition: opacity 0.6s ease;
+  transition: opacity 0.55s ease;
   animation: ambientPan 26s ease-in-out infinite alternate;
 }
 .anime-backdrop img.loaded { opacity: 1; }
@@ -1629,8 +1629,8 @@ main {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse at 50% 18%, transparent 15%, rgba(8, 10, 16, 0.72) 80%),
-    linear-gradient(to bottom, rgba(8, 10, 16, 0.52), rgba(8, 10, 16, 0.92) 78%);
+    radial-gradient(ellipse at 50% 18%, transparent 18%, rgba(8, 10, 16, 0.65) 85%),
+    linear-gradient(to bottom, rgba(8, 10, 16, 0.38), rgba(8, 10, 16, 0.88) 82%);
 }
 
 .anime-topbar {
@@ -1684,16 +1684,16 @@ main {
 .bg-dot:hover { background: rgba(255, 255, 255, 0.72); transform: scale(1.2); }
 .bg-dot.active { background: var(--accent); transform: scale(1.28); }
 
-/* 3-column immersive layout: Left Main Chars | Full Content | Right Main Chars */
+/* 3-column immersive layout: Left Tall Hero Standees | Full Content | Right Tall Hero Standees */
 .anime-stage {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 1680px;
+  max-width: 1760px;
   margin: 0 auto;
-  padding: 10px 24px 64px;
+  padding: 6px 24px 64px;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 220px;
+  grid-template-columns: 260px minmax(0, 1fr) 260px;
   gap: 24px;
   align-items: start;
 }
@@ -1701,27 +1701,62 @@ main {
 .full-sheet {
   max-width: none;
   width: 100%;
-  background: rgba(18, 22, 34, 0.82);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(16, 20, 32, 0.76);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 html[data-theme="light"] .full-sheet {
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.88);
   border-color: rgba(15, 23, 42, 0.14);
 }
 .full-sheet .hero-banner {
-  height: 270px;
+  height: 360px;
+  position: relative;
 }
+.full-sheet .hero-banner img {
+  filter: none;
+  transform: scale(1.01);
+  transition: opacity 0.35s ease, transform 0.6s var(--ease);
+}
+.full-sheet .hero-banner img.switching { opacity: 0.25; }
+.full-sheet .hero-banner::after {
+  background: linear-gradient(to top, rgba(16, 20, 32, 0.96) 2%, rgba(16, 20, 32, 0.18) 52%, transparent);
+}
+html[data-theme="light"] .full-sheet .hero-banner::after {
+  background: linear-gradient(to top, rgba(255, 255, 255, 0.96) 2%, rgba(255, 255, 255, 0.12) 52%, transparent);
+}
+.hero-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(10, 13, 20, 0.58);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 24px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  opacity: 0.78;
+  transition: opacity 0.18s, transform 0.18s, background 0.18s;
+}
+.hero-nav:hover { opacity: 1; background: rgba(10, 13, 20, 0.88); transform: translateY(-50%) scale(1.08); }
+.hero-prev { left: 16px; }
+.hero-next { right: 16px; }
 
-/* Interactive Side Character Showcases */
+/* Interactive Tall Vertical Side Character Standees */
 .side-rail {
   position: sticky;
-  top: 84px;
+  top: 80px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  perspective: 900px;
+  gap: 20px;
+  perspective: 1000px;
 }
 .side-rail:empty { display: block; min-height: 1px; }
 
@@ -1729,48 +1764,50 @@ html[data-theme="light"] .full-sheet {
   position: relative;
   display: block;
   width: 100%;
+  height: 410px;
   padding: 0;
-  border-radius: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(18, 22, 34, 0.72);
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
   overflow: hidden;
   text-align: left;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.55);
   opacity: 0;
-  transform: translate3d(var(--px, 0px), var(--py, 0px), 0);
-  transition: transform 0.25s var(--ease), border-color 0.22s, box-shadow 0.22s;
-  animation-duration: 0.55s;
+  transform: translate3d(var(--px, 0px), var(--py, 0px), 0) rotateY(var(--ry, 0deg));
+  transition: transform 0.25s var(--ease), border-color 0.22s, box-shadow 0.25s;
+  animation-duration: 0.6s;
   animation-fill-mode: forwards;
   animation-timing-function: var(--ease);
 }
 .side-left .side-char-card { animation-name: sideEnterLeft; }
 .side-right .side-char-card { animation-name: sideEnterRight; }
 @keyframes sideEnterLeft {
-  from { opacity: 0; transform: translateX(-34px) scale(0.94); }
-  to { opacity: 1; transform: translate3d(var(--px, 0px), var(--py, 0px), 0) scale(1); }
+  from { opacity: 0; transform: translateX(-44px) scale(0.92); }
+  to { opacity: 1; transform: translate3d(var(--px, 0px), var(--py, 0px), 0) rotateY(var(--ry, 0deg)) scale(1); }
 }
 @keyframes sideEnterRight {
-  from { opacity: 0; transform: translateX(34px) scale(0.94); }
-  to { opacity: 1; transform: translate3d(var(--px, 0px), var(--py, 0px), 0) scale(1); }
+  from { opacity: 0; transform: translateX(44px) scale(0.92); }
+  to { opacity: 1; transform: translate3d(var(--px, 0px), var(--py, 0px), 0) rotateY(var(--ry, 0deg)) scale(1); }
 }
 
 .side-char-card:hover {
   border-color: var(--accent);
-  box-shadow: 0 22px 48px rgba(124, 140, 255, 0.34);
-  transform: translate3d(var(--px, 0px), calc(var(--py, 0px) - 6px), 0) scale(1.03);
+  box-shadow: 0 28px 64px rgba(124, 140, 255, 0.42);
+  transform: translate3d(var(--px, 0px), calc(var(--py, 0px) - 8px), 0) scale(1.045);
 }
 .side-char-card img {
   width: 100%;
-  aspect-ratio: 3 / 4;
+  height: 100%;
   object-fit: cover;
-  transition: transform 0.4s var(--ease);
+  object-position: center top;
+  transition: transform 0.45s var(--ease);
 }
-.side-char-card:hover img { transform: scale(1.07); }
+.side-char-card:hover img { transform: scale(1.08); }
 .side-char-overlay {
   position: absolute;
   inset: auto 0 0 0;
-  padding: 36px 12px 12px;
-  background: linear-gradient(to top, rgba(8, 10, 16, 0.94) 18%, rgba(8, 10, 16, 0.45) 70%, transparent);
+  padding: 58px 14px 14px;
+  background: linear-gradient(to top, rgba(8, 10, 16, 0.96) 14%, rgba(8, 10, 16, 0.52) 60%, transparent);
 }
 .side-char-tag {
   display: inline-block;
