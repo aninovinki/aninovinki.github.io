@@ -30,25 +30,18 @@ export function cardHTML(item, showListControls = false) {
   const meta = [item.format, item.seasonRu].filter(Boolean).join(' · ');
   const genresStr = (item.genres || []).map(g => g.ru).slice(0, 3).join(' • ');
 
-  const progressBar = showListControls && entry ? (
-    st === 'planned'
-      ? `<div class="card-progress">
-          <div class="prog-info">
-            <span class="prog-ep">В планах</span>
-          </div>
-          <button class="card-remove-btn" type="button" data-remove-list="${esc(item.key)}" title="Убрать из списка">✕ Убрать</button>
-        </div>`
-      : `<div class="card-progress">
-          <div class="prog-info">
-            <span class="prog-ep">Просмотрено: ${entry.watchedEp || 0}${entry.episodes ? ` / ${entry.episodes}` : ''} эп.</span>
-            ${entry.userScore ? `<span class="prog-rate">Ваша оценка: ★ ${entry.userScore}/10</span>` : ''}
-          </div>
-          <div class="prog-btns">
-            <button class="mini-btn" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="Уменьшить серию">−</button>
-            <button class="mini-btn" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="Прибавить серию">+</button>
-          </div>
-        </div>`
-  ) : '';
+  const progressBar = showListControls && entry ? `
+    <div class="card-progress">
+      <div class="prog-info">
+        <span class="prog-ep">Серии: ${entry.watchedEp || 0}${entry.episodes ? ` / ${entry.episodes}` : ''}</span>
+        ${entry.userScore ? `<span class="prog-rate">Оценка: ★ ${entry.userScore}</span>` : ''}
+      </div>
+      <div class="prog-btns">
+        <button class="mini-btn" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="Уменьшить серию">−</button>
+        <button class="mini-btn" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="Прибавить серию">+</button>
+        <button class="card-remove-btn" type="button" data-remove-list="${esc(item.key)}" title="Убрать из списка" aria-label="Убрать из списка">✕</button>
+      </div>
+    </div>` : '';
 
   return `<li>
     <article class="card">
@@ -149,6 +142,52 @@ export function renderModalSkeleton(preview) {
     </div>`;
 }
 
+export function charCardHTML(c) {
+  return `
+    <li class="char-card">
+      <button type="button" class="char-btn"
+        data-open-char="${esc(c.source)}:${esc(c.id)}"
+        data-char-name="${esc(c.name)}"
+        data-char-role="${esc(c.roleRu)}${c.cv ? ` · сэйю: ${esc(c.cv)}` : ''}"
+        data-char-img="${esc(c.image)}"
+        aria-label="Подробнее о персонаже ${esc(c.name)}">
+        <img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+        <span class="char-name">${esc(c.name)}</span>
+        <span class="char-role ${c.roleRaw === 'Main' ? 'main' : ''}">${esc(c.roleRu)}${c.cv ? ` · ${esc(c.cv)}` : ''}</span>
+      </button>
+    </li>`;
+}
+
+export function renderCharacterSkeleton(preview) {
+  return `
+    <div class="char-layout">
+      <img class="char-portrait" src="${esc(preview?.image || PLACEHOLDER_SVG)}" alt="${esc(preview?.name || 'Персонаж')}" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+      <div class="char-info">
+        <h3 id="c-title">${esc(preview?.name || 'Загрузка…')}</h3>
+        ${preview?.role ? `<span class="char-role-pill">${esc(preview.role)}</span>` : ''}
+        <div class="modal-loading">
+          <div class="skel-line shimmer"></div>
+          <div class="skel-line shimmer"></div>
+          <div class="skel-line short shimmer"></div>
+        </div>
+      </div>
+    </div>`;
+}
+
+export function renderCharacterFull(ch, roleText = '') {
+  return `
+    <div class="char-layout">
+      <img class="char-portrait" src="${esc(ch.image)}" alt="${esc(ch.name)}" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+      <div class="char-info">
+        <h3 id="c-title">${esc(ch.name)}</h3>
+        ${ch.altNames?.length ? `<p class="orig-names">${esc(ch.altNames.join(' · '))}</p>` : ''}
+        ${roleText ? `<span class="char-role-pill">${esc(roleText)}</span>` : ''}
+        <div class="char-desc">${ch.descriptionHtml || 'Описание персонажа пока не добавлено.'}</div>
+        ${ch.externalUrl ? `<a class="btn-secondary" href="${esc(ch.externalUrl)}" target="_blank" rel="noopener noreferrer">${esc(ch.externalLabel)}</a>` : ''}
+      </div>
+    </div>`;
+}
+
 export function renderModalFull(d) {
   const entry = getListEntry(d.key);
   const listStatus = entry?.listStatus || '';
@@ -175,17 +214,8 @@ export function renderModalFull(d) {
   const visibleChars = d.characters.slice(0, 12);
   const extraCharsCount = Math.max(0, d.characters.length - 12);
 
-  const charItem = c => `
-    <li class="char-card">
-      <img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
-      <div class="char-name">${esc(c.name)}</div>
-      <div class="char-role ${c.roleRaw === 'Main' ? 'main' : ''}">${esc(c.roleRu)}${c.cv ? ` · ${esc(c.cv)}` : ''}</div>
-    </li>`;
-
   const scoreOpts = Array.from({ length: 10 }, (_, i) => 10 - i)
-    .map(n => `<option value="${n}" ${userScore === n ? 'selected' : ''}>★ ${n} / 10</option>`).join('');
-
-  const showProgress = Boolean(listStatus && listStatus !== 'planned');
+    .map(n => `<option value="${n}" ${userScore === n ? 'selected' : ''}>${n}</option>`).join('');
 
   return `
     <div class="hero-banner">
@@ -199,25 +229,30 @@ export function renderModalFull(d) {
         ${countdown ? `<div class="next-ep-pill">⏱ ${esc(countdown)}</div>` : ''}
 
         <div class="tracker-box" id="tracker-box">
-          <select id="m-list-status" aria-label="Статус в вашем списке">
-            <option value="">+ Добавить в список</option>
-            ${LIST_STATUSES.map(s => `<option value="${s.id}" ${listStatus === s.id ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
-          </select>
+          <div class="tracker-row">
+            <select id="m-list-status" aria-label="Статус в вашем списке">
+              <option value="">+ Добавить в список</option>
+              ${LIST_STATUSES.map(s => `<option value="${s.id}" ${listStatus === s.id ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
+            </select>
 
-          <div class="ep-stepper" id="m-ep-wrap" title="Сколько серий вы уже посмотрели" ${showProgress ? '' : 'hidden'}>
-            <span>Просмотрено серий:</span>
-            <button type="button" class="mini-btn" id="m-ep-dec" aria-label="Минус серия">−</button>
-            <input type="number" id="m-ep-input" min="0" ${d.episodes ? `max="${d.episodes}"` : ''} value="${watchedEp}" aria-label="Просмотрено серий">
-            ${d.episodes ? `<span>/ ${d.episodes}</span>` : ''}
-            <button type="button" class="mini-btn" id="m-ep-inc" aria-label="Плюс серия">+</button>
+            <div class="ep-stepper" id="m-ep-wrap" title="Сколько серий вы уже посмотрели" ${listStatus ? '' : 'hidden'}>
+              <span>Серии:</span>
+              <button type="button" class="mini-btn" id="m-ep-dec" aria-label="Минус серия">−</button>
+              <input type="text" inputmode="numeric" pattern="[0-9]*" id="m-ep-input" value="${watchedEp}" aria-label="Сколько серий вы уже посмотрели">
+              ${d.episodes ? `<span>/ ${d.episodes}</span>` : ''}
+              <button type="button" class="mini-btn" id="m-ep-inc" aria-label="Плюс серия">+</button>
+            </div>
+
+            <select id="m-user-score" aria-label="Ваша личная оценка" ${listStatus ? '' : 'hidden'}>
+              <option value="0">Оценка</option>
+              ${scoreOpts}
+            </select>
+
+            <button type="button" class="remove-list-btn" id="m-remove-list" ${listStatus ? '' : 'hidden'}>✕ Убрать из списка</button>
           </div>
-
-          <select id="m-user-score" aria-label="Ваша личная оценка" ${showProgress ? '' : 'hidden'}>
-            <option value="0">Без оценки</option>
-            ${scoreOpts}
-          </select>
-
-          <button type="button" class="remove-list-btn" id="m-remove-list" ${listStatus ? '' : 'hidden'}>✕ Убрать из списка</button>
+          <div class="tracker-hint" id="m-tracker-hint" ${listStatus ? '' : 'hidden'}>
+            «Серии» — ваш личный счётчик: сколько серий этого аниме вы уже посмотрели.
+          </div>
         </div>
 
         <div class="sheet-actions">
@@ -260,11 +295,14 @@ export function renderModalFull(d) {
 
     ${d.screenshots?.length ? `
       <section class="section-block">
-        <div class="section-head"><h4>Кадры из аниме</h4></div>
+        <div class="section-head">
+          <h4>Кадры из аниме (${d.screenshots.length})</h4>
+          <span class="section-hint">Откройте кадр, чтобы листать галерею</span>
+        </div>
         <div class="shots-grid">
-          ${d.screenshots.map(s => `
-            <button type="button" class="shot-btn" data-shot="${esc(s.originalUrl || s.x332Url)}" aria-label="Открыть кадр крупнее">
-              <img src="${esc(s.x332Url || s.originalUrl)}" alt="Кадр из «${esc(d.title)}»" loading="lazy" decoding="async">
+          ${d.screenshots.map((s, idx) => `
+            <button type="button" class="shot-btn" data-shot-idx="${idx}" aria-label="Открыть кадр ${idx + 1} из ${d.screenshots.length}">
+              <img src="${esc(s.x332Url || s.originalUrl)}" alt="Кадр ${idx + 1} из «${esc(d.title)}»" loading="lazy" decoding="async">
             </button>`).join('')}
         </div>
       </section>` : ''}
@@ -275,7 +313,7 @@ export function renderModalFull(d) {
           <h4>Персонажи (${d.characters.length})</h4>
           ${extraCharsCount > 0 ? `<button type="button" class="link-btn" id="show-all-chars">Показать ещё ${extraCharsCount}</button>` : ''}
         </div>
-        <ul class="chars-grid" id="chars-grid">${visibleChars.map(charItem).join('')}</ul>
+        <ul class="chars-grid" id="chars-grid">${visibleChars.map(charCardHTML).join('')}</ul>
       </section>` : ''}
   `;
 }

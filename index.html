@@ -193,10 +193,23 @@
   </div>
 </div>
 
-<!-- Лайтбокс для кадров -->
+<!-- Модальное окно персонажа -->
+<div class="modal char-modal" id="char-modal" hidden>
+  <div class="char-sheet" role="dialog" aria-modal="true" aria-labelledby="c-title">
+    <button class="circle-btn char-close" id="char-close" type="button" aria-label="Закрыть карточку персонажа">×</button>
+    <div id="c-body"></div>
+  </div>
+</div>
+
+<!-- Лайтбокс для кадров с перелистыванием -->
 <div class="lightbox" id="lightbox" hidden>
   <button class="circle-btn lb-close" id="lb-close" type="button" aria-label="Закрыть кадр">×</button>
-  <img id="lb-img" src="" alt="Кадр из аниме">
+  <button class="circle-btn lb-nav lb-prev" id="lb-prev" type="button" aria-label="Предыдущий кадр">‹</button>
+  <div class="lb-stage">
+    <img id="lb-img" src="" alt="Кадр из аниме">
+    <div class="lb-caption" id="lb-counter"></div>
+  </div>
+  <button class="circle-btn lb-nav lb-next" id="lb-next" type="button" aria-label="Следующий кадр">›</button>
 </div>
 
 <!-- Всплывающие уведомления (toast) -->

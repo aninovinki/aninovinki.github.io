@@ -6,6 +6,7 @@ import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './
 
 const listCache = new Map();
 const detailCache = new Map();
+const charCache = new Map();
 export const cardIndex = new Map();
 
 function cacheGet(map, key) {
@@ -162,6 +163,30 @@ const AL_DETAIL_Q = `
     }
   }`;
 
+const SHIKI_CHAR_Q = `
+  query ($ids: String) {
+    characters(ids: $ids, limit: 1) {
+      id
+      name
+      russian
+      japanese
+      description
+      url
+      poster { mainUrl originalUrl }
+    }
+  }`;
+
+const AL_CHAR_Q = `
+  query ($id: Int) {
+    Character(id: $id) {
+      id
+      name { full native }
+      image { large }
+      description(asHtml: false)
+      siteUrl
+    }
+  }`;
+
 async function gqlFetch(url, query, variables, signal, attempt = 0) {
   const res = await fetch(url, {
     method: 'POST',
@@ -256,7 +281,10 @@ function normalizeShikiDetail(a) {
     .sort((x, y) => (relPriority[x.relationKind] ?? 9) - (relPriority[y.relationKind] ?? 9));
 
   const chars = (a.characterRoles || [])
+    .filter(r => r.character?.id)
     .map(r => ({
+      source: 'shiki',
+      id: String(r.character.id),
       name: r.character?.russian || r.character?.name || 'Персонаж',
       roleRaw: r.rolesEn?.[0] || 'Supporting',
       roleRu: RU_ROLE[r.rolesEn?.[0]] || 'Второстепенный',
@@ -307,13 +335,17 @@ function normalizeAlDetail(m) {
     }))
     .sort((x, y) => (relPriority[x.relationKind] ?? 9) - (relPriority[y.relationKind] ?? 9));
 
-  const chars = (m.characters?.edges || []).map(e => ({
-    name: e.node?.name?.full || 'Персонаж',
-    roleRaw: e.role === 'MAIN' ? 'Main' : 'Supporting',
-    roleRu: RU_ROLE[e.role] || 'Второстепенный',
-    image: e.node?.image?.large || PLACEHOLDER_SVG,
-    cv: e.voiceActors?.[0]?.name?.full || '',
-  }));
+  const chars = (m.characters?.edges || [])
+    .filter(e => e.node?.id)
+    .map(e => ({
+      source: 'anilist',
+      id: String(e.node.id),
+      name: e.node?.name?.full || 'Персонаж',
+      roleRaw: e.role === 'MAIN' ? 'Main' : 'Supporting',
+      roleRu: RU_ROLE[e.role] || 'Второстепенный',
+      image: e.node?.image?.large || PLACEHOLDER_SVG,
+      cv: e.voiceActors?.[0]?.name?.full || '',
+    }));
 
   return {
     ...base,
@@ -473,4 +505,43 @@ export async function fetchAnimeDetail(source, id, signal) {
   }
   cacheSet(detailCache, key, detail);
   return detail;
+}
+
+export async function fetchCharacterDetail(source, id, signal) {
+  const key = `${source}:${id}`;
+  const hit = cacheGet(charCache, key);
+  if (hit) return hit;
+
+  let char;
+  if (source === 'shiki') {
+    const data = await gqlFetch(SHIKI_API, SHIKI_CHAR_Q, { ids: String(id) }, signal);
+    const raw = data.characters?.[0];
+    if (!raw) throw new Error('Персонаж не найден.');
+    char = {
+      id: String(raw.id),
+      source: 'shiki',
+      name: raw.russian || raw.name || 'Персонаж',
+      altNames: [raw.name, raw.japanese].filter(t => t && t !== (raw.russian || raw.name)),
+      image: raw.poster?.originalUrl || raw.poster?.mainUrl || PLACEHOLDER_SVG,
+      descriptionHtml: formatDescription(raw.description),
+      externalUrl: raw.url || `https://shikimori.io/characters/${raw.id}`,
+      externalLabel: 'Открыть на Shikimori ↗',
+    };
+  } else {
+    const data = await gqlFetch(ANILIST_API, AL_CHAR_Q, { id: Number(id) }, signal);
+    const raw = data.Character;
+    if (!raw) throw new Error('Персонаж не найден.');
+    char = {
+      id: String(raw.id),
+      source: 'anilist',
+      name: raw.name?.full || 'Персонаж',
+      altNames: [raw.name?.native].filter(t => t && t !== raw.name?.full),
+      image: raw.image?.large || PLACEHOLDER_SVG,
+      descriptionHtml: formatDescription(raw.description),
+      externalUrl: raw.siteUrl || `https://anilist.co/character/${raw.id}`,
+      externalLabel: 'Открыть на AniList ↗',
+    };
+  }
+  cacheSet(charCache, key, char);
+  return char;
 }

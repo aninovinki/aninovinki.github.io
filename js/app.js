@@ -7,10 +7,11 @@ import {
   getSavedTheme, saveTheme, getSavedSource, saveSource,
 } from './storage.js';
 import {
-  cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
+  cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail, fetchCharacterDetail,
 } from './api.js';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
+  charCardHTML, renderCharacterSkeleton, renderCharacterFull,
 } from './ui.js';
 
 // --- Состояние приложения ---
@@ -31,11 +32,14 @@ const state = {
 let customGenre = null;
 let listController = null;
 let modalController = null;
+let charController = null;
 let activeDetail = null;
 let modalHistory = [];
 let lastFocus = null;
 let toastTimer = null;
 let suppressHashSync = false;
+let lbShots = [];
+let lbIndex = 0;
 
 // --- DOM ---
 const $tabs = document.getElementById('tabs');
@@ -79,8 +83,13 @@ const $modal = document.getElementById('modal');
 const $modalBack = document.getElementById('modal-back');
 const $modalShare = document.getElementById('modal-share');
 const $mBody = document.getElementById('m-body');
+const $charModal = document.getElementById('char-modal');
+const $cBody = document.getElementById('c-body');
 const $lightbox = document.getElementById('lightbox');
 const $lbImg = document.getElementById('lb-img');
+const $lbCounter = document.getElementById('lb-counter');
+const $lbPrev = document.getElementById('lb-prev');
+const $lbNext = document.getElementById('lb-next');
 const $toTop = document.getElementById('to-top');
 const $toast = document.getElementById('toast');
 
@@ -692,14 +701,17 @@ function wireModalTracker(detail) {
   const $epInc = document.getElementById('m-ep-inc');
   const $scoreSel = document.getElementById('m-user-score');
   const $removeBtn = document.getElementById('m-remove-list');
+  const $hint = document.getElementById('m-tracker-hint');
   if (!$statusSel) return;
+
+  const parseEp = v => Math.max(0, parseInt(String(v).replace(/\D+/g, ''), 10) || 0);
 
   const syncTrackerUI = entry => {
     const inList = Boolean(entry);
-    const showProgress = Boolean(entry && entry.listStatus !== 'planned');
-    $epWrap.hidden = !showProgress;
-    $scoreSel.hidden = !showProgress;
+    $epWrap.hidden = !inList;
+    $scoreSel.hidden = !inList;
     $removeBtn.hidden = !inList;
+    if ($hint) $hint.hidden = !inList;
     if (entry) {
       $statusSel.value = entry.listStatus;
       $epInput.value = entry.watchedEp || 0;
@@ -725,19 +737,19 @@ function wireModalTracker(detail) {
   });
 
   $epDec.addEventListener('click', () => {
-    const cur = Number($epInput.value) || 0;
+    const cur = parseEp($epInput.value);
     const next = setListEntry(detail, { watchedEp: Math.max(0, cur - 1) });
     syncTrackerUI(next);
   });
 
   $epInc.addEventListener('click', () => {
-    const cur = Number($epInput.value) || 0;
+    const cur = parseEp($epInput.value);
     const next = setListEntry(detail, { watchedEp: cur + 1 });
     syncTrackerUI(next);
   });
 
   $epInput.addEventListener('change', () => {
-    const val = Math.max(0, Number($epInput.value) || 0);
+    const val = parseEp($epInput.value);
     const next = setListEntry(detail, { watchedEp: val });
     syncTrackerUI(next);
   });
@@ -749,6 +761,8 @@ function wireModalTracker(detail) {
 }
 
 function closeModal(updateUrl = true) {
+  closeCharacterModal();
+  closeLightbox();
   if (modalController) modalController.abort();
   $modal.hidden = true;
   $mBody.innerHTML = '';
@@ -758,6 +772,89 @@ function closeModal(updateUrl = true) {
   if (updateUrl) syncHash(null);
   lastFocus?.focus();
 }
+
+// --- Карточка персонажа ---
+async function openCharacterModal(source, id, preview) {
+  if (charController) charController.abort();
+  charController = new AbortController();
+
+  $cBody.innerHTML = renderCharacterSkeleton(preview);
+  $charModal.hidden = false;
+  document.getElementById('char-close').focus();
+
+  try {
+    const ch = await fetchCharacterDetail(source, id, charController.signal);
+    $cBody.innerHTML = renderCharacterFull(ch, preview?.role || '');
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+    $cBody.innerHTML = `
+      <div class="state-box" style="padding:36px 16px">
+        <h3>Не удалось загрузить персонажа</h3>
+        <p>${esc(err.message)}</p>
+        <button class="btn-primary" type="button" id="retry-char">Повторить</button>
+      </div>`;
+    document.getElementById('retry-char')?.addEventListener('click', () => openCharacterModal(source, id, preview));
+  }
+}
+
+function closeCharacterModal() {
+  if (charController) charController.abort();
+  $charModal.hidden = true;
+  $cBody.innerHTML = '';
+}
+
+document.getElementById('char-close').addEventListener('click', closeCharacterModal);
+$charModal.addEventListener('click', e => { if (e.target === $charModal) closeCharacterModal(); });
+
+// --- Галерея кадров с перелистыванием ---
+function showLightboxSlide(idx) {
+  if (!lbShots.length) return;
+  lbIndex = (idx + lbShots.length) % lbShots.length;
+  const shot = lbShots[lbIndex];
+  $lbImg.src = shot.originalUrl || shot.x332Url;
+  $lbCounter.textContent = lbShots.length > 1
+    ? `${lbIndex + 1} / ${lbShots.length} · ← / → для перелистывания`
+    : '1 / 1';
+  $lbPrev.hidden = lbShots.length <= 1;
+  $lbNext.hidden = lbShots.length <= 1;
+
+  // Предзагрузка следующего кадра для мгновенного перелистывания
+  if (lbShots.length > 1) {
+    const next = lbShots[(lbIndex + 1) % lbShots.length];
+    const preload = new Image();
+    preload.src = next.originalUrl || next.x332Url;
+  }
+}
+
+function openLightbox(shots, startIdx = 0) {
+  if (!shots?.length) return;
+  lbShots = shots;
+  $lightbox.hidden = false;
+  showLightboxSlide(startIdx);
+}
+
+function closeLightbox() {
+  $lightbox.hidden = true;
+  $lbImg.src = '';
+  lbShots = [];
+}
+
+$lbPrev.addEventListener('click', () => showLightboxSlide(lbIndex - 1));
+$lbNext.addEventListener('click', () => showLightboxSlide(lbIndex + 1));
+document.getElementById('lb-close').addEventListener('click', closeLightbox);
+$lightbox.addEventListener('click', e => { if (e.target === $lightbox) closeLightbox(); });
+
+// Свайп на телефонах в галерее кадров
+let touchStartX = 0;
+$lightbox.addEventListener('touchstart', e => {
+  touchStartX = e.changedTouches[0]?.clientX || 0;
+}, { passive: true });
+$lightbox.addEventListener('touchend', e => {
+  const dx = (e.changedTouches[0]?.clientX || 0) - touchStartX;
+  if (Math.abs(dx) > 45 && lbShots.length > 1) {
+    showLightboxSlide(dx < 0 ? lbIndex + 1 : lbIndex - 1);
+  }
+}, { passive: true });
 
 $modalBack.addEventListener('click', () => {
   const prev = modalHistory.pop();
@@ -775,6 +872,16 @@ $modalShare.addEventListener('click', async () => {
 });
 
 $mBody.addEventListener('click', e => {
+  const charBtn = e.target.closest('[data-open-char]');
+  if (charBtn) {
+    const [src, id] = charBtn.dataset.openChar.split(':');
+    openCharacterModal(src, id, {
+      name: charBtn.dataset.charName,
+      role: charBtn.dataset.charRole,
+      image: charBtn.dataset.charImg,
+    });
+    return;
+  }
   const relBtn = e.target.closest('[data-open-rel]');
   if (relBtn) {
     const [src, id] = relBtn.dataset.openRel.split(':');
@@ -802,20 +909,14 @@ $mBody.addEventListener('click', e => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
-  const shotBtn = e.target.closest('[data-shot]');
-  if (shotBtn) {
-    $lbImg.src = shotBtn.dataset.shot;
-    $lightbox.hidden = false;
+  const shotBtn = e.target.closest('[data-shot-idx]');
+  if (shotBtn && activeDetail?.screenshots?.length) {
+    openLightbox(activeDetail.screenshots, Number(shotBtn.dataset.shotIdx) || 0);
     return;
   }
   if (e.target.id === 'show-all-chars' && activeDetail) {
     const grid = document.getElementById('chars-grid');
-    grid.innerHTML = activeDetail.characters.map(c => `
-      <li class="char-card">
-        <img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
-        <div class="char-name">${esc(c.name)}</div>
-        <div class="char-role ${c.roleRaw === 'Main' ? 'main' : ''}">${esc(c.roleRu)}${c.cv ? ` · ${esc(c.cv)}` : ''}</div>
-      </li>`).join('');
+    grid.innerHTML = activeDetail.characters.map(charCardHTML).join('');
     e.target.remove();
   }
 });
@@ -823,16 +924,15 @@ $mBody.addEventListener('click', e => {
 document.getElementById('close').addEventListener('click', () => closeModal(true));
 $modal.addEventListener('click', e => { if (e.target === $modal) closeModal(true); });
 
-function closeLightbox() {
-  $lightbox.hidden = true;
-  $lbImg.src = '';
-}
-document.getElementById('lb-close').addEventListener('click', closeLightbox);
-$lightbox.addEventListener('click', e => { if (e.target === $lightbox) closeLightbox(); });
-
 document.addEventListener('keydown', e => {
+  if (!$lightbox.hidden) {
+    if (e.key === 'Escape') return closeLightbox();
+    if (e.key === 'ArrowLeft') return showLightboxSlide(lbIndex - 1);
+    if (e.key === 'ArrowRight') return showLightboxSlide(lbIndex + 1);
+    return;
+  }
   if (e.key === 'Escape') {
-    if (!$lightbox.hidden) return closeLightbox();
+    if (!$charModal.hidden) return closeCharacterModal();
     if (!$modal.hidden) return closeModal(true);
   }
   if (e.key === '/' && $modal.hidden && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
