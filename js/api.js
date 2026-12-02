@@ -2,8 +2,8 @@ import {
   SHIKI_API, ANILIST_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=27';
-import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=27';
+} from './constants.js?v=28';
+import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=28';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -566,7 +566,7 @@ function normalizeShikiDetail(a) {
     studios: (a.studios || []).map(s => s.name),
     genres: (a.genres || []).map(g => ({ id: g.id, ru: g.russian })),
     descriptionHtml: formatDescription(a.description),
-    externalUrl: a.url || `https://shikimori.io/animes/${a.id}`,
+    externalUrl: normalizeUrl(a.url) || `https://shikimori.io/animes/${encodeURIComponent(a.id)}`,
     externalLabel: 'Открыть на Shikimori ↗',
     videos,
     related,
@@ -637,7 +637,7 @@ function normalizeShikiMangaDetail(m) {
     studios: (m.publishers || []).map(p => p.name),
     genres: (m.genres || []).map(g => ({ id: g.id, ru: g.russian })),
     descriptionHtml: formatDescription(m.description),
-    externalUrl: m.url || `https://shikimori.io/mangas/${m.id}`,
+    externalUrl: normalizeUrl(m.url) || `https://shikimori.io/mangas/${encodeURIComponent(m.id)}`,
     externalLabel: 'Открыть на Shikimori ↗',
     videos: [],
     related,
@@ -693,7 +693,7 @@ function normalizeAlMangaDetail(m) {
     studios: [],
     genres: (m.genres || []).map(g => ({ id: g, ru: AL_GENRE_RU[g] || g })),
     descriptionHtml: formatDescription(m.description),
-    externalUrl: m.siteUrl || `https://anilist.co/manga/${m.id}`,
+    externalUrl: normalizeUrl(m.siteUrl) || `https://anilist.co/manga/${encodeURIComponent(m.id)}`,
     externalLabel: 'Открыть на AniList ↗',
     videos: [],
     related,
@@ -748,7 +748,7 @@ function normalizeAlDetail(m) {
     studios: (m.studios?.nodes || []).map(s => s.name),
     genres: (m.genres || []).map(g => ({ id: g, ru: AL_GENRE_RU[g] || g })),
     descriptionHtml: formatDescription(m.description),
-    externalUrl: m.siteUrl || `https://anilist.co/anime/${m.id}`,
+    externalUrl: normalizeUrl(m.siteUrl) || `https://anilist.co/anime/${encodeURIComponent(m.id)}`,
     externalLabel: 'Открыть на AniList ↗',
     videos,
     related,
@@ -1023,7 +1023,7 @@ export async function fetchCharacterDetail(source, id, signal) {
       altNames: [raw.name, raw.japanese].filter(t => t && t !== (raw.russian || raw.name)),
       image: raw.poster?.originalUrl || raw.poster?.mainUrl || PLACEHOLDER_SVG,
       descriptionHtml: formatDescription(raw.description),
-      externalUrl: raw.url || `https://shikimori.io/characters/${raw.id}`,
+      externalUrl: normalizeUrl(raw.url) || `https://shikimori.io/characters/${encodeURIComponent(raw.id)}`,
       externalLabel: 'Открыть на Shikimori ↗',
     };
   } else {
@@ -1037,7 +1037,7 @@ export async function fetchCharacterDetail(source, id, signal) {
       altNames: [raw.name?.native].filter(t => t && t !== raw.name?.full),
       image: raw.image?.large || PLACEHOLDER_SVG,
       descriptionHtml: formatDescription(raw.description),
-      externalUrl: raw.siteUrl || `https://anilist.co/character/${raw.id}`,
+      externalUrl: normalizeUrl(raw.siteUrl) || `https://anilist.co/character/${encodeURIComponent(raw.id)}`,
       externalLabel: 'Открыть на AniList ↗',
     };
   }

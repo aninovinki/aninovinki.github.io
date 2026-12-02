@@ -1,4 +1,8 @@
-import { LIST_STATUS_MAP } from './constants.js?v=27';
+import { LIST_STATUS_MAP } from './constants.js?v=28';
+import { safeImageUrl } from './utils.js?v=28';
+
+const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
 
 const LIST_KEY = 'aninovinki_mylist_v2';
 const PROFILE_KEY = 'aninovinki_profile_v1';
@@ -63,8 +67,9 @@ function loadInitialList() {
     const normalized = {};
     let changed = false;
     for (const [k, raw] of Object.entries(current)) {
+      if (!isSafeKey(k)) continue;
       const n = normalizeEntry(k, raw);
-      if (!n) continue;
+      if (!n || !isSafeKey(n.key)) continue;
       if (n.key !== k || !raw.addedAt || raw.titleRu === undefined) changed = true;
       const prev = normalized[n.key];
       normalized[n.key] = prev && (prev.updatedAt || 0) > (n.updatedAt || 0) ? prev : n;
@@ -110,6 +115,7 @@ export function replaceAllListEntries(remoteItems) {
   if (!remoteItems || typeof remoteItems !== 'object') return;
   for (const k of Object.keys(userList)) delete userList[k];
   for (const [k, v] of Object.entries(remoteItems)) {
+    if (!isSafeKey(k)) continue;
     if (v && v.id && v.title) {
       userList[k] = {
         ...v,
@@ -123,8 +129,9 @@ export function replaceAllListEntries(remoteItems) {
 export function mergeRemoteList(remoteItems) {
   if (!remoteItems || typeof remoteItems !== 'object') return;
   for (const [k, raw] of Object.entries(remoteItems)) {
+    if (!isSafeKey(k)) continue;
     const v = normalizeEntry(k, raw);
-    if (!v || !v.id || !v.title) continue;
+    if (!v || !isSafeKey(v.key) || !v.id || !v.title) continue;
     const local = userList[v.key];
     if (!local || (v.updatedAt || 0) > (local.updatedAt || 0)) {
       userList[v.key] = {
@@ -242,9 +249,11 @@ export async function importListFile(file) {
   }
   let count = 0;
   for (const [k, raw] of Object.entries(items)) {
+    if (!isSafeKey(k)) continue;
     if (!raw || typeof raw !== 'object' || !raw.id || !raw.title) continue;
     const status = LIST_STATUS_MAP[raw.listStatus] ? raw.listStatus : 'planned';
     const key = raw.key || k;
+    if (!isSafeKey(key)) continue;
     userList[key] = {
       key,
       source: raw.source === 'anilist' ? 'anilist' : 'shiki',
@@ -305,10 +314,9 @@ const DEFAULT_PROFILE = {
 };
 
 const rawProfile = readJSON(PROFILE_KEY, {}) || {};
-// Если раньше был сохранён эмодзи-аватар — сбрасываем его, оставляя только картинки (URL/data:image)
-if (rawProfile.avatar && !/^(https?:\/\/|data:image\/)/i.test(rawProfile.avatar)) {
-  rawProfile.avatar = '';
-}
+// Разрешаем только безопасные URL/растровые data-URL для аватара и баннера
+rawProfile.avatar = safeImageUrl(rawProfile.avatar);
+rawProfile.banner = safeImageUrl(rawProfile.banner);
 export const userProfile = {
   ...DEFAULT_PROFILE,
   ...rawProfile,

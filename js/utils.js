@@ -1,12 +1,22 @@
-import { RU_SEASON } from './constants.js?v=27';
+import { RU_SEASON } from './constants.js?v=28';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function normalizeUrl(u) {
-  if (!u) return '';
-  if (u.startsWith('//')) return 'https:' + u;
-  return /^https?:\/\//i.test(u) ? u : '';
+  if (!u || typeof u !== 'string') return '';
+  const s = u.trim();
+  if (s.startsWith('//')) return 'https:' + s;
+  return /^https?:\/\//i.test(s) ? s : '';
+}
+
+// Строгая проверка URL изображений (защита от CSS-инъекций и data:image/svg+xml)
+export function safeImageUrl(u) {
+  if (!u || typeof u !== 'string') return '';
+  const s = u.trim();
+  if (/^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+  if (/^https?:\/\/[^\s"'()<>\\`]+$/i.test(s)) return s;
+  return '';
 }
 
 // Безопасный парсер Shikimori BBCode -> HTML (HTML экранируется заранее!)
@@ -19,13 +29,13 @@ export function formatDescription(raw) {
   t = t
     .replace(/\[(?:character|anime|manga|person|ranobe)=\d+\]([\s\S]*?)\[\/(?:character|anime|manga|person|ranobe)\]/gi, '<strong>$1</strong>')
     .replace(/\[url=([^\]]+)\]([\s\S]*?)\[\/url\]/gi, (_, url, txt) => {
-      const clean = url.replace(/&amp;/g, '&');
-      return /^https?:\/\//i.test(clean)
+      const clean = normalizeUrl(url.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"'));
+      return clean
         ? `<a href="${esc(clean)}" target="_blank" rel="noopener noreferrer">${txt}</a>`
         : txt;
     })
     .replace(/\[spoiler(?:=([^\]]*))?\]([\s\S]*?)\[\/spoiler\]/gi, (_, title, body) =>
-      `<details class="spoiler"><summary>${title ? esc(title) : 'Показать спойлер'}</summary><div>${body.trim()}</div></details>`)
+      `<details class="spoiler"><summary>${title ? title : 'Показать спойлер'}</summary><div>${body.trim()}</div></details>`)
     .replace(/\[b\]([\s\S]*?)\[\/b\]/gi, '<strong>$1</strong>')
     .replace(/\[i\]([\s\S]*?)\[\/i\]/gi, '<em>$1</em>')
     .replace(/\[u\]([\s\S]*?)\[\/u\]/gi, '<u>$1</u>')
@@ -90,7 +100,7 @@ export function weekdayMon(date) {
 export const WEEKDAYS_RU = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
 
 export function scoreClass(score) {
-  if (score >= 8) return '';
+  if (score >= 8) return 'high';
   if (score >= 6.8) return 'mid';
   return 'low';
 }

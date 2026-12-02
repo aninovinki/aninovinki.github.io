@@ -1,28 +1,28 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=27';
-import { esc } from './utils.js?v=27';
+} from './constants.js?v=28';
+import { esc } from './utils.js?v=28';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=27';
+} from './storage.js?v=28';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=27';
+} from './api.js?v=28';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=27';
+} from './ui.js?v=28';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=27';
+} from './auth.js?v=28';
 
 // --- Состояние приложения ---
 const state = {
@@ -105,7 +105,6 @@ const $sourceToggle = document.getElementById('source-toggle');
 const $sourceDot = document.getElementById('source-dot');
 const $sourceLabel = document.getElementById('source-label');
 const $themeToggle = document.getElementById('theme-toggle');
-const $themeIcon = document.getElementById('theme-icon');
 const $randomBtn = document.getElementById('random-btn');
 const $randomHistoryBtn = document.getElementById('random-history-btn');
 const $historyModal = document.getElementById('random-history-modal');
@@ -665,6 +664,10 @@ function renderTabs() {
     const badge = key === 'mylist' && totalSaved > 0 ? `<span class="tab-badge">${totalSaved}</span>` : '';
     return `<button class="tab" role="tab" type="button" data-view="${key}" aria-selected="${selected}">${esc(v.label)}${badge}</button>`;
   }).join('');
+  const activeTab = $tabs.querySelector('.tab[aria-selected="true"]');
+  if (activeTab && typeof activeTab.scrollIntoView === 'function') {
+    activeTab.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' });
+  }
 }
 
 function renderListSubtabs() {
@@ -823,6 +826,7 @@ let isLoadingPage = false;
 
 function maybeTriggerInfiniteScroll() {
   if (isLoadingPage || !state.hasNext || $moreWrap.hidden) return;
+  if (!$modal.hidden || !$authModal.hidden || !$cropModal.hidden || !$historyModal.hidden) return;
   if (state.view === 'mylist' && !state.search) return;
   if (state.view === 'schedule' && !state.search) return;
   const distToBottom = document.documentElement.scrollHeight - (window.scrollY + window.innerHeight);
@@ -1771,16 +1775,35 @@ async function encodeSharePayload(obj) {
 }
 
 async function decodeSharePayload(code) {
+  if (typeof code !== 'string' || code.length > 16000) {
+    throw new Error('Ссылка слишком длинная.');
+  }
   const prefix = code.slice(0, 2);
   const b64 = prefix === 'z.' || prefix === 'p.' ? code.slice(2) : code;
   const bytes = b64UrlToBytes(b64);
+  if (bytes.length > 16384) throw new Error('Некорректный размер данных.');
   if (prefix === 'z.' && typeof DecompressionStream !== 'undefined') {
     const ds = new DecompressionStream('deflate-raw');
     const writer = ds.writable.getWriter();
     writer.write(bytes);
     writer.close();
-    const text = await new Response(ds.readable).text();
-    return JSON.parse(text);
+    const reader = ds.readable.getReader();
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 65536) {
+        await reader.cancel();
+        throw new Error('Превышен лимит размера списка.');
+      }
+      chunks.push(value);
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) { merged.set(c, offset); offset += c.byteLength; }
+    return JSON.parse(new TextDecoder().decode(merged));
   }
   return JSON.parse(new TextDecoder().decode(bytes));
 }
@@ -1892,8 +1915,8 @@ async function openSharedView(shareCode) {
 
   try {
     const parsed = await decodeSharePayload(shareCode);
-    const owner = String(parsed?.n || 'Пользователь');
-    const rawItems = Array.isArray(parsed?.i) ? parsed.i : [];
+    const owner = String(parsed?.n || 'Пользователь').slice(0, 40);
+    const rawItems = (Array.isArray(parsed?.i) ? parsed.i : []).slice(0, 150);
     sharedViewState.ownerName = owner;
     $head.textContent = `Список: ${owner}`;
     $headSub.textContent = 'Чужая коллекция — вы можете открыть любой тайтл и добавить его себе';
@@ -1903,20 +1926,20 @@ async function openSharedView(shareCode) {
     const animeIds = [];
     const mangaIds = [];
     const metaList = rawItems.map(row => {
+      if (!Array.isArray(row)) return null;
       const mt = CODE_TO_MEDIA[row[0]] || 'anime';
       const id = String(row[1] || '');
-      if (id) {
-        if (isReadMedia(mt)) mangaIds.push(id);
-        else animeIds.push(id);
-      }
+      if (!/^\d{1,10}$/.test(id)) return null;
+      if (isReadMedia(mt)) mangaIds.push(id);
+      else animeIds.push(id);
       return {
         mediaType: mt,
         id,
         listStatus: CODE_TO_ST[row[2]] || 'planned',
-        watchedEp: Number(row[3]) || 0,
-        userScore: Number(row[4]) || 0,
+        watchedEp: Math.max(0, Math.min(99999, Number(row[3]) || 0)),
+        userScore: Math.max(0, Math.min(10, Number(row[4]) || 0)),
       };
-    }).filter(x => x.id);
+    }).filter(Boolean);
 
     const fetchBatches = async (ids, isRead) => {
       const out = [];

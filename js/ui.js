@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=27';
+} from './constants.js?v=28';
 import {
-  esc, scoreClass, formatCountdown, formatLocalTime, formatDayMonth,
+  esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=27';
-import { getListEntry } from './storage.js?v=27';
+} from './utils.js?v=28';
+import { getListEntry } from './storage.js?v=28';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -208,19 +208,21 @@ const ACCENT_THEMES = [
 ];
 
 export function renderAvatarInner(profile, user) {
-  const av = profile?.avatar || '';
+  const av = safeImageUrl(profile?.avatar);
   const px = Number.isFinite(Number(profile?.avatarPosX)) ? Number(profile.avatarPosX) : 50;
   const py = Number.isFinite(Number(profile?.avatarPosY)) ? Number(profile.avatarPosY) : 50;
   const posStyle = `object-position:${px}% ${py}%`;
-  if (/^(https?:\/\/|data:image\/)/i.test(av)) return `<img src="${esc(av)}" alt="" style="${posStyle}">`;
-  if (user?.photoURL) return `<img src="${esc(user.photoURL)}" alt="" style="${posStyle}">`;
-  return esc(((profile?.nickname || user?.displayName || user?.email || 'А')[0] || 'А').toUpperCase());
+  if (av) return `<img src="${esc(av)}" alt="" style="${posStyle}">`;
+  const userPhoto = safeImageUrl(user?.photoURL);
+  if (userPhoto) return `<img src="${esc(userPhoto)}" alt="" style="${posStyle}">`;
+  return `<span class="avatar-init">${esc(((profile?.nickname || user?.displayName || user?.email || 'А')[0] || 'А').toUpperCase())}</span>`;
 }
 
 function renderProfileEditDrawer(profile, user) {
   const curAccent = profile?.accent || 'indigo';
-  const hasPhoto = /^(https?:\/\/|data:image\/)/i.test(profile?.avatar || '');
-  const hasBanner = /^(https?:\/\/|data:image\/)/i.test(profile?.banner || '');
+  const hasPhoto = Boolean(safeImageUrl(profile?.avatar));
+  const safeBanner = safeImageUrl(profile?.banner);
+  const hasBanner = Boolean(safeBanner);
   const bannerPos = Number.isFinite(Number(profile?.bannerPos)) ? Number(profile.bannerPos) : 50;
   const showBanner = profile?.showBanner !== false;
   const showStats = profile?.showStats !== false;
@@ -259,7 +261,7 @@ function renderProfileEditDrawer(profile, user) {
           <span class="pers-label">Шапка-баннер профиля</span>
           <div class="banner-upload-box">
             <label class="banner-mini-prev" title="Загрузить баннер с устройства"
-              style="${hasBanner ? `background-image:url('${esc(profile.banner)}');background-position:center ${bannerPos}%` : ''}">
+              style="${hasBanner ? `background-image:url('${esc(safeBanner)}');background-position:center ${bannerPos}%` : ''}">
               <span class="banner-cam-pill">Загрузить фото</span>
               <input type="file" id="pers-banner-file" accept="image/*" hidden>
             </label>
@@ -316,7 +318,8 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
   if (authState.user || tab === 'profile') {
     const u = authState.user;
     const displayName = profile?.nickname || u?.displayName || u?.email?.split('@')[0] || 'Ваш профиль';
-    const hasBanner = /^(https?:\/\/|data:image\/)/i.test(profile?.banner || '');
+    const safeBanner = safeImageUrl(profile?.banner);
+    const hasBanner = Boolean(safeBanner);
     const syncText = !u ? 'Локальный режим — данные сохраняются только в этом браузере'
       : authState.sync === 'syncing' ? 'Синхронизация с облаком…'
       : authState.sync === 'error' ? `Ошибка синхронизации: ${authState.error || ''}`
@@ -357,7 +360,7 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
 
     return `
       <div class="profile-fullpage ${showBanner ? '' : 'no-banner'}" id="profile-fullpage">
-        <div class="profile-hero-banner" id="profile-hero-banner" ${showBanner ? '' : 'hidden'} style="${hasBanner ? `background-image:url('${esc(profile.banner)}');background-position:center ${bannerPos}%` : ''}">
+        <div class="profile-hero-banner" id="profile-hero-banner" ${showBanner ? '' : 'hidden'} style="${hasBanner ? `background-image:url('${esc(safeBanner)}');background-position:center ${bannerPos}%` : ''}">
           <div class="profile-hero-fade"></div>
         </div>
 
