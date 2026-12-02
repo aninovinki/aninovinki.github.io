@@ -1,8 +1,8 @@
 import {
   SHIKI_API, ANILIST_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION, VIEWS,
-} from './constants.js?v=9';
-import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=9';
+} from './constants.js?v=10';
+import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=10';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -137,9 +137,10 @@ const AL_LIST_Q = `
   }`;
 
 const AL_DETAIL_Q = `
-  query ($id: Int) {
-    Media(id: $id, type: ANIME) {
+  query ($id: Int, $idMal: Int) {
+    Media(id: $id, idMal: $idMal, type: ANIME) {
       id
+      idMal
       title { romaji english native }
       description(asHtml: false)
       coverImage { large extraLarge }
@@ -227,11 +228,19 @@ async function gqlFetch(url, query, variables, signal, attempt = 0) {
 }
 
 function normalizeShikiCard(a) {
+  const id = String(a.id);
+  const titleRu = a.russian || a.name || 'Без названия';
+  const titleEn = a.name || a.russian || 'Untitled';
   return {
-    key: `shiki:${a.id}`,
+    key: `mal:${id}`,
+    malId: id,
+    shikiId: id,
+    alId: null,
     source: 'shiki',
-    id: String(a.id),
-    title: a.russian || a.name || 'Без названия',
+    id,
+    title: titleRu,
+    titleRu,
+    titleEn,
     origTitle: a.name && a.russian && a.name !== a.russian ? a.name : '',
     poster: a.poster?.mainUrl || PLACEHOLDER_SVG,
     score: a.score ? Number(a.score) : null,
@@ -251,11 +260,19 @@ function normalizeAlCard(m) {
   const nextIso = m.nextAiringEpisode?.airingAt
     ? new Date(m.nextAiringEpisode.airingAt * 1000).toISOString()
     : null;
+  const malId = m.idMal ? String(m.idMal) : null;
+  const alId = String(m.id);
+  const titleEn = m.title.english || m.title.romaji || m.title.native || 'Untitled';
   return {
-    key: `anilist:${m.id}`,
+    key: malId ? `mal:${malId}` : `anilist:${alId}`,
+    malId,
+    shikiId: malId,
+    alId,
     source: 'anilist',
-    id: String(m.id),
-    title: m.title.english || m.title.romaji || m.title.native || 'Без названия',
+    id: alId,
+    title: titleEn,
+    titleRu: '',
+    titleEn,
     origTitle: m.title.romaji && m.title.english && m.title.romaji !== m.title.english ? m.title.romaji : '',
     poster: m.coverImage?.large || PLACEHOLDER_SVG,
     score,
@@ -558,8 +575,19 @@ export async function fetchRandomAnime(params, signal) {
   }
 }
 
-export async function fetchAnimeDetail(source, id, signal) {
-  const key = `${source}:${id}`;
+export async function hydrateShikiTitlesByIds(ids, signal) {
+  const clean = [...new Set(ids.filter(Boolean).map(String))];
+  if (!clean.length) return [];
+  const data = await gqlFetch(SHIKI_API, SHIKI_BY_IDS_Q, {
+    ids: clean.join(','),
+    limit: Math.min(50, clean.length),
+  }, signal);
+  return (data.animes || []).map(normalizeShikiCard);
+}
+
+export async function fetchAnimeDetail(source, id, signal, opts = {}) {
+  const isMalLookup = Boolean(opts.byMalId && source === 'anilist');
+  const key = `${source}:${isMalLookup ? 'mal:' : ''}${id}`;
   const hit = cacheGet(detailCache, key);
   if (hit) return hit;
 
@@ -570,7 +598,8 @@ export async function fetchAnimeDetail(source, id, signal) {
     if (!raw) throw new Error('Аниме не найдено.');
     detail = normalizeShikiDetail(raw);
   } else {
-    const data = await gqlFetch(ANILIST_API, AL_DETAIL_Q, { id: Number(id) }, signal);
+    const vars = isMalLookup ? { idMal: Number(id) } : { id: Number(id) };
+    const data = await gqlFetch(ANILIST_API, AL_DETAIL_Q, vars, signal);
     if (!data.Media) throw new Error('Аниме не найдено.');
     detail = normalizeAlDetail(data.Media);
   }

@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP,
-} from './constants.js?v=9';
+} from './constants.js?v=10';
 import {
   esc, scoreClass, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=9';
-import { getListEntry } from './storage.js?v=9';
+} from './utils.js?v=10';
+import { getListEntry } from './storage.js?v=10';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -18,10 +18,22 @@ export function renderSkeletons(count = 12) {
     </li>`).join('');
 }
 
-export function cardHTML(item, showListControls = false) {
+export function cardHTML(item, showListControls = false, activeSource = 'shiki') {
   const entry = getListEntry(item.key);
   const st = entry?.listStatus || '';
   const stInfo = st ? LIST_STATUS_MAP[st] : null;
+
+  const displayTitle = showListControls
+    ? (activeSource === 'anilist'
+      ? (item.titleEn || item.origTitle || item.title)
+      : (item.titleRu || item.title))
+    : item.title;
+
+  const openSource = showListControls ? activeSource : item.source;
+  const openId = showListControls
+    ? (activeSource === 'shiki' ? (item.shikiId || item.malId || item.id) : (item.alId || item.malId || item.id))
+    : item.id;
+  const openByMal = Boolean(showListControls && activeSource === 'anilist' && !item.alId && (item.malId || item.shikiId));
 
   const epBadge = item.status === 'ongoing' || item.status === 'RELEASING'
     ? (item.episodesAired ? `Вышло ${item.episodesAired}${item.episodes ? ` из ${item.episodes}` : ''} эп.` : 'Онгоинг')
@@ -63,15 +75,15 @@ export function cardHTML(item, showListControls = false) {
         title="${stInfo ? `В списке: ${stInfo.label} (нажмите, чтобы открыть настройки)` : 'Быстро добавить в «В планах»'}">
         ${stInfo ? esc(stInfo.short) : '+ В список'}
       </button>
-      <button class="card-open" type="button" data-source="${esc(item.source)}" data-id="${esc(item.id)}" aria-label="Подробнее: ${esc(item.title)}">
+      <button class="card-open" type="button" data-source="${esc(openSource)}" data-id="${esc(openId)}" ${openByMal ? 'data-by-mal="1"' : ''} aria-label="Подробнее: ${esc(displayTitle)}">
         <span class="poster-wrap">
-          <img class="poster" src="${esc(item.poster)}" alt="Постер «${esc(item.title)}»" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+          <img class="poster" src="${esc(item.poster)}" alt="Постер «${esc(displayTitle)}»" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
           <span class="poster-grad" aria-hidden="true"></span>
           ${item.score ? `<span class="badge-score ${scoreClass(item.score)}">★ ${item.score.toFixed(1)}</span>` : ''}
           ${epBadge ? `<span class="badge-ep">${esc(epBadge)}</span>` : ''}
         </span>
         <span class="card-body">
-          <span class="card-title">${esc(item.title)}</span>
+          <span class="card-title">${esc(displayTitle)}</span>
           <span class="card-meta">${esc(meta || item.statusRu)}</span>
           ${genresStr ? `<span class="card-genres">${esc(genresStr)}</span>` : ''}
         </span>
@@ -181,47 +193,68 @@ const ACCENT_THEMES = [
   { id: 'ruby',    name: 'Рубин',   grad: 'linear-gradient(135deg,#ef4444,#ec4899)' },
 ];
 
-const AVATAR_EMOJIS = ['🦊', '🐉', '⚡', '🌸', '🗡️', '🌙', '🔥', '🎧', '🐾', '⭐'];
+const CARD_SIZES = [
+  { id: 'compact', label: 'Компактные' },
+  { id: 'normal',  label: 'Обычные' },
+  { id: 'large',   label: 'Крупные' },
+];
 
 export function renderAvatarInner(profile, user) {
   const av = profile?.avatar || '';
-  if (/^https?:\/\//i.test(av)) return `<img src="${esc(av)}" alt="">`;
-  if (av) return esc(av);
+  if (/^(https?:\/\/|data:image\/)/i.test(av)) return `<img src="${esc(av)}" alt="">`;
   if (user?.photoURL) return `<img src="${esc(user.photoURL)}" alt="">`;
   return esc(((profile?.nickname || user?.displayName || user?.email || 'А')[0] || 'А').toUpperCase());
 }
 
-function renderPersonalizationSection(profile) {
+function renderPersonalizationSection(profile, user) {
   const curAccent = profile?.accent || 'indigo';
-  const curAvatar = profile?.avatar || '🦊';
-  const isUrl = /^https?:\/\//i.test(curAvatar);
+  const curDensity = profile?.density || 'normal';
+  const hasPhoto = /^(https?:\/\/|data:image\/)/i.test(profile?.avatar || '');
   return `
     <div class="pers-section">
-      <span class="pers-label">Цветовая тема сайта</span>
-      <div class="swatches-row">
+      <span class="pers-label">Аватар профиля</span>
+      <div class="avatar-upload-box">
+        <label class="avatar-pick-circle" title="Выбрать фото с устройства">
+          ${renderAvatarInner(profile, user)}
+          <span class="avatar-cam-badge" aria-hidden="true">📷</span>
+          <input type="file" id="pers-avatar-file" accept="image/*" hidden>
+        </label>
+        <div class="avatar-upload-actions">
+          <label class="btn-secondary avatar-file-btn">
+            📁 Выбрать с устройства
+            <input type="file" id="pers-avatar-file-2" accept="image/*" hidden>
+          </label>
+          ${hasPhoto ? '<button type="button" class="remove-list-btn" id="pers-avatar-clear" style="margin-left:0">Удалить фото</button>' : ''}
+          <span class="avatar-hint">Также можно поставить любого персонажа через его карточку.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="pers-section">
+      <span class="pers-label">Цветовая тема интерфейса</span>
+      <div class="accent-cards-grid">
         ${ACCENT_THEMES.map(a => `
-          <button type="button" class="swatch-btn ${curAccent === a.id ? 'active' : ''}"
-            data-accent="${a.id}" style="background:${a.grad}" title="${esc(a.name)}" aria-label="Тема ${esc(a.name)}"></button>`).join('')}
+          <button type="button" class="accent-card-btn ${curAccent === a.id ? 'active' : ''}" data-accent="${a.id}">
+            <span class="accent-dot" style="background:${a.grad}"></span>
+            <span>${esc(a.name)}</span>
+          </button>`).join('')}
       </div>
     </div>
 
     <div class="pers-section">
-      <span class="pers-label">Аватар (или выберите любого персонажа в каталоге!)</span>
-      <div class="emoji-row">
-        ${AVATAR_EMOJIS.map(em => `
-          <button type="button" class="emoji-btn ${curAvatar === em ? 'active' : ''}" data-avatar-emoji="${em}">${em}</button>`).join('')}
-      </div>
-      <div class="auth-form">
-        <input type="url" id="pers-avatar-url" placeholder="Или вставьте ссылку на картинку (https://...)" value="${isUrl ? esc(curAvatar) : ''}">
+      <span class="pers-label">Размер карточек каталога</span>
+      <div class="density-row">
+        ${CARD_SIZES.map(sz => `
+          <button type="button" class="density-btn ${curDensity === sz.id ? 'active' : ''}" data-density="${sz.id}">${esc(sz.label)}</button>`).join('')}
       </div>
     </div>
 
     <div class="pers-section">
-      <span class="pers-label">Никнейм и статус профиля</span>
+      <span class="pers-label">Никнейм и статус</span>
       <div class="auth-form">
         <input type="text" id="pers-nick" maxlength="28" placeholder="Ваш никнейм" value="${esc(profile?.nickname || '')}">
-        <input type="text" id="pers-bio" maxlength="70" placeholder="Короткий статус (например: Люблю фэнтези и сёнен)" value="${esc(profile?.bio || '')}">
-        <button type="button" class="btn-primary" id="pers-save">Сохранить персонализацию</button>
+        <input type="text" id="pers-bio" maxlength="70" placeholder="Короткий статус (например: Люблю фэнтези)" value="${esc(profile?.bio || '')}">
+        <button type="button" class="btn-primary" id="pers-save">Сохранить профиль</button>
       </div>
     </div>`;
 }
@@ -259,7 +292,7 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = { count: 0
       </div>
 
       ${isPers
-        ? renderPersonalizationSection(profile)
+        ? renderPersonalizationSection(profile, u)
         : `${statsHTML}
            <div style="display:flex;gap:10px;flex-wrap:wrap">
              <button class="btn-primary" type="button" id="auth-sync-now" style="flex:1">↻ Синхронизировать</button>
@@ -272,13 +305,13 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = { count: 0
   const isPers = tab === 'personalize';
   return `
     <h3 id="auth-title">${isPers ? 'Персонализация' : isReg ? 'Регистрация' : 'Вход в аккаунт'}</h3>
-    <p class="auth-sub">${isPers ? 'Настройте тему, аватар и имя — после входа они синхронизируются в облаке.' : 'Списки, оценки и персонализация автоматически сохраняются в облаке на всех устройствах.'}</p>
+    <p class="auth-sub">${isPers ? 'Настройте аватар, тему и размер карточек — после входа всё синхронизируется в облаке.' : 'Списки, оценки и персонализация автоматически сохраняются в облаке на всех устройствах.'}</p>
     <div class="auth-tabs" style="grid-template-columns:1fr 1fr 1fr" role="tablist">
       <button type="button" class="auth-tab ${tab === 'login' ? 'active' : ''}" data-auth-tab="login">Вход</button>
       <button type="button" class="auth-tab ${isReg ? 'active' : ''}" data-auth-tab="register">Регистрация</button>
       <button type="button" class="auth-tab ${isPers ? 'active' : ''}" data-auth-tab="personalize">Стиль</button>
     </div>
-    ${isPers ? renderPersonalizationSection(profile) : `
+    ${isPers ? renderPersonalizationSection(profile, null) : `
       <div class="auth-error" id="auth-error" hidden></div>
       <form class="auth-form" id="auth-form">
         ${isReg ? '<input type="text" id="auth-name" placeholder="Ваше имя или ник" autocomplete="nickname">' : ''}

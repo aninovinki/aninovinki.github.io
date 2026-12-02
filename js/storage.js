@@ -1,4 +1,4 @@
-import { LIST_STATUS_MAP } from './constants.js?v=9';
+import { LIST_STATUS_MAP } from './constants.js?v=10';
 
 const LIST_KEY = 'aninovinki_mylist_v2';
 const PROFILE_KEY = 'aninovinki_profile_v1';
@@ -21,20 +21,52 @@ function writeJSON(key, val) {
   } catch {}
 }
 
-// Автоматическая миграция старого «Избранного» в новые списки просмотра
+// Нормализация старых ключей shiki:123 -> mal:123 для единого списка между Shikimori и AniList
+function normalizeEntry(k, raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  let key = raw.key || k;
+  let shikiId = raw.shikiId || (raw.source === 'shiki' ? String(raw.id) : null);
+  let alId = raw.alId || (raw.source === 'anilist' ? String(raw.id) : null);
+  let malId = raw.malId || shikiId || null;
+
+  if (key.startsWith('shiki:')) {
+    malId = key.slice(6);
+    shikiId = malId;
+    key = `mal:${malId}`;
+  } else if (malId && !key.startsWith('mal:')) {
+    key = `mal:${malId}`;
+  }
+
+  const titleRu = raw.titleRu || (raw.source === 'shiki' ? raw.title : '');
+  const titleEn = raw.titleEn || (raw.source === 'anilist' ? raw.title : (raw.origTitle || raw.title || ''));
+
+  return {
+    ...raw,
+    key,
+    malId: malId ? String(malId) : null,
+    shikiId: shikiId ? String(shikiId) : null,
+    alId: alId ? String(alId) : null,
+    titleRu: titleRu || '',
+    titleEn: titleEn || '',
+    addedAt: raw.addedAt || raw.updatedAt || raw.savedAt || Date.now(),
+  };
+}
+
+// Автоматическая миграция старых записей в единый формат (mal:ID)
 function loadInitialList() {
   const current = readJSON(LIST_KEY, null);
   if (current && typeof current === 'object') {
-    // Проставляем стабильный addedAt для старых записей, чтобы не прыгали при +/-
+    const normalized = {};
     let changed = false;
-    for (const entry of Object.values(current)) {
-      if (entry && !entry.addedAt) {
-        entry.addedAt = entry.updatedAt || entry.savedAt || Date.now();
-        changed = true;
-      }
+    for (const [k, raw] of Object.entries(current)) {
+      const n = normalizeEntry(k, raw);
+      if (!n) continue;
+      if (n.key !== k || !raw.addedAt || raw.titleRu === undefined) changed = true;
+      const prev = normalized[n.key];
+      normalized[n.key] = prev && (prev.updatedAt || 0) > (n.updatedAt || 0) ? prev : n;
     }
-    if (changed) writeJSON(LIST_KEY, current);
-    return current;
+    if (changed) writeJSON(LIST_KEY, normalized);
+    return normalized;
   }
 
   const legacy = readJSON(LEGACY_FAV_KEY, null);
@@ -42,14 +74,15 @@ function loadInitialList() {
     const migrated = {};
     for (const [k, v] of Object.entries(legacy)) {
       const ts = v.savedAt || Date.now();
-      migrated[k] = {
+      const n = normalizeEntry(k, {
         ...v,
         listStatus: 'planned',
         watchedEp: 0,
         userScore: 0,
         addedAt: ts,
         updatedAt: ts,
-      };
+      });
+      if (n) migrated[n.key] = n;
     }
     writeJSON(LIST_KEY, migrated);
     return migrated;
@@ -85,12 +118,17 @@ export function replaceAllListEntries(remoteItems) {
 
 export function mergeRemoteList(remoteItems) {
   if (!remoteItems || typeof remoteItems !== 'object') return;
-  for (const [k, v] of Object.entries(remoteItems)) {
+  for (const [k, raw] of Object.entries(remoteItems)) {
+    const v = normalizeEntry(k, raw);
     if (!v || !v.id || !v.title) continue;
-    const local = userList[k];
+    const local = userList[v.key];
     if (!local || (v.updatedAt || 0) > (local.updatedAt || 0)) {
-      userList[k] = {
+      userList[v.key] = {
         ...v,
+        titleRu: v.titleRu || local?.titleRu || '',
+        titleEn: v.titleEn || local?.titleEn || '',
+        shikiId: v.shikiId || local?.shikiId || null,
+        alId: v.alId || local?.alId || null,
         addedAt: local?.addedAt || v.addedAt || v.updatedAt || Date.now(),
       };
     }
@@ -107,9 +145,14 @@ export function setListEntry(item, patch) {
   const now = Date.now();
   const prev = userList[key] || {
     key: item.key,
+    malId: item.malId || null,
+    shikiId: item.shikiId || (item.source === 'shiki' ? String(item.id) : null),
+    alId: item.alId || (item.source === 'anilist' ? String(item.id) : null),
     source: item.source,
     id: item.id,
     title: item.title,
+    titleRu: item.titleRu || (item.source === 'shiki' ? item.title : ''),
+    titleEn: item.titleEn || (item.source === 'anilist' ? item.title : (item.origTitle || item.title || '')),
     origTitle: item.origTitle || '',
     poster: item.poster,
     score: item.score || null,
@@ -134,7 +177,12 @@ export function setListEntry(item, patch) {
 
   const next = {
     ...prev,
+    malId: item.malId || prev.malId || null,
+    shikiId: item.shikiId || prev.shikiId || null,
+    alId: item.alId || prev.alId || null,
     title: item.title || prev.title,
+    titleRu: item.titleRu || prev.titleRu || '',
+    titleEn: item.titleEn || prev.titleEn || '',
     poster: item.poster || prev.poster,
     score: item.score ?? prev.score,
     status: item.status || prev.status,
@@ -230,18 +278,23 @@ export function saveSource(src) {
   try { localStorage.setItem(SRC_KEY, src); } catch {}
 }
 
-// --- Персонализация профиля (ник, аватар, акцентный цвет, био) ---
+// --- Персонализация профиля (ник, фото-аватар, акцентный цвет, био) ---
 const DEFAULT_PROFILE = {
   nickname: '',
   bio: '',
-  avatar: '🦊',
+  avatar: '',
   accent: 'indigo',
   updatedAt: 0,
 };
 
+const rawProfile = readJSON(PROFILE_KEY, {}) || {};
+// Если раньше был сохранён эмодзи-аватар — сбрасываем его, оставляя только картинки (URL/data:image)
+if (rawProfile.avatar && !/^(https?:\/\/|data:image\/)/i.test(rawProfile.avatar)) {
+  rawProfile.avatar = '';
+}
 export const userProfile = {
   ...DEFAULT_PROFILE,
-  ...(readJSON(PROFILE_KEY, {}) || {}),
+  ...rawProfile,
 };
 
 let onProfileChangeCb = null;

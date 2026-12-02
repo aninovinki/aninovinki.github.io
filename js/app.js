@@ -1,24 +1,25 @@
 import {
   GENRES, VIEWS, LIST_STATUSES, LIST_STATUS_MAP, buildSeasonOptions,
-} from './constants.js?v=9';
-import { esc } from './utils.js?v=9';
+} from './constants.js?v=10';
+import { esc } from './utils.js?v=10';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=9';
+} from './storage.js?v=10';
 import {
-  cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail, fetchCharacterDetail,
-} from './api.js?v=9';
+  cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
+  fetchCharacterDetail, hydrateShikiTitlesByIds,
+} from './api.js?v=10';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=9';
+} from './ui.js?v=10';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=9';
+} from './auth.js?v=10';
 
 // --- Состояние приложения ---
 const state = {
@@ -142,8 +143,16 @@ function applyAccent(accent) {
     document.documentElement.dataset.accent = accent;
   }
 }
+function applyDensity(density) {
+  if (!density || density === 'normal') {
+    delete document.documentElement.dataset.density;
+  } else {
+    document.documentElement.dataset.density = density;
+  }
+}
 applyTheme(getSavedTheme());
 applyAccent(userProfile.accent);
+applyDensity(userProfile.density);
 $themeToggle.addEventListener('click', () => {
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 });
@@ -249,7 +258,19 @@ function setSource(src) {
   state.genre = '';
   $fGenre.value = '';
   renderSourceUI();
-  if (state.view !== 'mylist') reloadCatalog();
+  if (state.view === 'mylist' && !state.search) {
+    renderMyList();
+  } else {
+    reloadCatalog();
+  }
+  // Если сейчас открыта страница аниме — переключаем и её версию (RU <-> EN)!
+  if (!$modal.hidden && activeDetail) {
+    const targetId = src === 'shiki'
+      ? (activeDetail.shikiId || activeDetail.malId)
+      : (activeDetail.alId || activeDetail.malId || activeDetail.shikiId);
+    const byMalId = Boolean(src === 'anilist' && !activeDetail.alId && targetId);
+    if (targetId) openModal(src, targetId, true, { byMalId });
+  }
 }
 
 $sourceToggle.addEventListener('click', () => setSource(state.source === 'shiki' ? 'anilist' : 'shiki'));
@@ -401,7 +422,32 @@ function renderMyList() {
     return;
   }
   hideState();
-  $grid.innerHTML = filtered.map(it => cardHTML(it, true)).join('');
+  $grid.innerHTML = filtered.map(it => cardHTML(it, true, state.source)).join('');
+
+  // Если переключились на Shikimori RU, а часть записей была добавлена в AniList без titleRu —
+  // тихо подтягиваем русские названия одним запросом и обновляем карточки!
+  if (state.source === 'shiki') {
+    const missingRu = filtered.filter(it => !it.titleRu && (it.shikiId || it.malId));
+    if (missingRu.length) {
+      const ids = missingRu.map(it => it.shikiId || it.malId);
+      hydrateShikiTitlesByIds(ids).then(hydrated => {
+        if (!hydrated.length) return;
+        let updated = false;
+        for (const h of hydrated) {
+          const entry = userList[h.key];
+          if (entry && !entry.titleRu) {
+            entry.titleRu = h.titleRu;
+            entry.titleEn = entry.titleEn || h.titleEn;
+            entry.poster = h.poster || entry.poster;
+            updated = true;
+          }
+        }
+        if (updated && state.view === 'mylist' && !state.search && state.source === 'shiki') {
+          $grid.innerHTML = filtered.map(it => cardHTML(userList[it.key] || it, true, state.source)).join('');
+        }
+      }).catch(() => {});
+    }
+  }
 }
 
 // --- Рендер «Расписания» ---
@@ -629,8 +675,38 @@ function computeUserStats() {
   };
 }
 
+// Сжатие выбранного фото с устройства в лёгкий квадратный аватар (160x160)
+function compressAvatarFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) {
+      return reject(new Error('Выберите файл изображения (JPG, PNG, WebP).'));
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Не удалось прочитать файл.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Файл изображения повреждён.'));
+      img.onload = () => {
+        const size = 160;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        resolve(canvas.toDataURL('image/jpeg', 0.84));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function updateAuthUI() {
   applyAccent(userProfile.accent);
+  applyDensity(userProfile.density);
   const u = authState.user;
   if (u) {
     const label = userProfile.nickname || u.displayName || 'Профиль';
@@ -640,7 +716,9 @@ function updateAuthUI() {
       : authState.sync === 'error' ? 'Ошибка облака'
       : `Облако: ${label}`;
   } else {
-    $accAvatar.innerHTML = userProfile.avatar ? renderAvatarInner(userProfile, null) : '👤';
+    $accAvatar.innerHTML = /^(https?:\/\/|data:image\/)/i.test(userProfile.avatar || '')
+      ? renderAvatarInner(userProfile, null)
+      : '👤';
     $accLabel.textContent = userProfile.nickname || 'Войти';
     $mylistSyncLabel.textContent = 'Войти для синхронизации';
   }
@@ -668,7 +746,29 @@ function renderAuthModal() {
     });
   });
 
-  // Персонализация: мгновенный выбор цвета
+  // Загрузка аватара с компьютера / телефона
+  const handleFilePick = async e => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await compressAvatarFile(file);
+      setProfilePatch({ avatar: dataUrl });
+      updateAuthUI();
+      showToast('Аватар загружен и сохранён!');
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+  document.getElementById('pers-avatar-file')?.addEventListener('change', handleFilePick);
+  document.getElementById('pers-avatar-file-2')?.addEventListener('change', handleFilePick);
+  document.getElementById('pers-avatar-clear')?.addEventListener('click', () => {
+    setProfilePatch({ avatar: '' });
+    updateAuthUI();
+    showToast('Фото аватара удалено');
+  });
+
+  // Цветовая тема
   $authBody.querySelectorAll('[data-accent]').forEach(btn => {
     btn.addEventListener('click', () => {
       setProfilePatch({ accent: btn.dataset.accent });
@@ -678,25 +778,23 @@ function renderAuthModal() {
     });
   });
 
-  // Персонализация: выбор эмодзи-аватара
-  $authBody.querySelectorAll('[data-avatar-emoji]').forEach(btn => {
+  // Размер карточек каталога
+  $authBody.querySelectorAll('[data-density]').forEach(btn => {
     btn.addEventListener('click', () => {
-      setProfilePatch({ avatar: btn.dataset.avatarEmoji });
-      updateAuthUI();
-      showToast('Аватар обновлён!');
+      setProfilePatch({ density: btn.dataset.density });
+      applyDensity(userProfile.density);
+      renderAuthModal();
+      showToast('Размер карточек обновлён!');
     });
   });
 
-  // Сохранение ника, статуса и ссылки на аватар
+  // Сохранение ника и статуса
   document.getElementById('pers-save')?.addEventListener('click', () => {
     const nick = document.getElementById('pers-nick')?.value.trim() || '';
     const bio = document.getElementById('pers-bio')?.value.trim() || '';
-    const url = document.getElementById('pers-avatar-url')?.value.trim() || '';
-    const patch = { nickname: nick, bio };
-    if (url && /^https?:\/\//i.test(url)) patch.avatar = url;
-    setProfilePatch(patch);
+    setProfilePatch({ nickname: nick, bio });
     updateAuthUI();
-    showToast('Персонализация сохранена!');
+    showToast('Профиль сохранён!');
   });
 
   document.getElementById('auth-form')?.addEventListener('submit', async e => {
@@ -830,7 +928,9 @@ $grid.addEventListener('click', e => {
   const cardBtn = e.target.closest('.card-open');
   if (cardBtn) {
     modalHistory = [];
-    openModal(cardBtn.dataset.source, cardBtn.dataset.id);
+    openModal(cardBtn.dataset.source, cardBtn.dataset.id, true, {
+      byMalId: cardBtn.dataset.byMal === '1',
+    });
   }
 });
 
@@ -1052,13 +1152,13 @@ function updateModalBackBtn() {
   $modalBack.hidden = modalHistory.length === 0;
 }
 
-async function openModal(source, id, updateUrl = true) {
+async function openModal(source, id, updateUrl = true, opts = {}) {
   if (modalController) modalController.abort();
   modalController = new AbortController();
 
   if ($modal.hidden) lastFocus = document.activeElement;
-  const key = `${source}:${id}`;
-  const preview = cardIndex.get(key) || getListEntry(key) || null;
+  const previewKey = (source === 'shiki' || opts.byMalId) ? `mal:${id}` : `${source}:${id}`;
+  const preview = cardIndex.get(previewKey) || getListEntry(previewKey) || null;
   activeDetail = null;
 
   updateModalBackBtn();
@@ -1069,12 +1169,23 @@ async function openModal(source, id, updateUrl = true) {
   $modal.hidden = false;
   $modal.scrollTop = 0;
   document.body.style.overflow = 'hidden';
-  if (updateUrl) syncHash(key);
+  if (updateUrl && !opts.byMalId) syncHash(`${source}:${id}`);
 
   try {
-    const detail = await fetchAnimeDetail(source, id, modalController.signal);
+    const detail = await fetchAnimeDetail(source, id, modalController.signal, opts);
     activeDetail = detail;
     cardIndex.set(detail.key, detail);
+    if (updateUrl) syncHash(`${detail.source}:${detail.id}`);
+    // Если запись есть в списке и не хватает RU/EN названия или ID — тихо дозаполняем
+    const existing = getListEntry(detail.key);
+    if (existing && (
+      (!existing.titleRu && detail.titleRu) ||
+      (!existing.titleEn && detail.titleEn) ||
+      (!existing.alId && detail.alId) ||
+      (!existing.shikiId && detail.shikiId)
+    )) {
+      setListEntry(detail, { listStatus: existing.listStatus });
+    }
     setupAnimeBackdrop(detail, preview);
     renderSideCharacters(detail.characters);
     $mBody.innerHTML = renderModalFull(detail);
@@ -1087,7 +1198,7 @@ async function openModal(source, id, updateUrl = true) {
         <p>${esc(err.message)}</p>
         <button class="btn-primary" type="button" id="retry-modal">Повторить</button>
       </div>`;
-    document.getElementById('retry-modal')?.addEventListener('click', () => openModal(source, id, updateUrl));
+    document.getElementById('retry-modal')?.addEventListener('click', () => openModal(source, id, updateUrl, opts));
   }
 }
 
