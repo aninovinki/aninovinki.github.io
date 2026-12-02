@@ -1,8 +1,8 @@
-import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=18';
+import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=19';
 import {
   userList, mergeRemoteList, onListChange,
   userProfile, mergeRemoteProfile, onProfileChange,
-} from './storage.js?v=18';
+} from './storage.js?v=19';
 
 const FB_VER = '11.0.2';
 const FB_BASE = `https://www.gstatic.com/firebasejs/${FB_VER}`;
@@ -81,17 +81,44 @@ async function loadFirebase() {
   ]);
   const app = appMod.initializeApp(FIREBASE_CONFIG);
   const auth = authMod.getAuth(app);
-  const db = fsMod.getFirestore(app);
+  let db;
+  try {
+    // Автоматический fallback на long-polling спасает от «Ошибки облака» при VPN/антивирусах/прокси
+    db = fsMod.initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+  } catch {
+    db = fsMod.getFirestore(app);
+  }
   fb = { app, auth, db, authMod, fsMod };
   return fb;
 }
 
-async function pullAndMergeCloud(uid) {
-  if (!fb) return;
+function sanitizeForFirestore(val) {
+  return JSON.parse(JSON.stringify(val ?? {}));
+}
+
+function buildSafeCloudPayload() {
+  const items = sanitizeForFirestore(userList);
+  const profile = sanitizeForFirestore(userProfile);
+  let payload = { items, profile, updatedAt: Date.now() };
+  // Защита от лимита документа Firestore (1 МБ): если баннер/аватар переполняют документ — убираем тяжёлую картинку из облака
+  if (JSON.stringify(payload).length > 860000 && profile.banner) {
+    profile.banner = '';
+    payload = { items, profile, updatedAt: Date.now() };
+  }
+  if (JSON.stringify(payload).length > 860000 && profile.avatar && profile.avatar.startsWith('data:')) {
+    profile.avatar = '';
+    payload = { items, profile, updatedAt: Date.now() };
+  }
+  return payload;
+}
+
+async function pullAndMergeCloud(uid, attempt = 0) {
+  if (!fb || !uid) return;
   notifyStatus({ configured: true, user: currentUser, sync: 'syncing' });
   try {
     const ref = fb.fsMod.doc(fb.db, 'users', uid);
     const snap = await fb.fsMod.getDoc(ref);
+    if (!currentUser || currentUser.uid !== uid) return;
     if (snap.exists()) {
       const data = snap.data();
       let changed = false;
@@ -107,22 +134,35 @@ async function pullAndMergeCloud(uid) {
     // Отправляем объединённый список и персонализацию обратно в облако
     await pushCloudNow(uid);
   } catch (err) {
+    if (!currentUser || currentUser.uid !== uid) return;
+    console.warn('[AniNovinki Cloud pull]', err?.code, err?.message);
+    if (attempt < 1) {
+      await new Promise(r => setTimeout(r, 1400));
+      if (currentUser && currentUser.uid === uid) return pullAndMergeCloud(uid, attempt + 1);
+      return;
+    }
     notifyStatus({ configured: true, user: currentUser, sync: 'error', error: translateAuthError(err) });
   }
 }
 
-async function pushCloudNow(uid) {
+async function pushCloudNow(uid, attempt = 0) {
   if (!fb || !uid) return;
+  if (!currentUser || currentUser.uid !== uid) return;
   notifyStatus({ configured: true, user: currentUser, sync: 'syncing' });
   try {
     const ref = fb.fsMod.doc(fb.db, 'users', uid);
-    await fb.fsMod.setDoc(ref, {
-      items: userList,
-      profile: userProfile,
-      updatedAt: Date.now(),
-    }, { merge: true });
+    const payload = buildSafeCloudPayload();
+    await fb.fsMod.setDoc(ref, payload);
+    if (!currentUser || currentUser.uid !== uid) return;
     notifyStatus({ configured: true, user: currentUser, sync: 'synced' });
   } catch (err) {
+    if (!currentUser || currentUser.uid !== uid) return;
+    console.warn('[AniNovinki Cloud push]', err?.code, err?.message);
+    if (attempt < 1) {
+      await new Promise(r => setTimeout(r, 1400));
+      if (currentUser && currentUser.uid === uid) return pushCloudNow(uid, attempt + 1);
+      return;
+    }
     notifyStatus({ configured: true, user: currentUser, sync: 'error', error: translateAuthError(err) });
   }
 }

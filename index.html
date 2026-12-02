@@ -11,7 +11,7 @@
   <title>АниНовинки — русский каталог аниме</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/styles.css?v=18">
+  <link rel="stylesheet" href="css/styles.css?v=19">
 </head>
 <body>
 <a class="skip" href="#main">Перейти к каталогу</a>
@@ -39,16 +39,25 @@
       </div>
 
       <div class="header-actions">
-        <button class="pill-btn accent-pill random-btn" id="random-btn" type="button" title="Подобрать случайное аниме с учётом текущих фильтров">
-          <span class="random-icon-svg" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-              <path class="spark-main" d="M12 2.5L14.2 9.1L21 11.3L14.2 13.5L12 20.1L9.8 13.5L3 11.3L9.8 9.1L12 2.5Z" fill="currentColor"></path>
-              <circle class="spark-dot d1" cx="19.2" cy="4.8" r="1.4" fill="currentColor"></circle>
-              <circle class="spark-dot d2" cx="4.8" cy="18.2" r="1.15" fill="currentColor"></circle>
+        <div class="random-group">
+          <button class="pill-btn accent-pill random-btn" id="random-btn" type="button" title="Подобрать случайное аниме с учётом текущих фильтров">
+            <span class="random-icon-svg" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+                <path class="spark-main" d="M12 2.5L14.2 9.1L21 11.3L14.2 13.5L12 20.1L9.8 13.5L3 11.3L9.8 9.1L12 2.5Z" fill="currentColor"></path>
+                <circle class="spark-dot d1" cx="19.2" cy="4.8" r="1.4" fill="currentColor"></circle>
+                <circle class="spark-dot d2" cx="4.8" cy="18.2" r="1.15" fill="currentColor"></circle>
+              </svg>
+            </span>
+            <span class="btn-label">Случайное</span>
+          </button>
+          <button class="icon-btn history-icon-btn" id="random-history-btn" type="button" title="История выпавших случайных тайтлов" aria-label="История случайных тайтлов">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+              <path d="M3 3v5h5"></path>
+              <path d="M12 7v5l3 2"></path>
             </svg>
-          </span>
-          <span class="btn-label">Случайное</span>
-        </button>
+          </button>
+        </div>
         <button class="pill-btn" id="account-btn" type="button" title="Аккаунт и облачная синхронизация списков">
           <span class="acc-avatar" id="acc-avatar" aria-hidden="true">👤</span>
           <span class="btn-label" id="acc-label">Войти</span>
@@ -92,6 +101,7 @@
         <button type="button" class="media-btn active" data-media="anime" aria-pressed="true">Аниме</button>
         <button type="button" class="media-btn" data-media="manga" aria-pressed="false">Манга</button>
         <button type="button" class="media-btn" data-media="manhwa" aria-pressed="false">Манхва</button>
+        <button type="button" class="media-btn" data-media="manhua" aria-pressed="false">Маньхуа</button>
       </div>
       <nav class="tabs-row" id="tabs" role="tablist" aria-label="Разделы каталога"></nav>
     </div>
@@ -203,10 +213,29 @@
   <section class="mylist-bar" id="mylist-bar" hidden>
     <div class="subtabs" id="list-subtabs" role="tablist" aria-label="Статусы просмотра"></div>
     <div class="mylist-io">
+      <button class="pill-btn" id="mylist-share-btn" type="button" title="Скопировать ссылку на ваш список, чтобы поделиться с друзьями">
+        <span aria-hidden="true">🔗</span>
+        <span>Поделиться</span>
+      </button>
       <button class="pill-btn accent-pill" id="mylist-account-btn" type="button">
         <span aria-hidden="true">☁</span>
         <span id="mylist-sync-label">Войти для синхронизации</span>
       </button>
+    </div>
+  </section>
+
+  <!-- Баннер просмотра чужого расшаренного списка (#share=...) -->
+  <section class="shared-banner" id="shared-banner" hidden>
+    <div class="shared-banner-head">
+      <div>
+        <h3 id="shared-title">Список пользователя</h3>
+        <p class="heading-sub" id="shared-sub"></p>
+      </div>
+      <button class="btn-secondary" id="shared-exit" type="button">← К моему каталогу</button>
+    </div>
+    <div class="shared-filters">
+      <div class="subtabs" id="shared-media-tabs"></div>
+      <div class="subtabs" id="shared-status-tabs"></div>
     </div>
   </section>
 
@@ -334,9 +363,26 @@
   </div>
 </div>
 
+<!-- История выпавших случайных тайтлов -->
+<div class="modal history-modal" id="random-history-modal" hidden>
+  <div class="history-sheet" role="dialog" aria-modal="true" aria-labelledby="history-title">
+    <div class="history-head">
+      <div>
+        <h3 id="history-title">История случайных тайтлов</h3>
+        <p class="crop-sub">Всё, что выпадало по кнопке «Случайное» — нажмите, чтобы открыть</p>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <button type="button" class="link-btn" id="history-clear">Очистить</button>
+        <button class="circle-btn" id="history-close" type="button" aria-label="Закрыть историю">×</button>
+      </div>
+    </div>
+    <div id="history-body"></div>
+  </div>
+</div>
+
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=18"></script>
+<script type="module" src="js/app.js?v=19"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import { LIST_STATUS_MAP } from './constants.js?v=18';
+import { LIST_STATUS_MAP } from './constants.js?v=19';
 
 const LIST_KEY = 'aninovinki_mylist_v2';
 const PROFILE_KEY = 'aninovinki_profile_v1';
@@ -424,4 +424,36 @@ export async function clearCropMeta(type) {
     delete all[type];
     writeJSON(CROP_SRC_KEY, all);
   }
+}
+
+// --- История выпавших случайных тайтлов ---
+const RANDOM_HISTORY_KEY = 'aninovinki_random_history_v1';
+
+export function getRandomHistory() {
+  const list = readJSON(RANDOM_HISTORY_KEY, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export function addRandomHistory(item) {
+  if (!item || !item.id) return [];
+  const list = getRandomHistory().filter(x => x.key !== item.key);
+  list.unshift({
+    key: item.key,
+    mediaType: item.mediaType || 'anime',
+    source: item.source || 'shiki',
+    id: String(item.id),
+    title: item.title || item.titleRu || 'Без названия',
+    poster: item.poster || '',
+    score: item.score || null,
+    format: item.format || '',
+    seasonRu: item.seasonRu || '',
+    rolledAt: Date.now(),
+  });
+  const trimmed = list.slice(0, 40);
+  writeJSON(RANDOM_HISTORY_KEY, trimmed);
+  return trimmed;
+}
+
+export function clearRandomHistory() {
+  writeJSON(RANDOM_HISTORY_KEY, []);
 }

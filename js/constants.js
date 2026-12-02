@@ -265,14 +265,57 @@ export const MANHWA_VIEWS = {
   },
 };
 
+export const MANHUA_VIEWS = {
+  ongoing: {
+    label: 'Выходит сейчас',
+    sub: 'Популярные китайские маньхуа, выходящие прямо сейчас',
+    shiki: { status: 'ongoing', order: 'popularity' },
+    al: { status: 'RELEASING', sort: ['POPULARITY_DESC'] },
+  },
+  top: {
+    label: 'Топ рейтинга',
+    sub: 'Лучшая китайская маньхуа по оценкам читателей',
+    shiki: { order: 'ranked' },
+    al: { sort: ['SCORE_DESC'] },
+  },
+  popular: {
+    label: 'Популярное',
+    sub: 'Главные хиты китайской маньхуа (культивация, фэнтези, экшен)',
+    shiki: { order: 'popularity' },
+    al: { sort: ['TRENDING_DESC'] },
+  },
+  released: {
+    label: 'Завершённые',
+    sub: 'Полностью завершённая китайская маньхуа',
+    shiki: { status: 'released', order: 'popularity' },
+    al: { status: 'FINISHED', sort: ['POPULARITY_DESC'] },
+  },
+  anons: {
+    label: 'Анонсы',
+    sub: 'Предстоящие релизы маньхуа',
+    shiki: { status: 'anons', order: 'popularity' },
+    al: { status: 'NOT_YET_RELEASED', sort: ['POPULARITY_DESC'] },
+  },
+  mylist: {
+    label: 'Мои списки',
+    sub: 'Ваша коллекция китайской маньхуа, прогресс глав и оценки',
+  },
+};
+
+export function isReadMedia(media) {
+  return media === 'manga' || media === 'manhwa' || media === 'manhua';
+}
+
 export function getViewsForMedia(media = 'anime') {
   if (media === 'manga') return MANGA_VIEWS;
   if (media === 'manhwa') return MANHWA_VIEWS;
+  if (media === 'manhua') return MANHUA_VIEWS;
   return VIEWS;
 }
 
 export const MEDIA_SECTIONS = {
-  anime:  { id: 'anime',  label: 'Аниме',  sub: 'Русский каталог аниме',     searchPh: 'Поиск аниме (Фрирен, Ван-Пис, Дандадан)…',       randomTitle: 'Подобрать случайное аниме с учётом текущих фильтров' },
-  manga:  { id: 'manga',  label: 'Манга',  sub: 'Русский каталог манги',     searchPh: 'Поиск манги (Берсерк, Ван-Пис, Бродяга)…',       randomTitle: 'Подобрать случайную мангу с учётом текущих фильтров' },
-  manhwa: { id: 'manhwa', label: 'Манхва', sub: 'Корейская манхва на русском', searchPh: 'Поиск манхвы (Поднятие уровня, Башня Бога)…', randomTitle: 'Подобрать случайную манхву с учётом текущих фильтров' },
+  anime:  { id: 'anime',  label: 'Аниме',   sub: 'Русский каталог аниме',       searchPh: 'Поиск аниме (Фрирен, Ван-Пис, Дандадан)…',         randomTitle: 'Подобрать случайное аниме с учётом текущих фильтров' },
+  manga:  { id: 'manga',  label: 'Манга',   sub: 'Русский каталог манги',       searchPh: 'Поиск манги (Берсерк, Ван-Пис, Бродяга)…',         randomTitle: 'Подобрать случайную мангу с учётом текущих фильтров' },
+  manhwa: { id: 'manhwa', label: 'Манхва',  sub: 'Корейская манхва на русском', searchPh: 'Поиск манхвы (Поднятие уровня, Башня Бога)…',      randomTitle: 'Подобрать случайную манхву с учётом текущих фильтров' },
+  manhua: { id: 'manhua', label: 'Маньхуа', sub: 'Китайская маньхуа на русском', searchPh: 'Поиск маньхуа (Боевой континент, Магистр…)',      randomTitle: 'Подобрать случайную маньхуа с учётом текущих фильтров' },
 };

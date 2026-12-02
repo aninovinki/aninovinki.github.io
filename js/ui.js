@@ -1,11 +1,11 @@
 import {
-  PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel,
-} from './constants.js?v=18';
+  PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
+} from './constants.js?v=19';
 import {
   esc, scoreClass, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=18';
-import { getListEntry } from './storage.js?v=18';
+} from './utils.js?v=19';
+import { getListEntry } from './storage.js?v=19';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -18,11 +18,11 @@ export function renderSkeletons(count = 12) {
     </li>`).join('');
 }
 
-export function cardHTML(item, showListControls = false, activeSource = 'shiki') {
+export function cardHTML(item, showListControls = false, activeSource = 'shiki', sharedInfo = null) {
   const entry = getListEntry(item.key);
   const st = entry?.listStatus || '';
   const mediaType = item.mediaType || entry?.mediaType || 'anime';
-  const isRead = mediaType === 'manga' || mediaType === 'manhwa';
+  const isRead = isReadMedia(mediaType);
   const stLabelFull = st ? getStatusLabel(st, isRead, false) : '';
   const stLabelShort = st ? getStatusLabel(st, isRead, true) : '';
 
@@ -73,8 +73,14 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki')
         </div>`
   ) : '';
 
+  const sharedFoot = sharedInfo ? `
+    <div class="shared-card-foot">
+      <span>${esc(getStatusLabel(sharedInfo.listStatus, isRead))}${sharedInfo.watchedEp ? ` · ${sharedInfo.watchedEp} ${isRead ? 'гл.' : 'эп.'}` : ''}</span>
+      ${sharedInfo.userScore ? `<span class="prog-rate">★ ${sharedInfo.userScore}</span>` : ''}
+    </div>` : '';
+
   return `<li>
-    <article class="card">
+    <article class="card" data-card-key="${esc(item.key)}">
       <button class="list-quick-btn ${st ? `st-${esc(st)}` : ''}" type="button"
         data-quick-list="${esc(item.key)}"
         title="${st ? `В списке: ${stLabelFull} (нажмите, чтобы открыть настройки)` : 'Быстро добавить в «В планах»'}">
@@ -96,7 +102,7 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki')
           ${genresStr ? `<span class="card-genres">${esc(genresStr)}</span>` : ''}
         </span>
       </button>
-      ${progressBar}
+      ${progressBar || sharedFoot}
     </article>
   </li>`;
 }
@@ -356,6 +362,7 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
               <button type="button" class="btn-primary" id="pers-toggle-edit">
                 ${editingProfile ? '✕ Закрыть редактор' : '✏ Персонализировать'}
               </button>
+              <button type="button" class="btn-secondary" id="profile-share-btn" title="Поделиться своими списками по ссылке">🔗 Поделиться</button>
               ${u ? `
                 <button class="btn-secondary" type="button" id="auth-sync-now" title="Синхронизировать с облаком">↻ Синхр.</button>
                 <button class="btn-secondary" type="button" id="auth-logout">Выйти</button>
@@ -418,7 +425,7 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
               ${shownItems.length ? `
                 <div class="profile-recent-grid">
                   ${shownItems.map(it => {
-                    const isRead = it.mediaType === 'manga' || it.mediaType === 'manhwa';
+                    const isRead = isReadMedia(it.mediaType);
                     return `
                     <button type="button" class="profile-mini-card" data-profile-open="${esc(it.key)}">
                       <img src="${esc(it.poster || PLACEHOLDER_SVG)}" alt="${esc(it.titleRu || it.title)}" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
@@ -512,7 +519,7 @@ export function renderModalFull(d) {
   const watchedEp = entry?.watchedEp || 0;
   const userScore = entry?.userScore || 0;
   const mediaType = d.mediaType || 'anime';
-  const isRead = mediaType === 'manga' || mediaType === 'manhwa';
+  const isRead = isReadMedia(mediaType);
 
   const countdown = isRead ? null : formatCountdown(d.nextEpisodeAt);
   const epValue = isRead

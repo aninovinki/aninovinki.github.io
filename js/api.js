@@ -1,9 +1,9 @@
 import {
   SHIKI_API, ANILIST_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
-  VIEWS, getViewsForMedia,
-} from './constants.js?v=18';
-import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=18';
+  VIEWS, getViewsForMedia, isReadMedia,
+} from './constants.js?v=19';
+import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=19';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -417,7 +417,7 @@ function normalizeShikiMangaCard(m) {
   const id = String(m.id);
   const titleRu = m.russian || m.name || 'Без названия';
   const titleEn = m.name || m.russian || 'Untitled';
-  const mediaType = m.kind === 'manhwa' ? 'manhwa' : 'manga';
+  const mediaType = m.kind === 'manhwa' ? 'manhwa' : m.kind === 'manhua' ? 'manhua' : 'manga';
   return {
     key: `manga:${id}`,
     mediaType,
@@ -487,7 +487,7 @@ function normalizeAlMangaCard(m) {
   const formatRu = isManhwa ? 'Манхва' : isManhua ? 'Маньхуа' : (RU_FORMAT[m.format] || 'Манга');
   return {
     key: malId ? `manga:${malId}` : `al-manga:${alId}`,
-    mediaType: isManhwa ? 'manhwa' : 'manga',
+    mediaType: isManhwa ? 'manhwa' : isManhua ? 'manhua' : 'manga',
     malId,
     shikiId: malId,
     alId,
@@ -583,7 +583,7 @@ function normalizeShikiMangaDetail(m) {
       if (r.manga?.id) {
         return {
           source: 'shiki',
-          mediaType: r.manga.kind === 'manhwa' ? 'manhwa' : 'manga',
+          mediaType: r.manga.kind === 'manhwa' ? 'manhwa' : r.manga.kind === 'manhua' ? 'manhua' : 'manga',
           id: String(r.manga.id),
           relationKind: r.relationKind,
           relationRu: r.relationText || RU_RELATION[r.relationKind] || 'Связанное',
@@ -654,14 +654,15 @@ function normalizeAlMangaDetail(m) {
     .map(e => {
       const isAnime = e.node.type === 'ANIME';
       const isManhwa = !isAnime && e.node.countryOfOrigin === 'KR';
+      const isManhua = !isAnime && (e.node.countryOfOrigin === 'CN' || e.node.countryOfOrigin === 'TW');
       return {
         source: 'anilist',
-        mediaType: isAnime ? 'anime' : (isManhwa ? 'manhwa' : 'manga'),
+        mediaType: isAnime ? 'anime' : (isManhwa ? 'manhwa' : isManhua ? 'manhua' : 'manga'),
         id: String(e.node.id),
         relationKind: e.relationType,
         relationRu: e.relationType === 'ADAPTATION' ? 'Аниме-адаптация' : (RU_RELATION[e.relationType] || 'Связанное'),
         title: e.node.title?.english || e.node.title?.romaji || e.node.title?.native || 'Без названия',
-        format: isManhwa ? 'Манхва' : (RU_FORMAT[e.node.format] || e.node.format || ''),
+        format: isManhwa ? 'Манхва' : isManhua ? 'Маньхуа' : (RU_FORMAT[e.node.format] || e.node.format || ''),
         score: e.node.averageScore ? Number((e.node.averageScore / 10).toFixed(1)) : null,
         seasonRu: isAnime ? formatSeasonStr(null, e.node.season, e.node.seasonYear) : (e.node.startDate?.year ? String(e.node.startDate.year) : ''),
         poster: e.node.coverImage?.large || PLACEHOLDER_SVG,
@@ -758,7 +759,7 @@ function normalizeAlDetail(m) {
 
 function buildAlVars(params, perPage = PER_PAGE) {
   const media = params.media || 'anime';
-  const isRead = media === 'manga' || media === 'manhwa';
+  const isRead = isReadMedia(media);
   const views = getViewsForMedia(media);
   const vars = { page: params.page, perPage };
   if (params.search) {
@@ -770,7 +771,7 @@ function buildAlVars(params, perPage = PER_PAGE) {
   if (isRead) {
     if (media === 'manhwa') {
       vars.country = 'KR';
-    } else if (params.kind === 'manhua') {
+    } else if (media === 'manhua' || params.kind === 'manhua') {
       vars.country = 'CN';
     } else if (!params.kind || params.kind === 'manga' || params.kind === 'one_shot') {
       vars.country = 'JP';
@@ -804,13 +805,14 @@ function buildAlVars(params, perPage = PER_PAGE) {
 
 function getShikiMangaKind(params) {
   if (params.media === 'manhwa') return 'manhwa';
+  if (params.media === 'manhua') return 'manhua';
   if (params.kind) return params.kind;
   return 'manga,one_shot,doujin';
 }
 
 export async function fetchCatalogPage(params, signal) {
   const media = params.media || 'anime';
-  const isRead = media === 'manga' || media === 'manhwa';
+  const isRead = isReadMedia(media);
   const views = getViewsForMedia(media);
   const cacheKey = JSON.stringify({ ...params, media });
   const hit = cacheGet(listCache, cacheKey);
@@ -932,9 +934,11 @@ export async function fetchSchedule(source, signal) {
 
 export async function fetchRandomAnime(params, signal) {
   const media = params.media || 'anime';
-  const isRead = media === 'manga' || media === 'manhwa';
+  const isRead = isReadMedia(media);
   const emptyMsg = media === 'manhwa'
     ? 'Не нашлось манхвы под текущие фильтры. Попробуйте смягчить условия.'
+    : media === 'manhua'
+    ? 'Не нашлось маньхуа под текущие фильтры. Попробуйте смягчить условия.'
     : media === 'manga'
     ? 'Не нашлось манги под текущие фильтры. Попробуйте смягчить условия.'
     : 'Не нашлось аниме под текущие фильтры. Попробуйте смягчить условия.';
@@ -980,7 +984,7 @@ export async function hydrateShikiTitlesByIds(ids, signal, isRead = false) {
 
 export async function fetchAnimeDetail(source, id, signal, opts = {}) {
   const mediaType = opts.mediaType || 'anime';
-  const isRead = mediaType === 'manga' || mediaType === 'manhwa';
+  const isRead = isReadMedia(mediaType);
   const isMalLookup = Boolean(opts.byMalId && source === 'anilist');
   const key = `${source}:${isRead ? 'manga:' : ''}${isMalLookup ? 'mal:' : ''}${id}`;
   const hit = cacheGet(detailCache, key);
