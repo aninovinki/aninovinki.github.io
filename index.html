@@ -11,7 +11,7 @@
   <title>АниНовинки — русский каталог аниме</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/styles.css?v=16">
+  <link rel="stylesheet" href="css/styles.css?v=17">
 </head>
 <body>
 <a class="skip" href="#main">Перейти к каталогу</a>
@@ -39,8 +39,14 @@
       </div>
 
       <div class="header-actions">
-        <button class="pill-btn accent-pill" id="random-btn" type="button" title="Подобрать случайное аниме с учётом текущих фильтров">
-          <span aria-hidden="true">🎲</span>
+        <button class="pill-btn accent-pill random-btn" id="random-btn" type="button" title="Подобрать случайное аниме с учётом текущих фильтров">
+          <span class="random-icon-svg" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+              <path class="spark-main" d="M12 2.5L14.2 9.1L21 11.3L14.2 13.5L12 20.1L9.8 13.5L3 11.3L9.8 9.1L12 2.5Z" fill="currentColor"></path>
+              <circle class="spark-dot d1" cx="19.2" cy="4.8" r="1.4" fill="currentColor"></circle>
+              <circle class="spark-dot d2" cx="4.8" cy="18.2" r="1.15" fill="currentColor"></circle>
+            </svg>
+          </span>
           <span class="btn-label">Случайное</span>
         </button>
         <button class="pill-btn" id="account-btn" type="button" title="Аккаунт и облачная синхронизация списков">
@@ -324,6 +330,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=16"></script>
+<script type="module" src="js/app.js?v=17"></script>
 </body>
 </html>

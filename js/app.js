@@ -1,26 +1,26 @@
 import {
   GENRES, VIEWS, LIST_STATUSES, LIST_STATUS_MAP, buildSeasonOptions,
-} from './constants.js?v=16';
-import { esc } from './utils.js?v=16';
+} from './constants.js?v=17';
+import { esc } from './utils.js?v=17';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=16';
+} from './storage.js?v=17';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=16';
+} from './api.js?v=17';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=16';
+} from './ui.js?v=17';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=16';
+} from './auth.js?v=17';
 
 // --- Состояние приложения ---
 const state = {
@@ -1358,9 +1358,12 @@ onCloudListSynced(() => {
   if (state.view === 'mylist' && !state.search) renderMyList();
 });
 
-// --- Случайное аниме ---
+// --- Случайное аниме с плавной motion-анимацией ---
 $randomBtn.addEventListener('click', async () => {
+  if ($randomBtn.disabled) return;
   $randomBtn.disabled = true;
+  $randomBtn.classList.add('is-rolling');
+  const startedAt = performance.now();
   try {
     const item = await fetchRandomAnime({
       source: state.source,
@@ -1369,12 +1372,17 @@ $randomBtn.addEventListener('click', async () => {
       season: state.season,
       minScore: state.minScore,
     });
+    const elapsed = performance.now() - startedAt;
+    if (elapsed < 380) await new Promise(r => setTimeout(r, 380 - elapsed));
     cardIndex.set(item.key, item);
     modalHistory = [];
+    $modal.classList.add('is-random-reveal');
+    setTimeout(() => $modal.classList.remove('is-random-reveal'), 600);
     openModal(item.source, item.id);
   } catch (err) {
     showToast(err.message);
   } finally {
+    $randomBtn.classList.remove('is-rolling');
     $randomBtn.disabled = false;
   }
 });
