@@ -314,8 +314,8 @@ export function getViewsForMedia(media = 'anime') {
 }
 
 export const MEDIA_SECTIONS = {
-  anime:  { id: 'anime',  label: 'Аниме',   sub: 'Русский каталог аниме',       searchPh: 'Поиск аниме…',   randomTitle: 'Подобрать случайное аниме с учётом текущих фильтров' },
-  manga:  { id: 'manga',  label: 'Манга',   sub: 'Русский каталог манги',       searchPh: 'Поиск манги…',   randomTitle: 'Подобрать случайную мангу с учётом текущих фильтров' },
-  manhwa: { id: 'manhwa', label: 'Манхва',  sub: 'Корейская манхва',  searchPh: 'Поиск манхвы…',  randomTitle: 'Подобрать случайную манхву с учётом текущих фильтров' },
-  manhua: { id: 'manhua', label: 'Маньхуа', sub: 'Китайская маньхуа', searchPh: 'Поиск маньхуа…', randomTitle: 'Подобрать случайную маньхуа с учётом текущих фильтров' },
+  anime:  { id: 'anime',  label: 'Аниме',   sub: 'Аниме',   searchPh: 'Поиск аниме…',   randomTitle: 'Подобрать случайное аниме с учётом текущих фильтров' },
+  manga:  { id: 'manga',  label: 'Манга',   sub: 'Манга',   searchPh: 'Поиск манги…',   randomTitle: 'Подобрать случайную мангу с учётом текущих фильтров' },
+  manhwa: { id: 'manhwa', label: 'Манхва',  sub: 'Манхва',  searchPh: 'Поиск манхвы…',  randomTitle: 'Подобрать случайную манхву с учётом текущих фильтров' },
+  manhua: { id: 'manhua', label: 'Маньхуа', sub: 'Маньхуа', searchPh: 'Поиск маньхуа…', randomTitle: 'Подобрать случайную маньхуа с учётом текущих фильтров' },
 };
