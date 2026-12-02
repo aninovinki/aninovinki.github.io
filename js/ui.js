@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=19';
+} from './constants.js?v=20';
 import {
   esc, scoreClass, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=19';
-import { getListEntry } from './storage.js?v=19';
+} from './utils.js?v=20';
+import { getListEntry } from './storage.js?v=20';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -312,7 +312,7 @@ function renderProfileEditDrawer(profile, user) {
     </div>`;
 }
 
-export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profile = {}, editingProfile = false, profileFilter = { genre: '', status: '' }) {
+export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profile = {}, editingProfile = false, profileFilter = { media: 'all', genre: '', status: '' }) {
   if (authState.user || tab === 'profile') {
     const u = authState.user;
     const displayName = profile?.nickname || u?.displayName || u?.email?.split('@')[0] || 'Ваш профиль';
@@ -324,8 +324,17 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
 
     const topGenres = stats.topGenres || [];
     const allItems = stats.all || stats.recent || [];
+    const activeMedia = profileFilter?.media || 'all';
     const activeGenre = profileFilter?.genre || '';
     const activeStatus = profileFilter?.status || '';
+    const mediaCounts = stats.mediaCounts || { all: allItems.length, anime: 0, manga: 0, manhwa: 0, manhua: 0 };
+    const isReadTab = isReadMedia(activeMedia);
+    const hasMixed = activeMedia === 'all' && (mediaCounts.manga + mediaCounts.manhwa + mediaCounts.manhua > 0) && mediaCounts.anime > 0;
+    const watchLbl = isReadTab ? 'Читаю' : hasMixed ? 'В процессе' : 'Смотрю';
+    const doneLbl = isReadTab ? 'Прочитано' : hasMixed ? 'Завершено' : 'Просмотрено';
+    const epLbl = isReadTab ? 'Глав прочитано' : hasMixed ? 'Серий и глав' : 'Серий просмотрено';
+    const secNames = { all: 'Все', anime: 'Аниме', manga: 'Манга', manhwa: 'Манхва', manhua: 'Маньхуа' };
+
     const bannerPos = Number.isFinite(Number(profile?.bannerPos)) ? Number(profile.bannerPos) : 50;
     const showBanner = profile?.showBanner !== false;
     const showStats = profile?.showStats !== false;
@@ -333,13 +342,15 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
     const showRecent = profile?.showRecent !== false;
 
     let shownItems = allItems;
-    let listTitle = 'Последние в ваших списках';
+    let listTitle = activeMedia === 'all'
+      ? 'Последние в ваших списках'
+      : `Ваши тайтлы: ${secNames[activeMedia] || activeMedia}`;
     if (activeGenre) {
       shownItems = allItems.filter(it => (it.genres || []).some(g => (g?.ru || g) === activeGenre));
-      listTitle = `Ваши аниме в жанре «${activeGenre}» (${shownItems.length})`;
+      listTitle = `Жанр «${activeGenre}» (${shownItems.length})`;
     } else if (activeStatus) {
       shownItems = allItems.filter(it => it.listStatus === activeStatus);
-      listTitle = `${LIST_STATUS_MAP[activeStatus]?.label || activeStatus} (${shownItems.length})`;
+      listTitle = `${getStatusLabel(activeStatus, isReadTab)} (${shownItems.length})`;
     } else {
       shownItems = allItems.slice(0, 12);
     }
@@ -382,20 +393,27 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
 
           ${editingProfile ? renderProfileEditDrawer(profile, u) : ''}
 
+          <div class="profile-media-bar" role="tablist" aria-label="Раздел профиля">
+            ${['all', 'anime', 'manga', 'manhwa', 'manhua'].map(m => `
+              <button type="button" class="subtab" role="tab" data-profile-media="${m}" aria-selected="${activeMedia === m}">
+                ${esc(secNames[m])} <span class="cnt">${mediaCounts[m] || 0}</span>
+              </button>`).join('')}
+          </div>
+
           <div class="profile-stats-grid" id="prof-sec-stats" ${showStats ? '' : 'hidden'}>
             <button type="button" class="stat-cell stat-btn ${!activeStatus && !activeGenre ? 'active' : ''}" data-profile-status="">
               <span class="stat-num">${stats.count || 0}</span><span class="stat-lbl">Всего тайтлов</span>
             </button>
             <button type="button" class="stat-cell stat-btn ${activeStatus === 'watching' ? 'active' : ''}" data-profile-status="watching">
-              <span class="stat-num">${stats.watching || 0}</span><span class="stat-lbl">Смотрю</span>
+              <span class="stat-num">${stats.watching || 0}</span><span class="stat-lbl">${esc(watchLbl)}</span>
             </button>
             <button type="button" class="stat-cell stat-btn ${activeStatus === 'completed' ? 'active' : ''}" data-profile-status="completed">
-              <span class="stat-num">${stats.completed || 0}</span><span class="stat-lbl">Просмотрено</span>
+              <span class="stat-num">${stats.completed || 0}</span><span class="stat-lbl">${esc(doneLbl)}</span>
             </button>
             <button type="button" class="stat-cell stat-btn ${activeStatus === 'planned' ? 'active' : ''}" data-profile-status="planned">
               <span class="stat-num">${stats.planned || 0}</span><span class="stat-lbl">В планах</span>
             </button>
-            <div class="stat-cell"><span class="stat-num">${stats.eps || 0}</span><span class="stat-lbl">Серий просмотрено</span></div>
+            <div class="stat-cell"><span class="stat-num">${stats.eps || 0}</span><span class="stat-lbl">${esc(epLbl)}</span></div>
             <div class="stat-cell"><span class="stat-num">${stats.avg ? `★ ${stats.avg}` : '—'}</span><span class="stat-lbl">Средняя оценка</span></div>
           </div>
 

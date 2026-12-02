@@ -2594,6 +2594,12 @@ html[data-density="list"] .card:has(.card-progress) .list-quick-btn {
   color: var(--text);
 }
 
+.profile-media-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
 .profile-stats-grid {
   display: grid;
   gap: 12px;

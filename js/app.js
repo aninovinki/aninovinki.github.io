@@ -1,28 +1,28 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=19';
-import { esc } from './utils.js?v=19';
+} from './constants.js?v=20';
+import { esc } from './utils.js?v=20';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=19';
+} from './storage.js?v=20';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=19';
+} from './api.js?v=20';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=19';
+} from './ui.js?v=20';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=19';
+} from './auth.js?v=20';
 
 // --- Состояние приложения ---
 const state = {
@@ -62,7 +62,7 @@ let sideHovered = false;
 let authState = { configured: false, user: null, sync: 'local' };
 let authTab = 'login';
 let editingProfile = false;
-let profileFilter = { genre: '', status: '' };
+let profileFilter = { media: 'all', genre: '', status: '' };
 
 // --- DOM ---
 const $mediaSwitcher = document.getElementById('media-switcher');
@@ -908,8 +908,16 @@ $stateActions.addEventListener('click', e => {
 });
 
 // --- Аккаунт, полноэкранный профиль и облачная синхронизация (Firebase) ---
-function computeUserStats() {
-  const entries = Object.values(userList);
+function computeUserStats(mediaFilter = 'all') {
+  const allEntries = Object.values(userList);
+  const mediaCounts = { all: allEntries.length, anime: 0, manga: 0, manhwa: 0, manhua: 0 };
+  for (const e of allEntries) {
+    const mt = e.mediaType || 'anime';
+    mediaCounts[mt] = (mediaCounts[mt] || 0) + 1;
+  }
+  const entries = mediaFilter === 'all'
+    ? allEntries
+    : allEntries.filter(e => (e.mediaType || 'anime') === mediaFilter);
   const count = entries.length;
   let eps = 0;
   let ratedSum = 0;
@@ -934,6 +942,7 @@ function computeUserStats() {
   const all = [...entries].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
 
   return {
+    mediaCounts,
     count,
     watching,
     completed,
@@ -1261,7 +1270,7 @@ function updateAuthUI() {
 }
 
 function renderAuthModal() {
-  const stats = computeUserStats();
+  const stats = computeUserStats(profileFilter.media || 'all');
   if (authState.user) authTab = 'profile';
   const isFullProfile = Boolean(authState.user || authTab === 'profile');
   $authModal.classList.toggle('is-full-profile', isFullProfile);
@@ -1287,7 +1296,7 @@ function renderAuthModal() {
     editingProfile = !editingProfile;
     renderAuthModal();
   });
-  document.getElementById('profile-share-btn')?.addEventListener('click', () => shareUserList('all'));
+  document.getElementById('profile-share-btn')?.addEventListener('click', () => shareUserList(profileFilter.media || 'all'));
   const closeEditor = () => { editingProfile = false; renderAuthModal(); };
   document.getElementById('pers-cancel')?.addEventListener('click', closeEditor);
   document.getElementById('pers-cancel-2')?.addEventListener('click', closeEditor);
@@ -1383,11 +1392,21 @@ function renderAuthModal() {
     showToast('Профиль сохранён!');
   });
 
+  // Переключатель Аниме / Манга / Манхва / Маньхуа прямо в профиле
+  $authBody.querySelectorAll('[data-profile-media]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      profileFilter = { media: btn.dataset.profileMedia || 'all', genre: '', status: '' };
+      renderAuthModal();
+    });
+  });
+
   // Фильтр по любимому жанру прямо в профиле
   $authBody.querySelectorAll('[data-profile-genre]').forEach(btn => {
     btn.addEventListener('click', () => {
       const g = btn.dataset.profileGenre;
-      profileFilter = profileFilter.genre === g ? { genre: '', status: '' } : { genre: g, status: '' };
+      profileFilter = profileFilter.genre === g
+        ? { ...profileFilter, genre: '', status: '' }
+        : { ...profileFilter, genre: g, status: '' };
       renderAuthModal();
     });
   });
@@ -1396,13 +1415,15 @@ function renderAuthModal() {
   $authBody.querySelectorAll('[data-profile-status]').forEach(btn => {
     btn.addEventListener('click', () => {
       const st = btn.dataset.profileStatus;
-      profileFilter = profileFilter.status === st ? { genre: '', status: '' } : { genre: '', status: st };
+      profileFilter = profileFilter.status === st
+        ? { ...profileFilter, genre: '', status: '' }
+        : { ...profileFilter, genre: '', status: st };
       renderAuthModal();
     });
   });
 
   document.getElementById('profile-filter-clear')?.addEventListener('click', () => {
-    profileFilter = { genre: '', status: '' };
+    profileFilter = { ...profileFilter, genre: '', status: '' };
     renderAuthModal();
   });
 
@@ -1410,15 +1431,21 @@ function renderAuthModal() {
   $authBody.querySelectorAll('[data-profile-genre-catalog]').forEach(btn => {
     btn.addEventListener('click', () => {
       const gName = btn.dataset.profileGenreCatalog;
-      const found = GENRES.find(g => g.ru.toLowerCase() === gName.toLowerCase());
+      const targetMedia = profileFilter.media && profileFilter.media !== 'all' ? profileFilter.media : 'anime';
+      const genreList = isReadMedia(targetMedia) ? MANGA_GENRES : GENRES;
+      const found = genreList.find(g => g.ru.toLowerCase() === gName.toLowerCase());
       closeAuthModal();
+      if (state.media !== targetMedia) {
+        state.media = targetMedia;
+        renderMediaUI();
+      }
       if (state.view === 'mylist' || state.view === 'schedule') state.view = 'popular';
       state.search = '';
       $q.value = '';
       syncSearchUI();
       if (found) {
         const gId = state.source === 'shiki' ? found.id : found.al;
-        customGenre = { source: state.source, id: gId, ru: found.ru };
+        customGenre = { source: state.source, media: state.media, id: gId, ru: found.ru };
         state.genre = gId;
       } else {
         // Если редкий жанр — ищем id среди сохранённых записей
@@ -1426,7 +1453,7 @@ function renderAuthModal() {
           .flatMap(it => it.genres || [])
           .find(g => g?.ru === gName && g?.id);
         if (matchObj) {
-          customGenre = { source: state.source, id: String(matchObj.id), ru: gName };
+          customGenre = { source: state.source, media: state.media, id: String(matchObj.id), ru: gName };
           state.genre = String(matchObj.id);
         }
       }
@@ -1499,7 +1526,7 @@ function renderAuthModal() {
 
 function openAuthModal() {
   editingProfile = false;
-  profileFilter = { genre: '', status: '' };
+  profileFilter = { media: 'all', genre: '', status: '' };
   authTab = authState.user ? 'profile' : 'login';
   renderAuthModal();
   $authModal.hidden = false;
