@@ -43,6 +43,10 @@
           <span aria-hidden="true">🎲</span>
           <span class="btn-label">Случайное</span>
         </button>
+        <button class="pill-btn" id="account-btn" type="button" title="Аккаунт и облачная синхронизация списков">
+          <span class="acc-avatar" id="acc-avatar" aria-hidden="true">👤</span>
+          <span class="btn-label" id="acc-label">Войти</span>
+        </button>
         <button class="pill-btn" id="source-toggle" type="button" title="Переключить источник данных (Shikimori на русском / AniList резерв)">
           <span class="source-dot" id="source-dot"></span>
           <span id="source-label">Shikimori RU</span>
@@ -125,10 +129,16 @@
 
       <div class="filter-field filter-field-stars">
         <div class="filter-label-row">
-          <span class="filter-label">Минимальная оценка</span>
-          <span class="star-value-label" id="star-value-label">Любая</span>
+          <span class="filter-label">Оценка</span>
+          <div class="score-mode-row">
+            <span class="star-value-label" id="star-value-label">Любая</span>
+            <div class="score-mode-toggle" id="score-mode-toggle" role="group" aria-label="Режим фильтра оценки">
+              <button type="button" class="mode-chip active" data-mode="exact">Точно</button>
+              <button type="button" class="mode-chip" data-mode="min">От и выше</button>
+            </div>
+          </div>
         </div>
-        <div class="star-picker" id="f-score-stars" role="radiogroup" aria-label="Минимальная оценка по звёздам">
+        <div class="star-picker" id="f-score-stars" role="radiogroup" aria-label="Выбор оценки по звёздам">
           <button type="button" class="star-any-btn active" data-score="" aria-checked="true">Любая</button>
           <div class="stars-row" id="stars-row"></div>
         </div>
@@ -140,11 +150,10 @@
   <section class="mylist-bar" id="mylist-bar" hidden>
     <div class="subtabs" id="list-subtabs" role="tablist" aria-label="Статусы просмотра"></div>
     <div class="mylist-io">
-      <button class="pill-btn" id="btn-export" type="button" title="Сохранить резервную копию списков в JSON">⬇ Экспорт JSON</button>
-      <label class="pill-btn file-label" title="Загрузить списки из JSON-файла">
-        ⬆ Импорт JSON
-        <input id="input-import" type="file" accept="application/json,.json" hidden>
-      </label>
+      <button class="pill-btn accent-pill" id="mylist-account-btn" type="button">
+        <span aria-hidden="true">☁</span>
+        <span id="mylist-sync-label">Войти для синхронизации</span>
+      </button>
     </div>
   </section>
 
@@ -181,15 +190,39 @@
 
 <button class="to-top" id="to-top" type="button" aria-label="Наверх" title="Наверх">↑</button>
 
-<!-- Модальное окно карточки аниме -->
-<div class="modal" id="modal" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="m-title" id="sheet">
-    <div class="sheet-top-btns">
-      <button class="circle-btn" id="modal-back" type="button" aria-label="Назад к предыдущему аниме" title="Назад" hidden>←</button>
+<!-- Полноэкранная интерактивная страница аниме -->
+<div class="modal anime-fullscreen" id="modal" hidden>
+  <div class="anime-backdrop" id="anime-backdrop" aria-hidden="true">
+    <img id="anime-bg-img" src="" alt="">
+    <div class="anime-bg-vignette"></div>
+  </div>
+
+  <div class="anime-topbar">
+    <div class="anime-topbar-left">
+      <button class="pill-btn glass-btn" id="close-top" type="button">← К каталогу</button>
+      <button class="pill-btn glass-btn" id="modal-back" type="button" hidden>← Предыдущий тайтл</button>
+    </div>
+    <div class="anime-topbar-right">
+      <div class="bg-dots" id="bg-dots" hidden aria-label="Переключить фон"></div>
       <button class="circle-btn" id="modal-share" type="button" aria-label="Скопировать ссылку" title="Скопировать ссылку на это аниме">🔗</button>
       <button class="circle-btn" id="close" type="button" aria-label="Закрыть">×</button>
     </div>
-    <div id="m-body"></div>
+  </div>
+
+  <div class="anime-stage">
+    <aside class="side-rail side-left" id="side-chars-left" aria-label="Главные персонажи"></aside>
+    <div class="sheet full-sheet" role="dialog" aria-modal="true" aria-labelledby="m-title" id="sheet">
+      <div id="m-body"></div>
+    </div>
+    <aside class="side-rail side-right" id="side-chars-right" aria-label="Главные персонажи"></aside>
+  </div>
+</div>
+
+<!-- Модальное окно аккаунта (Firebase) -->
+<div class="modal auth-modal" id="auth-modal" hidden>
+  <div class="auth-sheet" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <button class="circle-btn char-close" id="auth-close" type="button" aria-label="Закрыть окно аккаунта">×</button>
+    <div id="auth-body"></div>
   </div>
 </div>
 

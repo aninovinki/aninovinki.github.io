@@ -30,18 +30,31 @@ export function cardHTML(item, showListControls = false) {
   const meta = [item.format, item.seasonRu].filter(Boolean).join(' · ');
   const genresStr = (item.genres || []).map(g => g.ru).slice(0, 3).join(' • ');
 
-  const progressBar = showListControls && entry ? `
-    <div class="card-progress">
-      <div class="prog-info">
-        <span class="prog-ep">Серии: ${entry.watchedEp || 0}${entry.episodes ? ` / ${entry.episodes}` : ''}</span>
-        ${entry.userScore ? `<span class="prog-rate">Оценка: ★ ${entry.userScore}</span>` : ''}
-      </div>
-      <div class="prog-btns">
-        <button class="mini-btn" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="Уменьшить серию">−</button>
-        <button class="mini-btn" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="Прибавить серию">+</button>
-        <button class="card-remove-btn" type="button" data-remove-list="${esc(item.key)}" title="Убрать из списка" aria-label="Убрать из списка">✕</button>
-      </div>
-    </div>` : '';
+  const isAnnounced = item.status === 'anons' || item.status === 'NOT_YET_RELEASED';
+
+  const progressBar = showListControls && entry ? (
+    isAnnounced
+      ? `<div class="card-progress">
+          <div class="prog-info">
+            <span class="prog-ep">Анонс (серий ещё нет)</span>
+            ${entry.userScore ? `<span class="prog-rate">Оценка: ★ ${entry.userScore}</span>` : ''}
+          </div>
+          <div class="prog-btns">
+            <button class="card-remove-btn" type="button" data-remove-list="${esc(item.key)}" title="Убрать из списка" aria-label="Убрать из списка">✕</button>
+          </div>
+        </div>`
+      : `<div class="card-progress">
+          <div class="prog-info">
+            <span class="prog-ep">Серии: ${entry.watchedEp || 0}${entry.episodes ? ` / ${entry.episodes}` : ''}</span>
+            ${entry.userScore ? `<span class="prog-rate">Оценка: ★ ${entry.userScore}</span>` : ''}
+          </div>
+          <div class="prog-btns">
+            <button class="mini-btn" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="Уменьшить серию">−</button>
+            <button class="mini-btn" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="Прибавить серию">+</button>
+            <button class="card-remove-btn" type="button" data-remove-list="${esc(item.key)}" title="Убрать из списка" aria-label="Убрать из списка">✕</button>
+          </div>
+        </div>`
+  ) : '';
 
   return `<li>
     <article class="card">
@@ -142,6 +155,91 @@ export function renderModalSkeleton(preview) {
     </div>`;
 }
 
+export function sideCharCardHTML(c, idx = 0) {
+  return `
+    <button type="button" class="side-char-card" style="animation-delay:${idx * 110}ms"
+      data-open-char="${esc(c.source)}:${esc(c.id)}"
+      data-char-name="${esc(c.name)}"
+      data-char-role="${esc(c.roleRu)}${c.cv ? ` · сэйю: ${esc(c.cv)}` : ''}"
+      data-char-img="${esc(c.image)}"
+      aria-label="Узнать о персонаже ${esc(c.name)}">
+      <img src="${esc(c.image)}" alt="${esc(c.name)}" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+      <span class="side-char-overlay">
+        <span class="side-char-tag">${esc(c.roleRu)}</span>
+        <span class="side-char-name">${esc(c.name)}</span>
+        <span class="side-char-cta">Нажмите для описания →</span>
+      </span>
+    </button>`;
+}
+
+export function renderAuthModalHTML(authState, tab = 'login', savedCount = 0) {
+  if (!authState.configured) {
+    return `
+      <h3 id="auth-title">Облачный аккаунт</h3>
+      <p class="auth-sub">Система входа и синхронизации через <strong>Firebase</strong> уже встроена в сайт, осталось подключить ваш бесплатный проект.</p>
+      <ol class="auth-setup-steps">
+        <li>Создайте бесплатный проект на <a href="https://console.firebase.google.com" target="_blank" rel="noopener noreferrer">Firebase Console ↗</a>.</li>
+        <li>Включите <strong>Authentication</strong> (Email/Password или Google) и добавьте домен <code>aninovinki.github.io</code>.</li>
+        <li>Создайте <strong>Firestore Database</strong> в бесплатном тарифе Spark.</li>
+        <li>Скопируйте <code>firebaseConfig</code> в файл <code>js/firebase-config.js</code> (подробно — в <code>FIREBASE_SETUP.md</code>).</li>
+      </ol>
+      <div class="auth-profile-card">
+        <div class="auth-big-avatar">Л</div>
+        <div>
+          <div style="font-weight:700">Локальный режим</div>
+          <div style="font-size:12px;color:var(--text-dim)">Сохранено тайтлов в браузере: ${savedCount}</div>
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-muted);margin:0">Сейчас все ваши списки надёжно сохраняются локально. После подключения Firebase они автоматически перенесутся в облако.</p>
+    `;
+  }
+
+  if (authState.user) {
+    const u = authState.user;
+    const initial = (u.displayName || u.email || 'П')[0].toUpperCase();
+    const syncText = authState.sync === 'syncing' ? 'Синхронизация…'
+      : authState.sync === 'error' ? `Ошибка синхронизации: ${authState.error || ''}`
+      : 'Списки синхронизированы с облаком ☁';
+    return `
+      <h3 id="auth-title">Ваш аккаунт</h3>
+      <p class="auth-sub">${esc(syncText)}</p>
+      <div class="auth-profile-card">
+        <div class="auth-big-avatar">
+          ${u.photoURL ? `<img src="${esc(u.photoURL)}" alt="">` : esc(initial)}
+        </div>
+        <div style="min-width:0">
+          <div style="font-weight:700;font-size:16px">${esc(u.displayName)}</div>
+          <div style="font-size:13px;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis">${esc(u.email)}</div>
+          <div style="font-size:12px;color:var(--good);margin-top:2px">Тайтлов в списках: ${savedCount}</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn-primary" type="button" id="auth-sync-now" style="flex:1">↻ Синхронизировать</button>
+        <button class="btn-secondary" type="button" id="auth-logout">Выйти</button>
+      </div>
+    `;
+  }
+
+  const isReg = tab === 'register';
+  return `
+    <h3 id="auth-title">${isReg ? 'Регистрация' : 'Вход в аккаунт'}</h3>
+    <p class="auth-sub">Ваши списки просмотра и оценки будут автоматически сохраняться в облаке на всех устройствах.</p>
+    <div class="auth-tabs" role="tablist">
+      <button type="button" class="auth-tab ${!isReg ? 'active' : ''}" data-auth-tab="login">Вход</button>
+      <button type="button" class="auth-tab ${isReg ? 'active' : ''}" data-auth-tab="register">Регистрация</button>
+    </div>
+    <div class="auth-error" id="auth-error" hidden></div>
+    <form class="auth-form" id="auth-form">
+      ${isReg ? '<input type="text" id="auth-name" placeholder="Ваше имя или ник" autocomplete="nickname">' : ''}
+      <input type="email" id="auth-email" placeholder="Электронная почта" required autocomplete="email">
+      <input type="password" id="auth-pass" placeholder="Пароль (минимум 6 символов)" required minlength="6" autocomplete="${isReg ? 'new-password' : 'current-password'}">
+      <button class="btn-primary" type="submit" id="auth-submit">${isReg ? 'Создать аккаунт' : 'Войти'}</button>
+    </form>
+    <div class="auth-divider">или</div>
+    <button class="btn-secondary" type="button" id="auth-google" style="width:100%">Войти через Google</button>
+  `;
+}
+
 export function charCardHTML(c) {
   return `
     <li class="char-card">
@@ -214,6 +312,9 @@ export function renderModalFull(d) {
   const visibleChars = d.characters.slice(0, 12);
   const extraCharsCount = Math.max(0, d.characters.length - 12);
 
+  const isAnnounced = d.status === 'anons' || d.status === 'NOT_YET_RELEASED';
+  const showEpControls = Boolean(listStatus && !isAnnounced);
+
   const scoreOpts = Array.from({ length: 10 }, (_, i) => 10 - i)
     .map(n => `<option value="${n}" ${userScore === n ? 'selected' : ''}>${n}</option>`).join('');
 
@@ -235,7 +336,7 @@ export function renderModalFull(d) {
               ${LIST_STATUSES.map(s => `<option value="${s.id}" ${listStatus === s.id ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
             </select>
 
-            <div class="ep-stepper" id="m-ep-wrap" title="Сколько серий вы уже посмотрели" ${listStatus ? '' : 'hidden'}>
+            <div class="ep-stepper" id="m-ep-wrap" title="Сколько серий вы уже посмотрели" ${showEpControls ? '' : 'hidden'}>
               <span>Серии:</span>
               <button type="button" class="mini-btn" id="m-ep-dec" aria-label="Минус серия">−</button>
               <input type="text" inputmode="numeric" pattern="[0-9]*" id="m-ep-input" value="${watchedEp}" aria-label="Сколько серий вы уже посмотрели">
@@ -250,7 +351,7 @@ export function renderModalFull(d) {
 
             <button type="button" class="remove-list-btn" id="m-remove-list" ${listStatus ? '' : 'hidden'}>✕ Убрать из списка</button>
           </div>
-          <div class="tracker-hint" id="m-tracker-hint" ${listStatus ? '' : 'hidden'}>
+          <div class="tracker-hint" id="m-tracker-hint" ${showEpControls ? '' : 'hidden'}>
             «Серии» — ваш личный счётчик: сколько серий этого аниме вы уже посмотрели.
           </div>
         </div>

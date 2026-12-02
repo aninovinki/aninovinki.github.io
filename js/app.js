@@ -1,9 +1,9 @@
 import {
-  GENRES, VIEWS, LIST_STATUSES, LIST_STATUS_MAP, PLACEHOLDER_SVG, buildSeasonOptions,
+  GENRES, VIEWS, LIST_STATUSES, LIST_STATUS_MAP, buildSeasonOptions,
 } from './constants.js';
 import { esc } from './utils.js';
 import {
-  userList, getListEntry, setListEntry, exportListJSON, importListFile,
+  userList, getListEntry, setListEntry,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
 } from './storage.js';
 import {
@@ -11,8 +11,12 @@ import {
 } from './api.js';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
-  charCardHTML, renderCharacterSkeleton, renderCharacterFull,
+  charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull, renderAuthModalHTML,
 } from './ui.js';
+import {
+  initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
+  loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
+} from './auth.js';
 
 // --- Состояние приложения ---
 const state = {
@@ -25,6 +29,7 @@ const state = {
   kind: '',
   season: '',
   minScore: '',
+  scoreMode: 'exact', // 'exact' (например 1.0–1.9) или 'min' (от N и выше)
   sort: 'default',
   hasNext: false,
 };
@@ -40,6 +45,10 @@ let toastTimer = null;
 let suppressHashSync = false;
 let lbShots = [];
 let lbIndex = 0;
+let bgFrames = [];
+let bgIdx = 0;
+let authState = { configured: false, user: null, sync: 'local' };
+let authTab = 'login';
 
 // --- DOM ---
 const $tabs = document.getElementById('tabs');
@@ -59,6 +68,7 @@ const $fSeason = document.getElementById('f-season');
 const $fScoreStars = document.getElementById('f-score-stars');
 const $starsRow = document.getElementById('stars-row');
 const $starValueLabel = document.getElementById('star-value-label');
+const $scoreModeToggle = document.getElementById('score-mode-toggle');
 const $fSort = document.getElementById('f-sort');
 const $fReset = document.getElementById('f-reset');
 const $q = document.getElementById('q');
@@ -79,7 +89,18 @@ const $sourceLabel = document.getElementById('source-label');
 const $themeToggle = document.getElementById('theme-toggle');
 const $themeIcon = document.getElementById('theme-icon');
 const $randomBtn = document.getElementById('random-btn');
+const $accountBtn = document.getElementById('account-btn');
+const $accAvatar = document.getElementById('acc-avatar');
+const $accLabel = document.getElementById('acc-label');
+const $mylistAccountBtn = document.getElementById('mylist-account-btn');
+const $mylistSyncLabel = document.getElementById('mylist-sync-label');
+const $authModal = document.getElementById('auth-modal');
+const $authBody = document.getElementById('auth-body');
 const $modal = document.getElementById('modal');
+const $animeBgImg = document.getElementById('anime-bg-img');
+const $bgDots = document.getElementById('bg-dots');
+const $sideLeft = document.getElementById('side-chars-left');
+const $sideRight = document.getElementById('side-chars-right');
 const $modalBack = document.getElementById('modal-back');
 const $modalShare = document.getElementById('modal-share');
 const $mBody = document.getElementById('m-body');
@@ -111,11 +132,11 @@ $themeToggle.addEventListener('click', () => {
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 });
 
-// --- Звёздный выбор минимальной оценки (1..9 ★ или Любая) ---
+// --- Звёздный выбор оценки (1..9 ★ или Любая, режим «Точно» / «От и выше») ---
 function initStarPicker() {
   $starsRow.innerHTML = Array.from({ length: 9 }, (_, idx) => {
     const val = idx + 1;
-    return `<button type="button" class="star-btn" data-score="${val}" role="radio" aria-checked="false" title="Оценка от ${val} ★ и выше">
+    return `<button type="button" class="star-btn" data-score="${val}" role="radio" aria-checked="false" title="Оценка ${val} ★">
       <span class="st-ic" aria-hidden="true">★</span><span>${val}</span>
     </button>`;
   }).join('');
@@ -130,14 +151,36 @@ function renderStarPicker(hoverVal = null) {
     anyBtn.classList.toggle('active', isAny);
     anyBtn.setAttribute('aria-checked', String(isAny));
   }
+  $scoreModeToggle.querySelectorAll('.mode-chip').forEach(ch => {
+    ch.classList.toggle('active', ch.dataset.mode === state.scoreMode);
+  });
   $starsRow.querySelectorAll('.star-btn').forEach(btn => {
     const v = Number(btn.dataset.score);
-    btn.classList.toggle('lit', activeVal > 0 && v <= activeVal);
+    const isLit = state.scoreMode === 'exact'
+      ? (activeVal > 0 && v === activeVal)
+      : (activeVal > 0 && v <= activeVal);
+    btn.classList.toggle('lit', isLit);
     btn.classList.toggle('exact', selected > 0 && v === selected);
     btn.setAttribute('aria-checked', String(selected === v));
   });
-  $starValueLabel.textContent = activeVal > 0 ? `От ${activeVal}.0 ★ и выше` : 'Любая';
+  if (activeVal === 0) {
+    $starValueLabel.textContent = 'Любая';
+  } else if (state.scoreMode === 'exact') {
+    $starValueLabel.textContent = activeVal === 9
+      ? '9★ и выше (9.0–10)'
+      : `Только ${activeVal}★ (${activeVal}.0–${activeVal}.9)`;
+  } else {
+    $starValueLabel.textContent = `От ${activeVal}.0 ★ и выше`;
+  }
 }
+
+$scoreModeToggle.addEventListener('click', e => {
+  const btn = e.target.closest('.mode-chip');
+  if (!btn || btn.dataset.mode === state.scoreMode) return;
+  state.scoreMode = btn.dataset.mode;
+  renderStarPicker();
+  if (state.minScore) reloadCatalog();
+});
 
 function setFiltersOpen(open) {
   $filtersPanel.hidden = !open;
@@ -340,14 +383,15 @@ function renderMyList() {
   $moreWrap.hidden = true;
   renderListSubtabs();
 
-  const all = Object.values(userList).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  // Стабильная сортировка по времени добавления — карточки не прыгают при +/-!
+  const all = Object.values(userList).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
   const filtered = state.listTab === 'all' ? all : all.filter(it => it.listStatus === state.listTab);
   filtered.forEach(it => cardIndex.set(it.key, it));
 
   if (!filtered.length) {
     $grid.innerHTML = '';
     const emptyMsg = all.length === 0
-      ? 'Добавляйте аниме кнопкой «+ В список» на карточке или внутри окна тайтла. Все статусы, серии и оценки сохраняются в браузере и экспортируются в JSON.'
+      ? 'Добавляйте аниме кнопкой «+ В список» на карточке или внутри окна тайтла. Войдите в аккаунт для синхронизации между устройствами.'
       : 'В этой категории пока нет тайтлов.';
     showState(
       all.length === 0 ? 'Ваши списки пока пусты' : 'Здесь пока пусто',
@@ -416,6 +460,7 @@ async function loadPage(append = false) {
       kind: state.kind,
       season: state.season,
       minScore: state.minScore,
+      scoreMode: state.scoreMode,
       sort: state.sort,
     }, signal);
 
@@ -556,28 +601,106 @@ $stateActions.addEventListener('click', e => {
   if (act === 'reset-all') resetAllFilters(state.view);
 });
 
-// --- Экспорт / Импорт списков (JSON) ---
-document.getElementById('btn-export').addEventListener('click', () => {
-  if (!Object.keys(userList).length) {
-    showToast('Списки пусты — сначала добавьте хотя бы одно аниме.');
-    return;
+// --- Аккаунт и облачная синхронизация (Firebase) ---
+function updateAuthUI() {
+  const u = authState.user;
+  if (u) {
+    const initial = (u.displayName || u.email || 'П')[0].toUpperCase();
+    $accAvatar.innerHTML = u.photoURL ? `<img src="${esc(u.photoURL)}" alt="">` : esc(initial);
+    $accLabel.textContent = u.displayName;
+    $mylistSyncLabel.textContent = authState.sync === 'syncing' ? 'Синхронизация…'
+      : authState.sync === 'error' ? 'Ошибка облака'
+      : `Облако: ${u.displayName}`;
+  } else {
+    $accAvatar.textContent = '👤';
+    $accLabel.textContent = authState.configured ? 'Войти' : 'Аккаунт';
+    $mylistSyncLabel.textContent = authState.configured ? 'Войти для синхронизации' : 'Настроить аккаунт ☁';
   }
-  exportListJSON();
-  showToast('Файл резервной копии JSON сохранён!');
-});
+  if (!$authModal.hidden) renderAuthModal();
+}
 
-document.getElementById('input-import').addEventListener('change', async e => {
-  const file = e.target.files?.[0];
-  e.target.value = '';
-  if (!file) return;
-  try {
-    const count = await importListFile(file);
-    renderTabs();
-    renderMyList();
-    showToast(`Импортировано тайтлов: ${count}`);
-  } catch (err) {
-    showToast(`Ошибка импорта: ${err.message}`);
-  }
+function renderAuthModal() {
+  const count = Object.keys(userList).length;
+  $authBody.innerHTML = renderAuthModalHTML(authState, authTab, count);
+
+  const $err = document.getElementById('auth-error');
+  const showAuthErr = msg => {
+    if (!$err) return;
+    $err.textContent = msg;
+    $err.hidden = false;
+  };
+
+  $authBody.querySelectorAll('[data-auth-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      authTab = btn.dataset.authTab;
+      renderAuthModal();
+    });
+  });
+
+  document.getElementById('auth-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const email = document.getElementById('auth-email').value;
+    const pass = document.getElementById('auth-pass').value;
+    const name = document.getElementById('auth-name')?.value || '';
+    const subBtn = document.getElementById('auth-submit');
+    subBtn.disabled = true;
+    try {
+      if (authTab === 'register') {
+        await registerWithEmail(email, pass, name);
+        showToast('Аккаунт создан! Списки синхронизируются.');
+      } else {
+        await loginWithEmail(email, pass);
+        showToast('С возвращением! Списки синхронизируются.');
+      }
+      closeAuthModal();
+    } catch (err) {
+      showAuthErr(err.message);
+      subBtn.disabled = false;
+    }
+  });
+
+  document.getElementById('auth-google')?.addEventListener('click', async () => {
+    try {
+      await loginWithGoogle();
+      showToast('Вход через Google выполнен!');
+      closeAuthModal();
+    } catch (err) {
+      showAuthErr(err.message);
+    }
+  });
+
+  document.getElementById('auth-logout')?.addEventListener('click', async () => {
+    await logoutAccount();
+    showToast('Вы вышли из аккаунта');
+    renderAuthModal();
+  });
+
+  document.getElementById('auth-sync-now')?.addEventListener('click', async () => {
+    await forceSyncNow();
+    showToast('Списки синхронизированы с облаком!');
+  });
+}
+
+function openAuthModal() {
+  renderAuthModal();
+  $authModal.hidden = false;
+}
+function closeAuthModal() {
+  $authModal.hidden = true;
+}
+
+$accountBtn.addEventListener('click', openAuthModal);
+$mylistAccountBtn.addEventListener('click', openAuthModal);
+document.getElementById('auth-close').addEventListener('click', closeAuthModal);
+$authModal.addEventListener('click', e => { if (e.target === $authModal) closeAuthModal(); });
+
+onAuthStatusChange(next => {
+  authState = next;
+  updateAuthUI();
+});
+onCloudListSynced(() => {
+  renderTabs();
+  if (state.view === 'mylist' && !state.search) renderMyList();
 });
 
 // --- Случайное аниме ---
@@ -654,6 +777,99 @@ $schedule.addEventListener('click', e => {
   }
 });
 
+// --- Динамический фон тайтла и интерактивные персонажи по бокам ---
+function setAnimeBackdrop(url) {
+  $animeBgImg.classList.remove('loaded');
+  if (!url) {
+    $animeBgImg.removeAttribute('src');
+    return;
+  }
+  $animeBgImg.onload = () => $animeBgImg.classList.add('loaded');
+  $animeBgImg.src = url;
+  if ($animeBgImg.complete) $animeBgImg.classList.add('loaded');
+}
+
+function setupAnimeBackdrop(detail, preview) {
+  const frames = [];
+  if (detail?.screenshots?.length) {
+    for (const s of detail.screenshots.slice(0, 6)) {
+      const u = s.originalUrl || s.x332Url;
+      if (u) frames.push(u);
+    }
+  }
+  if (!frames.length && detail?.banner) frames.push(detail.banner);
+  if (!frames.length && (detail?.posterLarge || preview?.poster)) {
+    frames.push(detail?.posterLarge || preview.poster);
+  }
+  bgFrames = frames;
+  bgIdx = 0;
+  setAnimeBackdrop(bgFrames[0] || '');
+
+  if (bgFrames.length > 1) {
+    $bgDots.innerHTML = bgFrames.map((_, i) =>
+      `<button type="button" class="bg-dot ${i === 0 ? 'active' : ''}" data-bg-idx="${i}" title="Фон ${i + 1}" aria-label="Фон ${i + 1}"></button>`
+    ).join('');
+    $bgDots.hidden = false;
+  } else {
+    $bgDots.innerHTML = '';
+    $bgDots.hidden = true;
+  }
+}
+
+$bgDots.addEventListener('click', e => {
+  const dot = e.target.closest('[data-bg-idx]');
+  if (!dot) return;
+  bgIdx = Number(dot.dataset.bgIdx) || 0;
+  setAnimeBackdrop(bgFrames[bgIdx]);
+  $bgDots.querySelectorAll('.bg-dot').forEach((d, i) => d.classList.toggle('active', i === bgIdx));
+});
+
+function renderSideCharacters(characters = []) {
+  const mains = characters.filter(c => c.roleRaw === 'Main');
+  const pool = (mains.length >= 2 ? mains : characters).slice(0, 6);
+  const left = [];
+  const right = [];
+  pool.forEach((ch, idx) => (idx % 2 === 0 ? left : right).push(ch));
+  $sideLeft.innerHTML = left.map((c, i) => sideCharCardHTML(c, i)).join('');
+  $sideRight.innerHTML = right.map((c, i) => sideCharCardHTML(c, i)).join('');
+}
+
+// Интерактивный лёгкий параллакс боковых персонажей при движении мыши
+let parallaxTick = false;
+$modal.addEventListener('mousemove', e => {
+  if (parallaxTick || window.innerWidth <= 1280) return;
+  parallaxTick = true;
+  requestAnimationFrame(() => {
+    const nx = (e.clientX / window.innerWidth - 0.5) * 2;
+    const ny = (e.clientY / window.innerHeight - 0.5) * 2;
+    $sideLeft.querySelectorAll('.side-char-card').forEach((card, i) => {
+      const k = 7 + i * 3;
+      card.style.setProperty('--px', `${(-nx * k).toFixed(1)}px`);
+      card.style.setProperty('--py', `${(-ny * k).toFixed(1)}px`);
+    });
+    $sideRight.querySelectorAll('.side-char-card').forEach((card, i) => {
+      const k = 7 + i * 3;
+      card.style.setProperty('--px', `${(nx * k).toFixed(1)}px`);
+      card.style.setProperty('--py', `${(-ny * k).toFixed(1)}px`);
+    });
+    parallaxTick = false;
+  });
+}, { passive: true });
+
+// Клик по боковому персонажу открывает его карточку с описанием
+function handleSideCharClick(e) {
+  const btn = e.target.closest('[data-open-char]');
+  if (!btn) return;
+  const [src, id] = btn.dataset.openChar.split(':');
+  openCharacterModal(src, id, {
+    name: btn.dataset.charName,
+    role: btn.dataset.charRole,
+    image: btn.dataset.charImg,
+  });
+}
+$sideLeft.addEventListener('click', handleSideCharClick);
+$sideRight.addEventListener('click', handleSideCharClick);
+
 // --- Модальное окно и переходы по связанным тайтлам ---
 function updateModalBackBtn() {
   $modalBack.hidden = modalHistory.length === 0;
@@ -669,6 +885,9 @@ async function openModal(source, id, updateUrl = true) {
   activeDetail = null;
 
   updateModalBackBtn();
+  $sideLeft.innerHTML = '';
+  $sideRight.innerHTML = '';
+  setupAnimeBackdrop(null, preview);
   $mBody.innerHTML = renderModalSkeleton(preview);
   $modal.hidden = false;
   $modal.scrollTop = 0;
@@ -679,6 +898,8 @@ async function openModal(source, id, updateUrl = true) {
     const detail = await fetchAnimeDetail(source, id, modalController.signal);
     activeDetail = detail;
     cardIndex.set(detail.key, detail);
+    setupAnimeBackdrop(detail, preview);
+    renderSideCharacters(detail.characters);
     $mBody.innerHTML = renderModalFull(detail);
     wireModalTracker(detail);
   } catch (err) {
@@ -704,14 +925,16 @@ function wireModalTracker(detail) {
   const $hint = document.getElementById('m-tracker-hint');
   if (!$statusSel) return;
 
+  const isAnnounced = detail.status === 'anons' || detail.status === 'NOT_YET_RELEASED';
   const parseEp = v => Math.max(0, parseInt(String(v).replace(/\D+/g, ''), 10) || 0);
 
   const syncTrackerUI = entry => {
     const inList = Boolean(entry);
-    $epWrap.hidden = !inList;
+    const showEp = Boolean(inList && !isAnnounced);
+    $epWrap.hidden = !showEp;
     $scoreSel.hidden = !inList;
     $removeBtn.hidden = !inList;
-    if ($hint) $hint.hidden = !inList;
+    if ($hint) $hint.hidden = !showEp;
     if (entry) {
       $statusSel.value = entry.listStatus;
       $epInput.value = entry.watchedEp || 0;
@@ -766,6 +989,9 @@ function closeModal(updateUrl = true) {
   if (modalController) modalController.abort();
   $modal.hidden = true;
   $mBody.innerHTML = '';
+  $sideLeft.innerHTML = '';
+  $sideRight.innerHTML = '';
+  setAnimeBackdrop('');
   activeDetail = null;
   modalHistory = [];
   document.body.style.overflow = '';
@@ -922,6 +1148,7 @@ $mBody.addEventListener('click', e => {
 });
 
 document.getElementById('close').addEventListener('click', () => closeModal(true));
+document.getElementById('close-top').addEventListener('click', () => closeModal(true));
 $modal.addEventListener('click', e => { if (e.target === $modal) closeModal(true); });
 
 document.addEventListener('keydown', e => {
@@ -932,10 +1159,11 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.key === 'Escape') {
+    if (!$authModal.hidden) return closeAuthModal();
     if (!$charModal.hidden) return closeCharacterModal();
     if (!$modal.hidden) return closeModal(true);
   }
-  if (e.key === '/' && $modal.hidden && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+  if (e.key === '/' && $modal.hidden && $authModal.hidden && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
     e.preventDefault();
     $q.focus();
   }
@@ -956,3 +1184,4 @@ $toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smoo
 initStarPicker();
 populateSeasons();
 applyHashState();
+initAuth();

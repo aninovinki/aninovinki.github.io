@@ -23,18 +23,31 @@ function writeJSON(key, val) {
 // Автоматическая миграция старого «Избранного» в новые списки просмотра
 function loadInitialList() {
   const current = readJSON(LIST_KEY, null);
-  if (current && typeof current === 'object') return current;
+  if (current && typeof current === 'object') {
+    // Проставляем стабильный addedAt для старых записей, чтобы не прыгали при +/-
+    let changed = false;
+    for (const entry of Object.values(current)) {
+      if (entry && !entry.addedAt) {
+        entry.addedAt = entry.updatedAt || entry.savedAt || Date.now();
+        changed = true;
+      }
+    }
+    if (changed) writeJSON(LIST_KEY, current);
+    return current;
+  }
 
   const legacy = readJSON(LEGACY_FAV_KEY, null);
   if (legacy && typeof legacy === 'object') {
     const migrated = {};
     for (const [k, v] of Object.entries(legacy)) {
+      const ts = v.savedAt || Date.now();
       migrated[k] = {
         ...v,
         listStatus: 'planned',
         watchedEp: 0,
         userScore: 0,
-        updatedAt: v.savedAt || Date.now(),
+        addedAt: ts,
+        updatedAt: ts,
       };
     }
     writeJSON(LIST_KEY, migrated);
@@ -45,8 +58,43 @@ function loadInitialList() {
 
 export const userList = loadInitialList();
 
-export function persistList() {
+let onListChangeCb = null;
+export function onListChange(cb) {
+  onListChangeCb = cb;
+}
+
+export function persistList(triggerCloud = true) {
   writeJSON(LIST_KEY, userList);
+  if (triggerCloud && onListChangeCb) onListChangeCb(userList);
+}
+
+export function replaceAllListEntries(remoteItems) {
+  if (!remoteItems || typeof remoteItems !== 'object') return;
+  for (const k of Object.keys(userList)) delete userList[k];
+  for (const [k, v] of Object.entries(remoteItems)) {
+    if (v && v.id && v.title) {
+      userList[k] = {
+        ...v,
+        addedAt: v.addedAt || v.updatedAt || Date.now(),
+      };
+    }
+  }
+  persistList(false);
+}
+
+export function mergeRemoteList(remoteItems) {
+  if (!remoteItems || typeof remoteItems !== 'object') return;
+  for (const [k, v] of Object.entries(remoteItems)) {
+    if (!v || !v.id || !v.title) continue;
+    const local = userList[k];
+    if (!local || (v.updatedAt || 0) > (local.updatedAt || 0)) {
+      userList[k] = {
+        ...v,
+        addedAt: local?.addedAt || v.addedAt || v.updatedAt || Date.now(),
+      };
+    }
+  }
+  persistList(false);
 }
 
 export function getListEntry(key) {
@@ -55,6 +103,7 @@ export function getListEntry(key) {
 
 export function setListEntry(item, patch) {
   const key = item.key;
+  const now = Date.now();
   const prev = userList[key] || {
     key: item.key,
     source: item.source,
@@ -73,6 +122,7 @@ export function setListEntry(item, patch) {
     listStatus: 'planned',
     watchedEp: 0,
     userScore: 0,
+    addedAt: now,
   };
 
   if (patch.listStatus === '') {
@@ -86,10 +136,13 @@ export function setListEntry(item, patch) {
     title: item.title || prev.title,
     poster: item.poster || prev.poster,
     score: item.score ?? prev.score,
+    status: item.status || prev.status,
+    statusRu: item.statusRu || prev.statusRu,
     episodes: item.episodes ?? prev.episodes,
     episodesAired: item.episodesAired ?? prev.episodesAired,
     ...patch,
-    updatedAt: Date.now(),
+    addedAt: prev.addedAt || now,
+    updatedAt: now,
   };
 
   // Если выбрали «Просмотрено» и известно число эпизодов — выставим прогресс

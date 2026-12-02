@@ -92,16 +92,36 @@ const SHIKI_DETAIL_Q = `
     }
   }`;
 
+const SHIKI_BY_IDS_Q = `
+  query ($ids: String, $limit: Int) {
+    animes(ids: $ids, limit: $limit, censored: true) {
+      id
+      name
+      russian
+      kind
+      score
+      status
+      episodes
+      episodesAired
+      season
+      nextEpisodeAt
+      poster { mainUrl }
+      genres { id russian }
+    }
+  }`;
+
 const AL_LIST_Q = `
   query ($page: Int, $perPage: Int, $search: String, $season: MediaSeason,
          $seasonYear: Int, $status: MediaStatus, $sort: [MediaSort],
-         $genre: String, $format: MediaFormat, $minScore: Int) {
+         $genre: String, $format: MediaFormat, $minScore: Int, $maxScore: Int) {
     Page(page: $page, perPage: $perPage) {
       pageInfo { hasNextPage }
       media(type: ANIME, isAdult: false, search: $search, season: $season,
             seasonYear: $seasonYear, status: $status, sort: $sort,
-            genre: $genre, format: $format, averageScore_greater: $minScore) {
+            genre: $genre, format: $format,
+            averageScore_greater: $minScore, averageScore_lesser: $maxScore) {
         id
+        idMal
         title { romaji english native }
         coverImage { large }
         averageScore
@@ -367,61 +387,112 @@ function normalizeAlDetail(m) {
   };
 }
 
+function buildAlVars(params, perPage = PER_PAGE) {
+  const vars = { page: params.page, perPage };
+  if (params.search) {
+    vars.search = params.search;
+    vars.sort = ['SEARCH_MATCH'];
+  } else if (VIEWS[params.view]?.al) {
+    Object.assign(vars, VIEWS[params.view].al);
+  }
+  if (params.genre) {
+    const gObj = GENRES.find(g => g.id === params.genre || g.al === params.genre);
+    vars.genre = gObj ? gObj.al : params.genre;
+  }
+  if (params.kind) {
+    const mapKind = { tv: 'TV', movie: 'MOVIE', ova: 'OVA', ona: 'ONA', special: 'SPECIAL' };
+    if (mapKind[params.kind]) vars.format = mapKind[params.kind];
+  }
+  if (params.season && params.season.includes('_')) {
+    const [s, y] = params.season.split('_');
+    vars.season = s.toUpperCase();
+    vars.seasonYear = Number(y);
+    delete vars.status;
+  }
+  if (params.sort !== 'default') {
+    vars.sort = params.sort === 'score' ? ['SCORE_DESC']
+      : params.sort === 'newest' ? ['START_DATE_DESC']
+      : ['POPULARITY_DESC'];
+  }
+  return vars;
+}
+
 export async function fetchCatalogPage(params, signal) {
   const cacheKey = JSON.stringify(params);
   const hit = cacheGet(listCache, cacheKey);
   if (hit) return hit;
 
+  const scoreNum = params.minScore ? Number(params.minScore) : 0;
+  const scoreMode = params.scoreMode || 'exact'; // 'exact' (например 1.0–1.99) или 'min' (от N и выше)
+
   let result;
   if (params.source === 'shiki') {
-    const vars = { page: params.page, limit: PER_PAGE };
-    if (params.search) {
-      vars.search = params.search;
-    } else if (VIEWS[params.view]?.shiki) {
-      Object.assign(vars, VIEWS[params.view].shiki);
+    // Для точного диапазона (1★..8★) у Shikimori нет верхнего порога в API —
+    // находим кандидатов по диапазону через AniList (idMal) и подгружаем русские карточки из Shikimori!
+    if (scoreNum >= 1 && scoreNum <= 8 && scoreMode === 'exact') {
+      const alVars = buildAlVars(params, 48);
+      if (scoreNum === 1) {
+        alVars.minScore = 1;
+        alVars.maxScore = 30;
+        alVars.sort = ['SCORE'];
+      } else {
+        alVars.minScore = Math.max(1, scoreNum * 10 - 12);
+        alVars.maxScore = Math.min(100, (scoreNum + 1) * 10 + 10);
+      }
+      const alData = await gqlFetch(ANILIST_API, AL_LIST_Q, alVars, signal);
+      const alPage = alData.Page;
+      const malIds = [...new Set((alPage.media || []).map(m => m.idMal).filter(Boolean))];
+      let items = [];
+      if (malIds.length) {
+        const sData = await gqlFetch(SHIKI_API, SHIKI_BY_IDS_Q, {
+          ids: malIds.join(','),
+          limit: malIds.length,
+        }, signal);
+        const byId = new Map((sData.animes || []).map(a => [String(a.id), normalizeShikiCard(a)]));
+        const ordered = malIds.map(id => byId.get(String(id))).filter(Boolean);
+        items = ordered.filter(it => {
+          if (!it.score) return false;
+          const shown = Number(it.score.toFixed(1));
+          if (scoreNum === 1) return shown > 0 && shown < 2;
+          return shown >= scoreNum && shown < scoreNum + 1;
+        });
+        if (params.sort === 'score') {
+          items.sort((a, b) => (b.score || 0) - (a.score || 0));
+        }
+      }
+      result = { items, hasNext: Boolean(alPage.pageInfo?.hasNextPage) };
+    } else {
+      const vars = { page: params.page, limit: PER_PAGE };
+      if (params.search) {
+        vars.search = params.search;
+      } else if (VIEWS[params.view]?.shiki) {
+        Object.assign(vars, VIEWS[params.view].shiki);
+      }
+      if (params.genre) vars.genre = params.genre;
+      if (params.kind) vars.kind = params.kind;
+      if (params.season) {
+        vars.season = params.season;
+        delete vars.status;
+      }
+      if (scoreNum) vars.score = scoreNum;
+      if (params.sort !== 'default') {
+        vars.order = params.sort === 'score' ? 'ranked'
+          : params.sort === 'newest' ? 'aired_on'
+          : 'popularity';
+      }
+      const data = await gqlFetch(SHIKI_API, SHIKI_LIST_Q, vars, signal);
+      const items = (data.animes || []).map(normalizeShikiCard);
+      result = { items, hasNext: items.length === PER_PAGE };
     }
-    if (params.genre) vars.genre = params.genre;
-    if (params.kind) vars.kind = params.kind;
-    if (params.season) {
-      vars.season = params.season;
-      delete vars.status; // если выбран конкретный сезон — не ограничивать статусом
-    }
-    if (params.minScore) vars.score = Number(params.minScore);
-    if (params.sort !== 'default') {
-      vars.order = params.sort === 'score' ? 'ranked'
-        : params.sort === 'newest' ? 'aired_on'
-        : 'popularity';
-    }
-    const data = await gqlFetch(SHIKI_API, SHIKI_LIST_Q, vars, signal);
-    const items = (data.animes || []).map(normalizeShikiCard);
-    result = { items, hasNext: items.length === PER_PAGE };
   } else {
-    const vars = { page: params.page, perPage: PER_PAGE };
-    if (params.search) {
-      vars.search = params.search;
-      vars.sort = ['SEARCH_MATCH'];
-    } else if (VIEWS[params.view]?.al) {
-      Object.assign(vars, VIEWS[params.view].al);
-    }
-    if (params.genre) {
-      const gObj = GENRES.find(g => g.id === params.genre || g.al === params.genre);
-      vars.genre = gObj ? gObj.al : params.genre;
-    }
-    if (params.kind) {
-      const mapKind = { tv: 'TV', movie: 'MOVIE', ova: 'OVA', ona: 'ONA', special: 'SPECIAL' };
-      if (mapKind[params.kind]) vars.format = mapKind[params.kind];
-    }
-    if (params.season && params.season.includes('_')) {
-      const [s, y] = params.season.split('_');
-      vars.season = s.toUpperCase();
-      vars.seasonYear = Number(y);
-      delete vars.status;
-    }
-    if (params.minScore) vars.minScore = Number(params.minScore) * 10 - 1;
-    if (params.sort !== 'default') {
-      vars.sort = params.sort === 'score' ? ['SCORE_DESC']
-        : params.sort === 'newest' ? ['START_DATE_DESC']
-        : ['POPULARITY_DESC'];
+    const vars = buildAlVars(params, PER_PAGE);
+    if (scoreNum) {
+      if (scoreMode === 'exact' && scoreNum <= 8) {
+        vars.minScore = scoreNum === 1 ? 1 : scoreNum * 10 - 1;
+        vars.maxScore = (scoreNum + 1) * 10;
+      } else {
+        vars.minScore = scoreNum * 10 - 1;
+      }
     }
     const data = await gqlFetch(ANILIST_API, AL_LIST_Q, vars, signal);
     const page = data.Page;
