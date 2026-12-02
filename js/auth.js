@@ -1,5 +1,8 @@
-import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=8';
-import { userList, mergeRemoteList, onListChange } from './storage.js?v=8';
+import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=9';
+import {
+  userList, mergeRemoteList, onListChange,
+  userProfile, mergeRemoteProfile, onProfileChange,
+} from './storage.js?v=9';
 
 const FB_VER = '11.0.2';
 const FB_BASE = `https://www.gstatic.com/firebasejs/${FB_VER}`;
@@ -67,12 +70,17 @@ async function pullAndMergeCloud(uid) {
     const snap = await fb.fsMod.getDoc(ref);
     if (snap.exists()) {
       const data = snap.data();
+      let changed = false;
       if (data?.items) {
         mergeRemoteList(data.items);
-        if (listUpdatedListener) listUpdatedListener();
+        changed = true;
       }
+      if (data?.profile) {
+        if (mergeRemoteProfile(data.profile)) changed = true;
+      }
+      if (changed && listUpdatedListener) listUpdatedListener();
     }
-    // Отправляем объединённый список обратно в облако
+    // Отправляем объединённый список и персонализацию обратно в облако
     await pushCloudNow(uid);
   } catch (err) {
     notifyStatus({ configured: true, user: currentUser, sync: 'error', error: err.message });
@@ -86,6 +94,7 @@ async function pushCloudNow(uid) {
     const ref = fb.fsMod.doc(fb.db, 'users', uid);
     await fb.fsMod.setDoc(ref, {
       items: userList,
+      profile: userProfile,
       updatedAt: Date.now(),
     }, { merge: true });
     notifyStatus({ configured: true, user: currentUser, sync: 'synced' });
@@ -104,6 +113,7 @@ function scheduleCloudPush() {
 
 export async function initAuth() {
   onListChange(scheduleCloudPush);
+  onProfileChange(scheduleCloudPush);
 
   if (!isFirebaseConfigured()) {
     notifyStatus({ configured: false, user: null, sync: 'local' });

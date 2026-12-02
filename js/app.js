@@ -1,22 +1,24 @@
 import {
   GENRES, VIEWS, LIST_STATUSES, LIST_STATUS_MAP, buildSeasonOptions,
-} from './constants.js?v=8';
-import { esc } from './utils.js?v=8';
+} from './constants.js?v=9';
+import { esc } from './utils.js?v=9';
 import {
   userList, getListEntry, setListEntry,
+  userProfile, setProfilePatch,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=8';
+} from './storage.js?v=9';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail, fetchCharacterDetail,
-} from './api.js?v=8';
+} from './api.js?v=9';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
-  charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull, renderAuthModalHTML,
-} from './ui.js?v=8';
+  charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
+  renderAuthModalHTML, renderAvatarInner,
+} from './ui.js?v=9';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=8';
+} from './auth.js?v=9';
 
 // --- Состояние приложения ---
 const state = {
@@ -47,6 +49,11 @@ let lbIndex = 0;
 let bgFrames = [];
 let bgIdx = 0;
 let bgAutoTimer = null;
+let sidePool = [];
+let sideNextIdx = 0;
+let sideTurn = 0;
+let sideTimer = null;
+let sideHovered = false;
 let authState = { configured: false, user: null, sync: 'local' };
 let authTab = 'login';
 
@@ -122,13 +129,21 @@ function showToast(msg) {
   toastTimer = setTimeout(() => { $toast.hidden = true; }, 2600);
 }
 
-// --- Тема ---
+// --- Тема и персональный акцентный цвет ---
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   $themeIcon.textContent = theme === 'dark' ? '🌙' : '☀️';
   saveTheme(theme);
 }
+function applyAccent(accent) {
+  if (!accent || accent === 'indigo') {
+    delete document.documentElement.dataset.accent;
+  } else {
+    document.documentElement.dataset.accent = accent;
+  }
+}
 applyTheme(getSavedTheme());
+applyAccent(userProfile.accent);
 $themeToggle.addEventListener('click', () => {
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 });
@@ -596,27 +611,48 @@ $stateActions.addEventListener('click', e => {
   if (act === 'reset-all') resetAllFilters(state.view);
 });
 
-// --- Аккаунт и облачная синхронизация (Firebase) ---
+// --- Аккаунт, персонализация и облачная синхронизация (Firebase) ---
+function computeUserStats() {
+  const entries = Object.values(userList);
+  const count = entries.length;
+  let eps = 0;
+  let ratedSum = 0;
+  let ratedCnt = 0;
+  for (const e of entries) {
+    eps += Number(e.watchedEp) || 0;
+    if (e.userScore) { ratedSum += Number(e.userScore); ratedCnt += 1; }
+  }
+  return {
+    count,
+    eps,
+    avg: ratedCnt ? (ratedSum / ratedCnt).toFixed(1) : 0,
+  };
+}
+
 function updateAuthUI() {
+  applyAccent(userProfile.accent);
   const u = authState.user;
   if (u) {
-    const initial = (u.displayName || u.email || 'П')[0].toUpperCase();
-    $accAvatar.innerHTML = u.photoURL ? `<img src="${esc(u.photoURL)}" alt="">` : esc(initial);
-    $accLabel.textContent = u.displayName;
+    const label = userProfile.nickname || u.displayName || 'Профиль';
+    $accAvatar.innerHTML = renderAvatarInner(userProfile, u);
+    $accLabel.textContent = label;
     $mylistSyncLabel.textContent = authState.sync === 'syncing' ? 'Синхронизация…'
       : authState.sync === 'error' ? 'Ошибка облака'
-      : `Облако: ${u.displayName}`;
+      : `Облако: ${label}`;
   } else {
-    $accAvatar.textContent = '👤';
-    $accLabel.textContent = authState.configured ? 'Войти' : 'Аккаунт';
-    $mylistSyncLabel.textContent = authState.configured ? 'Войти для синхронизации' : 'Настроить аккаунт ☁';
+    $accAvatar.innerHTML = userProfile.avatar ? renderAvatarInner(userProfile, null) : '👤';
+    $accLabel.textContent = userProfile.nickname || 'Войти';
+    $mylistSyncLabel.textContent = 'Войти для синхронизации';
   }
   if (!$authModal.hidden) renderAuthModal();
 }
 
 function renderAuthModal() {
-  const count = Object.keys(userList).length;
-  $authBody.innerHTML = renderAuthModalHTML(authState, authTab, count);
+  const stats = computeUserStats();
+  if (authState.user && !['profile', 'personalize'].includes(authTab)) authTab = 'profile';
+  if (!authState.user && !['login', 'register', 'personalize'].includes(authTab)) authTab = 'login';
+
+  $authBody.innerHTML = renderAuthModalHTML(authState, authTab, stats, userProfile);
 
   const $err = document.getElementById('auth-error');
   const showAuthErr = msg => {
@@ -632,6 +668,37 @@ function renderAuthModal() {
     });
   });
 
+  // Персонализация: мгновенный выбор цвета
+  $authBody.querySelectorAll('[data-accent]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      setProfilePatch({ accent: btn.dataset.accent });
+      applyAccent(userProfile.accent);
+      renderAuthModal();
+      showToast('Цветовая тема обновлена!');
+    });
+  });
+
+  // Персонализация: выбор эмодзи-аватара
+  $authBody.querySelectorAll('[data-avatar-emoji]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      setProfilePatch({ avatar: btn.dataset.avatarEmoji });
+      updateAuthUI();
+      showToast('Аватар обновлён!');
+    });
+  });
+
+  // Сохранение ника, статуса и ссылки на аватар
+  document.getElementById('pers-save')?.addEventListener('click', () => {
+    const nick = document.getElementById('pers-nick')?.value.trim() || '';
+    const bio = document.getElementById('pers-bio')?.value.trim() || '';
+    const url = document.getElementById('pers-avatar-url')?.value.trim() || '';
+    const patch = { nickname: nick, bio };
+    if (url && /^https?:\/\//i.test(url)) patch.avatar = url;
+    setProfilePatch(patch);
+    updateAuthUI();
+    showToast('Персонализация сохранена!');
+  });
+
   document.getElementById('auth-form')?.addEventListener('submit', async e => {
     e.preventDefault();
     const email = document.getElementById('auth-email').value;
@@ -642,6 +709,7 @@ function renderAuthModal() {
     try {
       if (authTab === 'register') {
         await registerWithEmail(email, pass, name);
+        if (name.trim()) setProfilePatch({ nickname: name.trim() });
         showToast('Аккаунт создан! Списки синхронизируются.');
       } else {
         await loginWithEmail(email, pass);
@@ -666,13 +734,14 @@ function renderAuthModal() {
 
   document.getElementById('auth-logout')?.addEventListener('click', async () => {
     await logoutAccount();
+    authTab = 'login';
     showToast('Вы вышли из аккаунта');
     renderAuthModal();
   });
 
   document.getElementById('auth-sync-now')?.addEventListener('click', async () => {
     await forceSyncNow();
-    showToast('Списки синхронизированы с облаком!');
+    showToast('Профиль и списки синхронизированы!');
   });
 }
 
@@ -694,6 +763,7 @@ onAuthStatusChange(next => {
   updateAuthUI();
 });
 onCloudListSynced(() => {
+  updateAuthUI();
   renderTabs();
   if (state.view === 'mylist' && !state.search) renderMyList();
 });
@@ -870,15 +940,74 @@ $bgDots.addEventListener('click', e => {
   startBgSlideshow();
 });
 
+function stopSideRotation() {
+  clearInterval(sideTimer);
+  sideTimer = null;
+}
+
+function swapOneSideSlot() {
+  if ($modal.hidden || !$charModal.hidden || !$lightbox.hidden || sideHovered) return;
+  if (window.innerWidth <= 1280) return;
+  const slots = [
+    ...$sideLeft.querySelectorAll('.side-slot'),
+    ...$sideRight.querySelectorAll('.side-slot'),
+  ];
+  if (!slots.length || sidePool.length <= slots.length) return;
+
+  // Порядок смены: левый-верх, правый-верх, левый-низ, правый-низ
+  const order = [0, 2, 1, 3].filter(i => i < slots.length);
+  const slot = slots[order[sideTurn % order.length]];
+  sideTurn += 1;
+  if (!slot) return;
+
+  const nextChar = sidePool[sideNextIdx % sidePool.length];
+  sideNextIdx = (sideNextIdx + 1) % sidePool.length;
+
+  // Предзагружаем портрет до начала смены
+  const pre = new Image();
+  pre.src = nextChar.image;
+
+  const oldCard = slot.querySelector('.side-char-card');
+  if (oldCard) oldCard.classList.add('leaving');
+
+  setTimeout(() => {
+    if ($modal.hidden || !slot.isConnected) return;
+    slot.innerHTML = sideCharCardHTML(nextChar, 0);
+  }, 440);
+}
+
 function renderSideCharacters(characters = []) {
-  const mains = characters.filter(c => c.roleRaw === 'Main');
-  const pool = (mains.length >= 2 ? mains : characters).slice(0, 4);
+  stopSideRotation();
+  sideHovered = false;
+  sideTurn = 0;
+  // Берём главных + второстепенных (до 24 персонажей) для живой смены
+  sidePool = characters.slice(0, 24);
+  if (!sidePool.length) {
+    $sideLeft.innerHTML = '';
+    $sideRight.innerHTML = '';
+    return;
+  }
+
+  const initialCount = Math.min(4, sidePool.length);
+  const initial = sidePool.slice(0, initialCount);
+  sideNextIdx = initialCount % sidePool.length;
+
   const left = [];
   const right = [];
-  pool.forEach((ch, idx) => (idx % 2 === 0 ? left : right).push(ch));
-  $sideLeft.innerHTML = left.map((c, i) => sideCharCardHTML(c, i)).join('');
-  $sideRight.innerHTML = right.map((c, i) => sideCharCardHTML(c, i)).join('');
+  initial.forEach((ch, idx) => (idx % 2 === 0 ? left : right).push(ch));
+
+  $sideLeft.innerHTML = left.map((c, i) => `<div class="side-slot">${sideCharCardHTML(c, i)}</div>`).join('');
+  $sideRight.innerHTML = right.map((c, i) => `<div class="side-slot">${sideCharCardHTML(c, i)}</div>`).join('');
+
+  if (sidePool.length > initialCount) {
+    sideTimer = setInterval(swapOneSideSlot, 4500);
+  }
 }
+
+$sideLeft.addEventListener('mouseenter', () => { sideHovered = true; });
+$sideLeft.addEventListener('mouseleave', () => { sideHovered = false; });
+$sideRight.addEventListener('mouseenter', () => { sideHovered = true; });
+$sideRight.addEventListener('mouseleave', () => { sideHovered = false; });
 
 // Интерактивный 3D-параллакс высоких боковых персонажей при движении мыши
 let parallaxTick = false;
@@ -1033,6 +1162,7 @@ function wireModalTracker(detail) {
 
 function closeModal(updateUrl = true) {
   stopBgSlideshow();
+  stopSideRotation();
   closeCharacterModal();
   closeLightbox();
   if (modalController) modalController.abort();
@@ -1080,6 +1210,13 @@ function closeCharacterModal() {
 
 document.getElementById('char-close').addEventListener('click', closeCharacterModal);
 $charModal.addEventListener('click', e => { if (e.target === $charModal) closeCharacterModal(); });
+$cBody.addEventListener('click', e => {
+  const avBtn = e.target.closest('[data-set-char-avatar]');
+  if (!avBtn) return;
+  setProfilePatch({ avatar: avBtn.dataset.setCharAvatar });
+  updateAuthUI();
+  showToast('Персонаж установлен на аватар профиля!');
+});
 
 // --- Галерея кадров с перелистыванием ---
 function showLightboxSlide(idx) {

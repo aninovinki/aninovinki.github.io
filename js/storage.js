@@ -1,6 +1,7 @@
-import { LIST_STATUS_MAP } from './constants.js?v=8';
+import { LIST_STATUS_MAP } from './constants.js?v=9';
 
 const LIST_KEY = 'aninovinki_mylist_v2';
+const PROFILE_KEY = 'aninovinki_profile_v1';
 const LEGACY_FAV_KEY = 'aninovinki_favs_v1';
 const THEME_KEY = 'aninovinki_theme_v1';
 const SRC_KEY = 'aninovinki_source_v1';
@@ -227,4 +228,40 @@ export function getSavedSource() {
 }
 export function saveSource(src) {
   try { localStorage.setItem(SRC_KEY, src); } catch {}
+}
+
+// --- Персонализация профиля (ник, аватар, акцентный цвет, био) ---
+const DEFAULT_PROFILE = {
+  nickname: '',
+  bio: '',
+  avatar: '🦊',
+  accent: 'indigo',
+  updatedAt: 0,
+};
+
+export const userProfile = {
+  ...DEFAULT_PROFILE,
+  ...(readJSON(PROFILE_KEY, {}) || {}),
+};
+
+let onProfileChangeCb = null;
+export function onProfileChange(cb) {
+  onProfileChangeCb = cb;
+}
+
+export function setProfilePatch(patch, triggerCloud = true) {
+  Object.assign(userProfile, patch, { updatedAt: Date.now() });
+  writeJSON(PROFILE_KEY, userProfile);
+  if (triggerCloud && onProfileChangeCb) onProfileChangeCb(userProfile);
+  return userProfile;
+}
+
+export function mergeRemoteProfile(remote) {
+  if (!remote || typeof remote !== 'object') return false;
+  if ((remote.updatedAt || 0) > (userProfile.updatedAt || 0)) {
+    Object.assign(userProfile, DEFAULT_PROFILE, remote);
+    writeJSON(PROFILE_KEY, userProfile);
+    return true;
+  }
+  return false;
 }

@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP,
-} from './constants.js?v=8';
+} from './constants.js?v=9';
 import {
   esc, scoreClass, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=8';
-import { getListEntry } from './storage.js?v=8';
+} from './utils.js?v=9';
+import { getListEntry } from './storage.js?v=9';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -155,6 +155,7 @@ export function renderModalSkeleton(preview) {
 }
 
 export function sideCharCardHTML(c, idx = 0) {
+  const isSup = c.roleRaw !== 'Main';
   return `
     <button type="button" class="side-char-card" style="animation-delay:${idx * 110}ms"
       data-open-char="${esc(c.source)}:${esc(c.id)}"
@@ -164,78 +165,130 @@ export function sideCharCardHTML(c, idx = 0) {
       aria-label="Узнать о персонаже ${esc(c.name)}">
       <img src="${esc(c.image)}" alt="${esc(c.name)}" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
       <span class="side-char-overlay">
-        <span class="side-char-tag">${esc(c.roleRu)}</span>
+        <span class="side-char-tag ${isSup ? 'supporting' : ''}">${esc(c.roleRu)}</span>
         <span class="side-char-name">${esc(c.name)}</span>
         <span class="side-char-cta">Нажмите для описания →</span>
       </span>
     </button>`;
 }
 
-export function renderAuthModalHTML(authState, tab = 'login', savedCount = 0) {
-  if (!authState.configured) {
-    return `
-      <h3 id="auth-title">Облачный аккаунт</h3>
-      <p class="auth-sub">Система входа и синхронизации через <strong>Firebase</strong> уже встроена в сайт, осталось подключить ваш бесплатный проект.</p>
-      <ol class="auth-setup-steps">
-        <li>Создайте бесплатный проект на <a href="https://console.firebase.google.com" target="_blank" rel="noopener noreferrer">Firebase Console ↗</a>.</li>
-        <li>Включите <strong>Authentication</strong> (Email/Password или Google) и добавьте домен <code>aninovinki.github.io</code>.</li>
-        <li>Создайте <strong>Firestore Database</strong> в бесплатном тарифе Spark.</li>
-        <li>Скопируйте <code>firebaseConfig</code> в файл <code>js/firebase-config.js</code> (подробно — в <code>FIREBASE_SETUP.md</code>).</li>
-      </ol>
-      <div class="auth-profile-card">
-        <div class="auth-big-avatar">Л</div>
-        <div>
-          <div style="font-weight:700">Локальный режим</div>
-          <div style="font-size:12px;color:var(--text-dim)">Сохранено тайтлов в браузере: ${savedCount}</div>
-        </div>
+const ACCENT_THEMES = [
+  { id: 'indigo',  name: 'Индиго',  grad: 'linear-gradient(135deg,#7c8cff,#a87cff)' },
+  { id: 'sakura',  name: 'Сакура',  grad: 'linear-gradient(135deg,#f472b6,#fb7185)' },
+  { id: 'emerald', name: 'Изумруд', grad: 'linear-gradient(135deg,#10b981,#34d399)' },
+  { id: 'ocean',   name: 'Океан',   grad: 'linear-gradient(135deg,#38bdf8,#6366f1)' },
+  { id: 'sunset',  name: 'Закат',   grad: 'linear-gradient(135deg,#f97316,#f59e0b)' },
+  { id: 'ruby',    name: 'Рубин',   grad: 'linear-gradient(135deg,#ef4444,#ec4899)' },
+];
+
+const AVATAR_EMOJIS = ['🦊', '🐉', '⚡', '🌸', '🗡️', '🌙', '🔥', '🎧', '🐾', '⭐'];
+
+export function renderAvatarInner(profile, user) {
+  const av = profile?.avatar || '';
+  if (/^https?:\/\//i.test(av)) return `<img src="${esc(av)}" alt="">`;
+  if (av) return esc(av);
+  if (user?.photoURL) return `<img src="${esc(user.photoURL)}" alt="">`;
+  return esc(((profile?.nickname || user?.displayName || user?.email || 'А')[0] || 'А').toUpperCase());
+}
+
+function renderPersonalizationSection(profile) {
+  const curAccent = profile?.accent || 'indigo';
+  const curAvatar = profile?.avatar || '🦊';
+  const isUrl = /^https?:\/\//i.test(curAvatar);
+  return `
+    <div class="pers-section">
+      <span class="pers-label">Цветовая тема сайта</span>
+      <div class="swatches-row">
+        ${ACCENT_THEMES.map(a => `
+          <button type="button" class="swatch-btn ${curAccent === a.id ? 'active' : ''}"
+            data-accent="${a.id}" style="background:${a.grad}" title="${esc(a.name)}" aria-label="Тема ${esc(a.name)}"></button>`).join('')}
       </div>
-      <p style="font-size:12px;color:var(--text-muted);margin:0">Сейчас все ваши списки надёжно сохраняются локально. После подключения Firebase они автоматически перенесутся в облако.</p>
-    `;
-  }
+    </div>
+
+    <div class="pers-section">
+      <span class="pers-label">Аватар (или выберите любого персонажа в каталоге!)</span>
+      <div class="emoji-row">
+        ${AVATAR_EMOJIS.map(em => `
+          <button type="button" class="emoji-btn ${curAvatar === em ? 'active' : ''}" data-avatar-emoji="${em}">${em}</button>`).join('')}
+      </div>
+      <div class="auth-form">
+        <input type="url" id="pers-avatar-url" placeholder="Или вставьте ссылку на картинку (https://...)" value="${isUrl ? esc(curAvatar) : ''}">
+      </div>
+    </div>
+
+    <div class="pers-section">
+      <span class="pers-label">Никнейм и статус профиля</span>
+      <div class="auth-form">
+        <input type="text" id="pers-nick" maxlength="28" placeholder="Ваш никнейм" value="${esc(profile?.nickname || '')}">
+        <input type="text" id="pers-bio" maxlength="70" placeholder="Короткий статус (например: Люблю фэнтези и сёнен)" value="${esc(profile?.bio || '')}">
+        <button type="button" class="btn-primary" id="pers-save">Сохранить персонализацию</button>
+      </div>
+    </div>`;
+}
+
+export function renderAuthModalHTML(authState, tab = 'login', stats = { count: 0, eps: 0, avg: 0 }, profile = {}) {
+  const statsHTML = `
+    <div class="stats-strip">
+      <div class="stat-cell"><span class="stat-num">${stats.count}</span><span class="stat-lbl">Тайтлов</span></div>
+      <div class="stat-cell"><span class="stat-num">${stats.eps}</span><span class="stat-lbl">Серий</span></div>
+      <div class="stat-cell"><span class="stat-num">${stats.avg ? `★ ${stats.avg}` : '—'}</span><span class="stat-lbl">Ср. оценка</span></div>
+    </div>`;
 
   if (authState.user) {
     const u = authState.user;
-    const initial = (u.displayName || u.email || 'П')[0].toUpperCase();
+    const displayName = profile?.nickname || u.displayName || u.email?.split('@')[0] || 'Пользователь';
     const syncText = authState.sync === 'syncing' ? 'Синхронизация…'
       : authState.sync === 'error' ? `Ошибка синхронизации: ${authState.error || ''}`
-      : 'Списки синхронизированы с облаком ☁';
+      : 'Профиль и списки синхронизированы ☁';
+    const isPers = tab === 'personalize';
     return `
       <h3 id="auth-title">Ваш аккаунт</h3>
       <p class="auth-sub">${esc(syncText)}</p>
       <div class="auth-profile-card">
-        <div class="auth-big-avatar">
-          ${u.photoURL ? `<img src="${esc(u.photoURL)}" alt="">` : esc(initial)}
-        </div>
+        <div class="auth-big-avatar">${renderAvatarInner(profile, u)}</div>
         <div style="min-width:0">
-          <div style="font-weight:700;font-size:16px">${esc(u.displayName)}</div>
-          <div style="font-size:13px;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis">${esc(u.email)}</div>
-          <div style="font-size:12px;color:var(--good);margin-top:2px">Тайтлов в списках: ${savedCount}</div>
+          <div style="font-weight:800;font-size:16px">${esc(displayName)}</div>
+          <div style="font-size:12px;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis">${esc(u.email)}</div>
+          ${profile?.bio ? `<div style="font-size:12px;color:var(--accent);margin-top:3px">${esc(profile.bio)}</div>` : ''}
         </div>
       </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <button class="btn-primary" type="button" id="auth-sync-now" style="flex:1">↻ Синхронизировать</button>
-        <button class="btn-secondary" type="button" id="auth-logout">Выйти</button>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab ${!isPers ? 'active' : ''}" data-auth-tab="profile">Профиль</button>
+        <button type="button" class="auth-tab ${isPers ? 'active' : ''}" data-auth-tab="personalize">Персонализация</button>
       </div>
+
+      ${isPers
+        ? renderPersonalizationSection(profile)
+        : `${statsHTML}
+           <div style="display:flex;gap:10px;flex-wrap:wrap">
+             <button class="btn-primary" type="button" id="auth-sync-now" style="flex:1">↻ Синхронизировать</button>
+             <button class="btn-secondary" type="button" id="auth-logout">Выйти</button>
+           </div>`}
     `;
   }
 
   const isReg = tab === 'register';
+  const isPers = tab === 'personalize';
   return `
-    <h3 id="auth-title">${isReg ? 'Регистрация' : 'Вход в аккаунт'}</h3>
-    <p class="auth-sub">Ваши списки просмотра и оценки будут автоматически сохраняться в облаке на всех устройствах.</p>
-    <div class="auth-tabs" role="tablist">
-      <button type="button" class="auth-tab ${!isReg ? 'active' : ''}" data-auth-tab="login">Вход</button>
+    <h3 id="auth-title">${isPers ? 'Персонализация' : isReg ? 'Регистрация' : 'Вход в аккаунт'}</h3>
+    <p class="auth-sub">${isPers ? 'Настройте тему, аватар и имя — после входа они синхронизируются в облаке.' : 'Списки, оценки и персонализация автоматически сохраняются в облаке на всех устройствах.'}</p>
+    <div class="auth-tabs" style="grid-template-columns:1fr 1fr 1fr" role="tablist">
+      <button type="button" class="auth-tab ${tab === 'login' ? 'active' : ''}" data-auth-tab="login">Вход</button>
       <button type="button" class="auth-tab ${isReg ? 'active' : ''}" data-auth-tab="register">Регистрация</button>
+      <button type="button" class="auth-tab ${isPers ? 'active' : ''}" data-auth-tab="personalize">Стиль</button>
     </div>
-    <div class="auth-error" id="auth-error" hidden></div>
-    <form class="auth-form" id="auth-form">
-      ${isReg ? '<input type="text" id="auth-name" placeholder="Ваше имя или ник" autocomplete="nickname">' : ''}
-      <input type="email" id="auth-email" placeholder="Электронная почта" required autocomplete="email">
-      <input type="password" id="auth-pass" placeholder="Пароль (минимум 6 символов)" required minlength="6" autocomplete="${isReg ? 'new-password' : 'current-password'}">
-      <button class="btn-primary" type="submit" id="auth-submit">${isReg ? 'Создать аккаунт' : 'Войти'}</button>
-    </form>
-    <div class="auth-divider">или</div>
-    <button class="btn-secondary" type="button" id="auth-google" style="width:100%">Войти через Google</button>
+    ${isPers ? renderPersonalizationSection(profile) : `
+      <div class="auth-error" id="auth-error" hidden></div>
+      <form class="auth-form" id="auth-form">
+        ${isReg ? '<input type="text" id="auth-name" placeholder="Ваше имя или ник" autocomplete="nickname">' : ''}
+        <input type="email" id="auth-email" placeholder="Электронная почта" required autocomplete="email">
+        <input type="password" id="auth-pass" placeholder="Пароль (минимум 6 символов)" required minlength="6" autocomplete="${isReg ? 'new-password' : 'current-password'}">
+        <button class="btn-primary" type="submit" id="auth-submit">${isReg ? 'Создать аккаунт' : 'Войти'}</button>
+      </form>
+      <div class="auth-divider">или</div>
+      <button class="btn-secondary" type="button" id="auth-google" style="width:100%">Войти через Google</button>
+    `}
   `;
 }
 
@@ -280,7 +333,10 @@ export function renderCharacterFull(ch, roleText = '') {
         ${ch.altNames?.length ? `<p class="orig-names">${esc(ch.altNames.join(' · '))}</p>` : ''}
         ${roleText ? `<span class="char-role-pill">${esc(roleText)}</span>` : ''}
         <div class="char-desc">${ch.descriptionHtml || 'Описание персонажа пока не добавлено.'}</div>
-        ${ch.externalUrl ? `<a class="btn-secondary" href="${esc(ch.externalUrl)}" target="_blank" rel="noopener noreferrer">${esc(ch.externalLabel)}</a>` : ''}
+        <div class="char-actions-row">
+          ${ch.image && /^https?:\/\//i.test(ch.image) ? `<button type="button" class="btn-primary" data-set-char-avatar="${esc(ch.image)}">✨ Поставить на аватар</button>` : ''}
+          ${ch.externalUrl ? `<a class="btn-secondary" href="${esc(ch.externalUrl)}" target="_blank" rel="noopener noreferrer">${esc(ch.externalLabel)}</a>` : ''}
+        </div>
       </div>
     </div>`;
 }
