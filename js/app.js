@@ -1,22 +1,22 @@
 import {
   GENRES, VIEWS, LIST_STATUSES, LIST_STATUS_MAP, buildSeasonOptions,
-} from './constants.js?v=5';
-import { esc } from './utils.js?v=5';
+} from './constants.js?v=6';
+import { esc } from './utils.js?v=6';
 import {
   userList, getListEntry, setListEntry,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=5';
+} from './storage.js?v=6';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail, fetchCharacterDetail,
-} from './api.js?v=5';
+} from './api.js?v=6';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull, renderAuthModalHTML,
-} from './ui.js?v=5';
+} from './ui.js?v=6';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=5';
+} from './auth.js?v=6';
 
 // --- Состояние приложения ---
 const state = {
@@ -46,6 +46,7 @@ let lbShots = [];
 let lbIndex = 0;
 let bgFrames = [];
 let bgIdx = 0;
+let bgAutoTimer = null;
 let authState = { configured: false, user: null, sync: 'local' };
 let authTab = 'login';
 
@@ -96,6 +97,9 @@ const $authModal = document.getElementById('auth-modal');
 const $authBody = document.getElementById('auth-body');
 const $modal = document.getElementById('modal');
 const $animeBgImg = document.getElementById('anime-bg-img');
+const $heroBannerImg = document.getElementById('hero-banner-img');
+const $heroPrev = document.getElementById('hero-prev');
+const $heroNext = document.getElementById('hero-next');
 const $bgDots = document.getElementById('bg-dots');
 const $sideLeft = document.getElementById('side-chars-left');
 const $sideRight = document.getElementById('side-chars-right');
@@ -769,42 +773,66 @@ $schedule.addEventListener('click', e => {
   }
 });
 
-// --- Динамический передний + задний фон тайтла и высокие боковые персонажи ---
-function setAnimeBackdrop(url) {
-  $animeBgImg.classList.remove('loaded');
-  if (!url) {
-    $animeBgImg.removeAttribute('src');
-    return;
-  }
-  $animeBgImg.onload = () => $animeBgImg.classList.add('loaded');
-  $animeBgImg.src = url;
-  if ($animeBgImg.complete) $animeBgImg.classList.add('loaded');
-
-  // Меняем и ПЕРЕДНИЙ яркий баннер самой страницы тайтла!
-  const heroImg = document.getElementById('hero-banner-img');
-  if (heroImg && heroImg.src !== url) {
-    heroImg.classList.add('switching');
-    const pre = new Image();
-    pre.onload = () => {
-      heroImg.src = url;
-      heroImg.classList.remove('switching');
-    };
-    pre.onerror = () => heroImg.classList.remove('switching');
-    pre.src = url;
-  }
+// --- Автоматическое слайдшоу верхнего превью + живого фона из кадров аниме ---
+function stopBgSlideshow() {
+  clearInterval(bgAutoTimer);
+  bgAutoTimer = null;
 }
 
-function stepAnimeBackdrop(delta) {
+function startBgSlideshow() {
+  stopBgSlideshow();
+  if (bgFrames.length <= 1) return;
+  bgAutoTimer = setInterval(() => {
+    if ($modal.hidden || !$lightbox.hidden || !$charModal.hidden) return;
+    stepAnimeBackdrop(1, false);
+  }, 5000);
+}
+
+function applyImageCrossfade($img, url) {
+  if (!$img) return;
+  if (!url) {
+    $img.classList.remove('loaded', 'switching');
+    $img.removeAttribute('src');
+    return;
+  }
+  const firstLoad = !$img.getAttribute('src');
+  if (firstLoad) {
+    $img.classList.remove('loaded', 'switching');
+    $img.onload = () => $img.classList.add('loaded');
+    $img.src = url;
+    if ($img.complete) $img.classList.add('loaded');
+    return;
+  }
+  if ($img.src === url) return;
+  $img.classList.add('switching');
+  const pre = new Image();
+  pre.onload = () => {
+    $img.src = url;
+    $img.classList.add('loaded');
+    requestAnimationFrame(() => $img.classList.remove('switching'));
+  };
+  pre.onerror = () => $img.classList.remove('switching');
+  pre.src = url;
+}
+
+function setAnimeBackdrop(url) {
+  applyImageCrossfade($heroBannerImg, url);
+  applyImageCrossfade($animeBgImg, url);
+}
+
+function stepAnimeBackdrop(delta, resetTimer = true) {
   if (bgFrames.length <= 1) return;
   bgIdx = (bgIdx + delta + bgFrames.length) % bgFrames.length;
   setAnimeBackdrop(bgFrames[bgIdx]);
   $bgDots.querySelectorAll('.bg-dot').forEach((d, i) => d.classList.toggle('active', i === bgIdx));
+  if (resetTimer) startBgSlideshow();
 }
 
 function setupAnimeBackdrop(detail, preview) {
+  stopBgSlideshow();
   const frames = [];
   if (detail?.screenshots?.length) {
-    for (const s of detail.screenshots.slice(0, 6)) {
+    for (const s of detail.screenshots.slice(0, 8)) {
       const u = s.originalUrl || s.x332Url;
       if (u) frames.push(u);
     }
@@ -817,16 +845,23 @@ function setupAnimeBackdrop(detail, preview) {
   bgIdx = 0;
   setAnimeBackdrop(bgFrames[0] || '');
 
-  if (bgFrames.length > 1) {
+  const multi = bgFrames.length > 1;
+  $heroPrev.hidden = !multi;
+  $heroNext.hidden = !multi;
+  if (multi) {
     $bgDots.innerHTML = bgFrames.map((_, i) =>
-      `<button type="button" class="bg-dot ${i === 0 ? 'active' : ''}" data-bg-idx="${i}" title="Сцена ${i + 1}" aria-label="Сцена ${i + 1}"></button>`
+      `<button type="button" class="bg-dot ${i === 0 ? 'active' : ''}" data-bg-idx="${i}" title="Кадр ${i + 1}" aria-label="Кадр ${i + 1}"></button>`
     ).join('');
     $bgDots.hidden = false;
+    startBgSlideshow();
   } else {
     $bgDots.innerHTML = '';
     $bgDots.hidden = true;
   }
 }
+
+$heroPrev.addEventListener('click', () => stepAnimeBackdrop(-1, true));
+$heroNext.addEventListener('click', () => stepAnimeBackdrop(1, true));
 
 $bgDots.addEventListener('click', e => {
   const dot = e.target.closest('[data-bg-idx]');
@@ -834,6 +869,7 @@ $bgDots.addEventListener('click', e => {
   bgIdx = Number(dot.dataset.bgIdx) || 0;
   setAnimeBackdrop(bgFrames[bgIdx]);
   $bgDots.querySelectorAll('.bg-dot').forEach((d, i) => d.classList.toggle('active', i === bgIdx));
+  startBgSlideshow();
 });
 
 function renderSideCharacters(characters = []) {
@@ -998,6 +1034,7 @@ function wireModalTracker(detail) {
 }
 
 function closeModal(updateUrl = true) {
+  stopBgSlideshow();
   closeCharacterModal();
   closeLightbox();
   if (modalController) modalController.abort();
@@ -1112,14 +1149,6 @@ $modalShare.addEventListener('click', async () => {
 });
 
 $mBody.addEventListener('click', e => {
-  if (e.target.closest('#hero-prev')) {
-    stepAnimeBackdrop(-1);
-    return;
-  }
-  if (e.target.closest('#hero-next')) {
-    stepAnimeBackdrop(1);
-    return;
-  }
   const charBtn = e.target.closest('[data-open-char]');
   if (charBtn) {
     const [src, id] = charBtn.dataset.openChar.split(':');

@@ -11,7 +11,7 @@
   <title>АниНовинки — русский каталог аниме</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/styles.css?v=5">
+  <link rel="stylesheet" href="css/styles.css?v=6">
 </head>
 <body>
 <a class="skip" href="#main">Перейти к каталогу</a>
@@ -184,7 +184,7 @@
 
 <button class="to-top" id="to-top" type="button" aria-label="Наверх" title="Наверх">↑</button>
 
-<!-- Полноэкранная интерактивная страница аниме -->
+<!-- Полноэкранная бесшовная страница аниме -->
 <div class="modal anime-fullscreen" id="modal" hidden>
   <div class="anime-backdrop" id="anime-backdrop" aria-hidden="true">
     <img id="anime-bg-img" src="" alt="">
@@ -197,10 +197,18 @@
       <button class="pill-btn glass-btn" id="modal-back" type="button" hidden>← Предыдущий тайтл</button>
     </div>
     <div class="anime-topbar-right">
-      <div class="bg-dots" id="bg-dots" hidden aria-label="Переключить фон"></div>
+      <div class="bg-dots" id="bg-dots" hidden aria-label="Переключить кадр фона"></div>
       <button class="circle-btn" id="modal-share" type="button" aria-label="Скопировать ссылку" title="Скопировать ссылку на это аниме">🔗</button>
       <button class="circle-btn" id="close" type="button" aria-label="Закрыть">×</button>
     </div>
+  </div>
+
+  <!-- Полноширинный верхний слайдер-баннер от края до края -->
+  <div class="cinema-hero" id="cinema-hero">
+    <img id="hero-banner-img" src="" alt="">
+    <div class="cinema-hero-fade"></div>
+    <button type="button" class="hero-nav hero-prev" id="hero-prev" hidden aria-label="Предыдущий кадр">‹</button>
+    <button type="button" class="hero-nav hero-next" id="hero-next" hidden aria-label="Следующий кадр">›</button>
   </div>
 
   <div class="anime-stage">
@@ -242,6 +250,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=5"></script>
+<script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>

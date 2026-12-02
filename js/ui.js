@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP,
-} from './constants.js?v=5';
+} from './constants.js?v=6';
 import {
   esc, scoreClass, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=5';
-import { getListEntry } from './storage.js?v=5';
+} from './utils.js?v=6';
+import { getListEntry } from './storage.js?v=6';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -139,7 +139,6 @@ export function renderModalSkeleton(preview) {
   const title = preview?.title || 'Загрузка…';
   const poster = preview?.poster || PLACEHOLDER_SVG;
   return `
-    <div class="hero-banner"></div>
     <div class="sheet-main">
       <img class="sheet-poster" src="${esc(poster)}" alt="${esc(title)}" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
       <div class="sheet-head">
@@ -318,16 +317,7 @@ export function renderModalFull(d) {
   const scoreOpts = Array.from({ length: 10 }, (_, i) => 10 - i)
     .map(n => `<option value="${n}" ${userScore === n ? 'selected' : ''}>${n}</option>`).join('');
 
-  const heroSrc = d.banner || d.posterLarge || '';
-
   return `
-    <div class="hero-banner" id="hero-banner">
-      ${heroSrc ? `<img id="hero-banner-img" src="${esc(heroSrc)}" alt="" decoding="async">` : ''}
-      ${d.screenshots?.length > 1 ? `
-        <button type="button" class="hero-nav hero-prev" id="hero-prev" aria-label="Предыдущий фон">‹</button>
-        <button type="button" class="hero-nav hero-next" id="hero-next" aria-label="Следующий фон">›</button>
-      ` : ''}
-    </div>
     <div class="sheet-main">
       <img class="sheet-poster" src="${esc(d.posterLarge)}" alt="Постер «${esc(d.title)}»" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
       <div class="sheet-head">
