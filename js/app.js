@@ -1,22 +1,22 @@
 import {
   GENRES, VIEWS, LIST_STATUSES, LIST_STATUS_MAP, buildSeasonOptions,
-} from './constants.js?v=6';
-import { esc } from './utils.js?v=6';
+} from './constants.js?v=8';
+import { esc } from './utils.js?v=8';
 import {
   userList, getListEntry, setListEntry,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=6';
+} from './storage.js?v=8';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail, fetchCharacterDetail,
-} from './api.js?v=6';
+} from './api.js?v=8';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull, renderAuthModalHTML,
-} from './ui.js?v=6';
+} from './ui.js?v=8';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=6';
+} from './auth.js?v=8';
 
 // --- Состояние приложения ---
 const state = {
@@ -97,7 +97,6 @@ const $authModal = document.getElementById('auth-modal');
 const $authBody = document.getElementById('auth-body');
 const $modal = document.getElementById('modal');
 const $animeBgImg = document.getElementById('anime-bg-img');
-const $heroBannerImg = document.getElementById('hero-banner-img');
 const $heroPrev = document.getElementById('hero-prev');
 const $heroNext = document.getElementById('hero-next');
 const $bgDots = document.getElementById('bg-dots');
@@ -816,7 +815,6 @@ function applyImageCrossfade($img, url) {
 }
 
 function setAnimeBackdrop(url) {
-  applyImageCrossfade($heroBannerImg, url);
   applyImageCrossfade($animeBgImg, url);
 }
 
