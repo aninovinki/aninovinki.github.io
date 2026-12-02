@@ -1,28 +1,28 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=20';
-import { esc } from './utils.js?v=20';
+} from './constants.js?v=21';
+import { esc } from './utils.js?v=21';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=20';
+} from './storage.js?v=21';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=20';
+} from './api.js?v=21';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=20';
+} from './ui.js?v=21';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=20';
+} from './auth.js?v=21';
 
 // --- Состояние приложения ---
 const state = {
@@ -341,9 +341,30 @@ function renderMediaUI() {
   populateKindFilter();
 }
 
+const MEDIA_ORDER = ['anime', 'manga', 'manhwa', 'manhua'];
+let pendingMediaFlip = null; // 'next' | 'prev' | null
+let flipCleanupTimer = null;
+
+function clearGridFlipClasses() {
+  clearTimeout(flipCleanupTimer);
+  $grid.classList.remove('is-flip-out-next', 'is-flip-out-prev', 'is-flip-in-next', 'is-flip-in-prev');
+}
+
+function triggerGridFlipIn(dir) {
+  if (!dir) return;
+  clearGridFlipClasses();
+  void $grid.offsetWidth;
+  $grid.classList.add(dir === 'prev' ? 'is-flip-in-prev' : 'is-flip-in-next');
+  flipCleanupTimer = setTimeout(clearGridFlipClasses, 820);
+}
+
 function setMediaSection(nextMedia, doReload = true) {
   const valid = MEDIA_SECTIONS[nextMedia] ? nextMedia : 'anime';
   if (state.media === valid && doReload) return;
+  const prevIdx = MEDIA_ORDER.indexOf(state.media);
+  const nextIdx = MEDIA_ORDER.indexOf(valid);
+  const flipDir = nextIdx < prevIdx ? 'prev' : 'next';
+
   state.media = valid;
   const views = getViewsForMedia(valid);
   if (!views[state.view]) state.view = 'ongoing';
@@ -361,7 +382,19 @@ function setMediaSection(nextMedia, doReload = true) {
   renderMediaUI();
   populateGenres();
   if (doReload) {
-    reloadCatalog();
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const hasCards = !$grid.hidden && $grid.children.length > 0;
+    if (hasCards && !reduced) {
+      pendingMediaFlip = flipDir;
+      clearGridFlipClasses();
+      $grid.classList.add(flipDir === 'prev' ? 'is-flip-out-prev' : 'is-flip-out-next');
+      setTimeout(() => {
+        reloadCatalog();
+      }, 210);
+    } else {
+      pendingMediaFlip = null;
+      reloadCatalog();
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 }
@@ -609,6 +642,11 @@ function renderMyList() {
   }
   hideState();
   $grid.innerHTML = filtered.map(it => cardHTML(it, true, state.source)).join('');
+  if (pendingMediaFlip) {
+    const dir = pendingMediaFlip;
+    pendingMediaFlip = null;
+    triggerGridFlipIn(dir);
+  }
 
   // Если переключились на Shikimori RU, а часть записей была добавлена в AniList без titleRu —
   // тихо подтягиваем русские названия одним запросом и обновляем карточки!
@@ -698,6 +736,7 @@ async function loadPage(append = false) {
   hideState();
   if (!append) {
     $moreWrap.hidden = true;
+    clearGridFlipClasses();
     $grid.innerHTML = renderSkeletons(12);
   } else {
     $more.disabled = true;
@@ -722,7 +761,13 @@ async function loadPage(append = false) {
       if (!append) $grid.innerHTML = '';
       if (data.items.length) {
         $grid.insertAdjacentHTML('beforeend', data.items.map(it => cardHTML(it, false)).join(''));
+        if (!append && pendingMediaFlip) {
+          const dir = pendingMediaFlip;
+          pendingMediaFlip = null;
+          triggerGridFlipIn(dir);
+        }
       } else if (!append) {
+        pendingMediaFlip = null;
         const isNarrowTab = ['ongoing', 'season', 'anons'].includes(state.view);
         const curViews = getViewsForMedia(state.media);
         if (state.minScore && isNarrowTab) {
