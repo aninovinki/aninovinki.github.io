@@ -2,8 +2,8 @@ import {
   SHIKI_API, ANILIST_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=23';
-import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=23';
+} from './constants.js?v=24';
+import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=24';
 
 const listCache = new Map();
 const detailCache = new Map();
