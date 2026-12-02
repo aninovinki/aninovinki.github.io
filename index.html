@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="АниНовинки — современный русский каталог аниме с расписанием серий, списками просмотра, связанными сезонами и подбором случайного тайтла.">
+  <meta property="og:title" content="АниНовинки — русский каталог аниме">
+  <meta property="og:description" content="Онгоинги, расписание по дням недели, списки просмотра, франшизы и поиск аниме на русском.">
+  <meta property="og:type" content="website">
+  <title>АниНовинки — русский каталог аниме</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Перейти к каталогу</a>
+
+<header>
+  <div class="wrap">
+    <div class="topbar">
+      <button class="brand" id="brand-home" type="button" aria-label="На главную">
+        <span class="brand-mark" aria-hidden="true">А</span>
+        <span>
+          <span class="brand-title">Ани<span>Новинки</span></span>
+          <span class="brand-sub">Русский каталог аниме</span>
+        </span>
+      </button>
+
+      <div class="search-box">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-3.5-3.5"></path>
+        </svg>
+        <label class="skip" for="q">Поиск аниме</label>
+        <input id="q" type="search" placeholder="Поиск по названию (Фрирен, Ван-Пис, Дандадан)…" autocomplete="off">
+        <span class="search-kbd" id="search-kbd" aria-hidden="true">/</span>
+        <button class="search-clear" id="search-clear" type="button" aria-label="Очистить поиск" hidden>×</button>
+      </div>
+
+      <div class="header-actions">
+        <button class="pill-btn accent-pill" id="random-btn" type="button" title="Подобрать случайное аниме с учётом текущих фильтров">
+          <span aria-hidden="true">🎲</span>
+          <span class="btn-label">Случайное</span>
+        </button>
+        <button class="pill-btn" id="source-toggle" type="button" title="Переключить источник данных (Shikimori на русском / AniList резерв)">
+          <span class="source-dot" id="source-dot"></span>
+          <span id="source-label">Shikimori RU</span>
+        </button>
+        <button class="icon-btn" id="theme-toggle" type="button" aria-label="Переключить тему оформления" title="Сменить тему">
+          <span id="theme-icon" aria-hidden="true">🌙</span>
+        </button>
+      </div>
+    </div>
+
+    <nav class="tabs-row" id="tabs" role="tablist" aria-label="Разделы каталога"></nav>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <div class="toolbar">
+    <div class="heading-block">
+      <h2 id="head">Сейчас выходят</h2>
+      <p class="heading-sub" id="head-sub">Актуальные онгоинги с датами выхода новых серий</p>
+    </div>
+
+    <div class="filters" id="filters">
+      <div class="select-wrap">
+        <label class="skip" for="f-genre">Жанр</label>
+        <select id="f-genre" aria-label="Фильтр по жанру">
+          <option value="">Все жанры</option>
+        </select>
+      </div>
+      <div class="select-wrap">
+        <label class="skip" for="f-kind">Формат</label>
+        <select id="f-kind" aria-label="Фильтр по формату">
+          <option value="">Любой формат</option>
+          <option value="tv">ТВ-сериал</option>
+          <option value="movie">Фильм</option>
+          <option value="ova">OVA</option>
+          <option value="ona">ONA</option>
+          <option value="special">Спешл</option>
+        </select>
+      </div>
+      <div class="select-wrap">
+        <label class="skip" for="f-season">Сезон</label>
+        <select id="f-season" aria-label="Фильтр по сезону и году">
+          <option value="">Любой сезон</option>
+        </select>
+      </div>
+      <div class="select-wrap">
+        <label class="skip" for="f-score">Мин. оценка</label>
+        <select id="f-score" aria-label="Минимальная оценка">
+          <option value="">Любая оценка</option>
+          <option value="9">От 9.0 ★</option>
+          <option value="8">От 8.0 ★</option>
+          <option value="7">От 7.0 ★</option>
+          <option value="6">От 6.0 ★</option>
+        </select>
+      </div>
+      <div class="select-wrap">
+        <label class="skip" for="f-sort">Сортировка</label>
+        <select id="f-sort" aria-label="Сортировка">
+          <option value="default">По умолчанию</option>
+          <option value="popularity">По популярности</option>
+          <option value="score">По оценке</option>
+          <option value="newest">Сначала новые</option>
+        </select>
+      </div>
+      <button class="reset-btn" id="f-reset" type="button" hidden>Сбросить</button>
+    </div>
+  </div>
+
+  <!-- Панель управления моими списками (показывается во вкладке «Мои списки») -->
+  <section class="mylist-bar" id="mylist-bar" hidden>
+    <div class="subtabs" id="list-subtabs" role="tablist" aria-label="Статусы просмотра"></div>
+    <div class="mylist-io">
+      <button class="pill-btn" id="btn-export" type="button" title="Сохранить резервную копию списков в JSON">⬇ Экспорт JSON</button>
+      <label class="pill-btn file-label" title="Загрузить списки из JSON-файла">
+        ⬆ Импорт JSON
+        <input id="input-import" type="file" accept="application/json,.json" hidden>
+      </label>
+    </div>
+  </section>
+
+  <!-- Панель уведомлений -->
+  <div class="notice-bar" id="notice-bar" hidden>
+    <span id="notice-text"></span>
+    <button type="button" id="notice-action"></button>
+  </div>
+
+  <!-- Сетка каталога -->
+  <ul class="grid" id="grid" aria-live="polite"></ul>
+
+  <!-- Календарь расписания серий (показывается во вкладке «Расписание») -->
+  <section class="schedule-wrap" id="schedule-wrap" hidden></section>
+
+  <!-- Пустое состояние / Ошибка -->
+  <div class="state-box" id="state-box" hidden>
+    <h3 id="state-title"></h3>
+    <p id="state-text"></p>
+    <div class="state-actions" id="state-actions"></div>
+  </div>
+
+  <div class="more-wrap" id="more-wrap" hidden>
+    <button class="btn-secondary" id="more" type="button">Загрузить ещё</button>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-in">
+    <span>АниНовинки — открытый каталог на базе Shikimori API (резерв: AniList)</span>
+    <span>Горячие клавиши: <kbd>/</kbd> поиск · <kbd>Esc</kbd> закрыть окно</span>
+  </div>
+</footer>
+
+<button class="to-top" id="to-top" type="button" aria-label="Наверх" title="Наверх">↑</button>
+
+<!-- Модальное окно карточки аниме -->
+<div class="modal" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="m-title" id="sheet">
+    <div class="sheet-top-btns">
+      <button class="circle-btn" id="modal-back" type="button" aria-label="Назад к предыдущему аниме" title="Назад" hidden>←</button>
+      <button class="circle-btn" id="modal-share" type="button" aria-label="Скопировать ссылку" title="Скопировать ссылку на это аниме">🔗</button>
+      <button class="circle-btn" id="close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div id="m-body"></div>
+  </div>
+</div>
+
+<!-- Лайтбокс для кадров -->
+<div class="lightbox" id="lightbox" hidden>
+  <button class="circle-btn lb-close" id="lb-close" type="button" aria-label="Закрыть кадр">×</button>
+  <img id="lb-img" src="" alt="Кадр из аниме">
+</div>
+
+<!-- Всплывающие уведомления (toast) -->
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

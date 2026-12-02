@@ -1,0 +1,269 @@
+import {
+  PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP,
+} from './constants.js';
+import {
+  esc, scoreClass, formatCountdown, formatLocalTime, formatDayMonth,
+  weekdayMon, WEEKDAYS_RU,
+} from './utils.js';
+import { getListEntry } from './storage.js';
+
+export function renderSkeletons(count = 12) {
+  return Array.from({ length: count }, () => `
+    <li class="skel-card" aria-hidden="true">
+      <div class="skel-poster shimmer"></div>
+      <div class="skel-body">
+        <div class="skel-line shimmer"></div>
+        <div class="skel-line short shimmer"></div>
+      </div>
+    </li>`).join('');
+}
+
+export function cardHTML(item, showListControls = false) {
+  const entry = getListEntry(item.key);
+  const st = entry?.listStatus || '';
+  const stInfo = st ? LIST_STATUS_MAP[st] : null;
+
+  const epBadge = item.status === 'ongoing' || item.status === 'RELEASING'
+    ? (item.episodesAired ? `Вышло ${item.episodesAired}${item.episodes ? ` из ${item.episodes}` : ''} эп.` : 'Онгоинг')
+    : (item.episodes ? `${item.episodes} эп.` : item.statusRu);
+
+  const meta = [item.format, item.seasonRu].filter(Boolean).join(' · ');
+  const genresStr = (item.genres || []).map(g => g.ru).slice(0, 3).join(' • ');
+
+  const progressBar = showListControls && entry ? `
+    <div class="card-progress">
+      <div class="prog-info">
+        <span class="prog-ep">Серии: ${entry.watchedEp || 0}${entry.episodes ? ` / ${entry.episodes}` : ''}</span>
+        ${entry.userScore ? `<span class="prog-rate">Ваша оценка: ★ ${entry.userScore}/10</span>` : ''}
+      </div>
+      <div class="prog-btns">
+        <button class="mini-btn" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="Уменьшить серию">−</button>
+        <button class="mini-btn" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="Прибавить серию">+</button>
+      </div>
+    </div>` : '';
+
+  return `<li>
+    <article class="card">
+      <button class="list-quick-btn ${st ? `st-${esc(st)}` : ''}" type="button"
+        data-quick-list="${esc(item.key)}"
+        title="${stInfo ? `В списке: ${stInfo.label} (нажмите, чтобы открыть настройки)` : 'Быстро добавить в «В планах»'}">
+        ${stInfo ? esc(stInfo.short) : '+ В список'}
+      </button>
+      <button class="card-open" type="button" data-source="${esc(item.source)}" data-id="${esc(item.id)}" aria-label="Подробнее: ${esc(item.title)}">
+        <span class="poster-wrap">
+          <img class="poster" src="${esc(item.poster)}" alt="Постер «${esc(item.title)}»" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+          <span class="poster-grad" aria-hidden="true"></span>
+          ${item.score ? `<span class="badge-score ${scoreClass(item.score)}">★ ${item.score.toFixed(1)}</span>` : ''}
+          ${epBadge ? `<span class="badge-ep">${esc(epBadge)}</span>` : ''}
+        </span>
+        <span class="card-body">
+          <span class="card-title">${esc(item.title)}</span>
+          <span class="card-meta">${esc(meta || item.statusRu)}</span>
+          ${genresStr ? `<span class="card-genres">${esc(genresStr)}</span>` : ''}
+        </span>
+      </button>
+      ${progressBar}
+    </article>
+  </li>`;
+}
+
+export function renderScheduleHTML(items) {
+  const buckets = Array.from({ length: 7 }, () => []);
+  const now = new Date();
+  const todayIdx = weekdayMon(now);
+
+  for (const item of items) {
+    const dt = new Date(item.nextEpisodeAt);
+    if (Number.isNaN(dt.getTime())) continue;
+    buckets[weekdayMon(dt)].push({ item, dt });
+  }
+
+  for (const b of buckets) {
+    b.sort((a, b2) => a.dt.getTime() - b2.dt.getTime());
+  }
+
+  // Порядок отображения: начиная с сегодняшнего дня вперёд на 7 дней
+  const order = Array.from({ length: 7 }, (_, i) => (todayIdx + i) % 7);
+
+  return order.map(dayIdx => {
+    const list = buckets[dayIdx];
+    if (!list.length) return '';
+    const isToday = dayIdx === todayIdx;
+    return `
+      <div class="day-block ${isToday ? 'today' : ''}">
+        <div class="day-head">
+          <h3>
+            ${esc(WEEKDAYS_RU[dayIdx])}
+            ${isToday ? '<span class="today-pill">Сегодня</span>' : ''}
+          </h3>
+          <span class="day-count">${list.length} релиз${list.length === 1 ? '' : list.length < 5 ? 'а' : 'ов'}</span>
+        </div>
+        <ul class="day-list">
+          ${list.map(({ item }) => {
+            const nextNum = (item.episodesAired || 0) + 1;
+            const time = formatLocalTime(item.nextEpisodeAt);
+            const dm = formatDayMonth(item.nextEpisodeAt);
+            return `<li>
+              <button class="sched-item" type="button" data-source="${esc(item.source)}" data-id="${esc(item.id)}">
+                <img src="${esc(item.poster)}" alt="${esc(item.title)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+                <span class="sched-info">
+                  <span class="sched-time">${esc(time)} · ${esc(dm)} · Серия ${nextNum}</span>
+                  <span class="sched-title">${esc(item.title)}</span>
+                  <span class="sched-meta">
+                    ${item.score ? `★ ${item.score.toFixed(1)} · ` : ''}${esc(item.format || 'Онгоинг')}${item.episodes ? ` (${item.episodesAired || 0}/${item.episodes})` : ''}
+                  </span>
+                </span>
+              </button>
+            </li>`;
+          }).join('')}
+        </ul>
+      </div>`;
+  }).join('');
+}
+
+export function renderModalSkeleton(preview) {
+  const title = preview?.title || 'Загрузка…';
+  const poster = preview?.poster || PLACEHOLDER_SVG;
+  return `
+    <div class="hero-banner"></div>
+    <div class="sheet-main">
+      <img class="sheet-poster" src="${esc(poster)}" alt="${esc(title)}" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+      <div class="sheet-head">
+        <h3 id="m-title">${esc(title)}</h3>
+        ${preview?.origTitle ? `<p class="orig-names">${esc(preview.origTitle)}</p>` : ''}
+        <div class="modal-loading">
+          <div class="skel-line shimmer" style="height:56px;border-radius:12px"></div>
+          <div class="skel-line shimmer"></div>
+          <div class="skel-line shimmer"></div>
+          <div class="skel-line short shimmer"></div>
+        </div>
+      </div>
+    </div>`;
+}
+
+export function renderModalFull(d) {
+  const entry = getListEntry(d.key);
+  const listStatus = entry?.listStatus || '';
+  const watchedEp = entry?.watchedEp || 0;
+  const userScore = entry?.userScore || 0;
+
+  const countdown = formatCountdown(d.nextEpisodeAt);
+  const epValue = d.status === 'ongoing' || d.status === 'RELEASING'
+    ? (d.episodesAired ? `${d.episodesAired}${d.episodes ? ` из ${d.episodes}` : ''}` : (d.episodes || '—'))
+    : (d.episodes || '—');
+
+  const facts = [
+    ['Оценка', d.score ? `★ ${d.score.toFixed(1)} / 10` : null],
+    ['Формат', d.format],
+    ['Статус', d.statusRu],
+    ['Эпизоды', epValue !== '—' ? epValue : null],
+    ['Длительность', d.duration ? `${d.duration} мин.` : null],
+    ['Премьера', d.airedRu],
+    ['Сезон', d.seasonRu],
+    ['Студия', d.studios.length ? d.studios.join(', ') : null],
+    ['Возраст', d.ratingRu],
+  ].filter(([, v]) => v);
+
+  const visibleChars = d.characters.slice(0, 12);
+  const extraCharsCount = Math.max(0, d.characters.length - 12);
+
+  const charItem = c => `
+    <li class="char-card">
+      <img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+      <div class="char-name">${esc(c.name)}</div>
+      <div class="char-role ${c.roleRaw === 'Main' ? 'main' : ''}">${esc(c.roleRu)}${c.cv ? ` · ${esc(c.cv)}` : ''}</div>
+    </li>`;
+
+  const scoreOpts = Array.from({ length: 10 }, (_, i) => 10 - i)
+    .map(n => `<option value="${n}" ${userScore === n ? 'selected' : ''}>★ ${n} / 10</option>`).join('');
+
+  return `
+    <div class="hero-banner">
+      ${d.banner ? `<img src="${esc(d.banner)}" alt="" decoding="async">` : ''}
+    </div>
+    <div class="sheet-main">
+      <img class="sheet-poster" src="${esc(d.posterLarge)}" alt="Постер «${esc(d.title)}»" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+      <div class="sheet-head">
+        <h3 id="m-title">${esc(d.title)}</h3>
+        ${d.altTitles.length ? `<p class="orig-names">${esc(d.altTitles.join(' · '))}</p>` : ''}
+        ${countdown ? `<div class="next-ep-pill">⏱ ${esc(countdown)}</div>` : ''}
+
+        <div class="tracker-box" id="tracker-box">
+          <select id="m-list-status" aria-label="Статус в вашем списке">
+            <option value="">+ Добавить в список</option>
+            ${LIST_STATUSES.map(s => `<option value="${s.id}" ${listStatus === s.id ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
+          </select>
+
+          <div class="ep-stepper" id="m-ep-wrap" ${listStatus ? '' : 'hidden'}>
+            <span>Серии:</span>
+            <button type="button" class="mini-btn" id="m-ep-dec" aria-label="Минус серия">−</button>
+            <input type="number" id="m-ep-input" min="0" ${d.episodes ? `max="${d.episodes}"` : ''} value="${watchedEp}" aria-label="Просмотрено серий">
+            ${d.episodes ? `<span>/ ${d.episodes}</span>` : ''}
+            <button type="button" class="mini-btn" id="m-ep-inc" aria-label="Плюс серия">+</button>
+          </div>
+
+          <select id="m-user-score" aria-label="Ваша личная оценка" ${listStatus ? '' : 'hidden'}>
+            <option value="0">Без оценки</option>
+            ${scoreOpts}
+          </select>
+        </div>
+
+        <div class="sheet-actions">
+          ${d.videos.map((v, idx) =>
+            `<a class="${idx === 0 ? 'btn-primary' : 'btn-secondary'}" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">▶ ${esc(v.label)}</a>`
+          ).join('')}
+          <a class="btn-secondary" href="${esc(d.externalUrl)}" target="_blank" rel="noopener noreferrer">${esc(d.externalLabel)}</a>
+        </div>
+
+        <ul class="facts-grid">
+          ${facts.map(([k, v]) => `<li><span class="fact-k">${esc(k)}</span><span class="fact-v">${esc(v)}</span></li>`).join('')}
+        </ul>
+
+        ${d.genres.length ? `
+          <ul class="genre-chips">
+            ${d.genres.map(g => `<li><button type="button" class="genre-chip" data-pick-genre="${esc(g.id)}" data-pick-source="${esc(d.source)}">${esc(g.ru)}</button></li>`).join('')}
+          </ul>` : ''}
+
+        <div class="synopsis">${d.descriptionHtml || 'Описание пока не добавлено.'}</div>
+      </div>
+    </div>
+
+    ${d.related?.length ? `
+      <section class="section-block">
+        <div class="section-head"><h4>Связанные тайтлы и порядок просмотра (${d.related.length})</h4></div>
+        <ul class="related-grid">
+          ${d.related.map(r => `
+            <li>
+              <button type="button" class="rel-card" data-open-rel="${esc(r.source)}:${esc(r.id)}">
+                <img src="${esc(r.poster)}" alt="${esc(r.title)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+                <span class="rel-info">
+                  <span class="rel-kind">${esc(r.relationRu)}</span>
+                  <span class="rel-title">${esc(r.title)}</span>
+                  <span class="rel-meta">${[r.format, r.seasonRu, r.score ? `★ ${r.score.toFixed(1)}` : ''].filter(Boolean).join(' · ')}</span>
+                </span>
+              </button>
+            </li>`).join('')}
+        </ul>
+      </section>` : ''}
+
+    ${d.screenshots?.length ? `
+      <section class="section-block">
+        <div class="section-head"><h4>Кадры из аниме</h4></div>
+        <div class="shots-grid">
+          ${d.screenshots.map(s => `
+            <button type="button" class="shot-btn" data-shot="${esc(s.originalUrl || s.x332Url)}" aria-label="Открыть кадр крупнее">
+              <img src="${esc(s.x332Url || s.originalUrl)}" alt="Кадр из «${esc(d.title)}»" loading="lazy" decoding="async">
+            </button>`).join('')}
+        </div>
+      </section>` : ''}
+
+    ${d.characters?.length ? `
+      <section class="section-block">
+        <div class="section-head">
+          <h4>Персонажи (${d.characters.length})</h4>
+          ${extraCharsCount > 0 ? `<button type="button" class="link-btn" id="show-all-chars">Показать ещё ${extraCharsCount}</button>` : ''}
+        </div>
+        <ul class="chars-grid" id="chars-grid">${visibleChars.map(charItem).join('')}</ul>
+      </section>` : ''}
+  `;
+}

@@ -1,0 +1,16 @@
+{
+  "name": "АниНовинки — русский каталог аниме",
+  "short_name": "АниНовинки",
+  "description": "Быстрый русский каталог аниме: онгоинги, расписание серий, списки просмотра, франшизы и подбор случайного аниме.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b0d13",
+  "theme_color": "#7c8cff",
+  "icons": [
+    {
+      "src": "assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
