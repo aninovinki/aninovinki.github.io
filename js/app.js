@@ -1,28 +1,28 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=26';
-import { esc } from './utils.js?v=26';
+} from './constants.js?v=27';
+import { esc } from './utils.js?v=27';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=26';
+} from './storage.js?v=27';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=26';
+} from './api.js?v=27';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=26';
+} from './ui.js?v=27';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=26';
+} from './auth.js?v=27';
 
 // --- Состояние приложения ---
 const state = {
@@ -75,7 +75,6 @@ const $schedule = document.getElementById('schedule-wrap');
 const $head = document.getElementById('head');
 const $headSub = document.getElementById('head-sub');
 const $viewSwitcher = document.getElementById('view-switcher');
-const $motionDemoBtn = document.getElementById('motion-demo-btn');
 const $filtersControls = document.getElementById('filters-controls');
 const $filterToggle = document.getElementById('filter-toggle');
 const $filterCount = document.getElementById('filter-count');
@@ -234,29 +233,6 @@ $viewSwitcher?.addEventListener('click', e => {
   const layout = btn.dataset.layout;
   setProfilePatch({ density: layout });
   applyDensity(layout);
-});
-
-const DEMO_MOTIONS = [
-  { type: 'tornado', dir: 'next', label: '🌪️ Торнадо (очень редкая)' },
-  { type: 'scatter', dir: 'next', label: '✨ Разлёт карточек (редкая)' },
-  { type: 'vortex',  dir: 'next', label: '🌀 Орбитальный вихрь (редкая)' },
-  { type: 'flip',    dir: 'next', label: '3D-переворот карточек' },
-];
-let demoMotionIdx = 0;
-let demoPlaying = false;
-$motionDemoBtn?.addEventListener('click', async () => {
-  if (demoPlaying || $grid.hidden || !$grid.children.length) return;
-  demoPlaying = true;
-  $motionDemoBtn.classList.add('is-playing');
-  const m = DEMO_MOTIONS[demoMotionIdx % DEMO_MOTIONS.length];
-  demoMotionIdx += 1;
-  if (m.type !== 'tornado') showToast(m.label);
-  const currentHtml = $grid.innerHTML;
-  await flipSwapGridHTML(currentHtml, m);
-  setTimeout(() => {
-    $motionDemoBtn.classList.remove('is-playing');
-    demoPlaying = false;
-  }, m.type === 'tornado' ? 920 : 620);
 });
 $themeToggle.addEventListener('click', switchThemeAnimated);
 
@@ -717,7 +693,6 @@ function updateHeading() {
 
   $filtersControls.style.display = hideFilters ? 'none' : '';
   if ($viewSwitcher) $viewSwitcher.hidden = isSchedule;
-  if ($motionDemoBtn) $motionDemoBtn.hidden = isSchedule;
   if (hideFilters) setFiltersOpen(false);
   $mylistBar.hidden = !isMyList;
   $grid.hidden = isSchedule;

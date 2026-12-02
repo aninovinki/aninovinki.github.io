@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=26';
+} from './constants.js?v=27';
 import {
   esc, scoreClass, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=26';
-import { getListEntry } from './storage.js?v=26';
+} from './utils.js?v=27';
+import { getListEntry } from './storage.js?v=27';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
