@@ -30,17 +30,25 @@ export function cardHTML(item, showListControls = false) {
   const meta = [item.format, item.seasonRu].filter(Boolean).join(' · ');
   const genresStr = (item.genres || []).map(g => g.ru).slice(0, 3).join(' • ');
 
-  const progressBar = showListControls && entry ? `
-    <div class="card-progress">
-      <div class="prog-info">
-        <span class="prog-ep">Серии: ${entry.watchedEp || 0}${entry.episodes ? ` / ${entry.episodes}` : ''}</span>
-        ${entry.userScore ? `<span class="prog-rate">Ваша оценка: ★ ${entry.userScore}/10</span>` : ''}
-      </div>
-      <div class="prog-btns">
-        <button class="mini-btn" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="Уменьшить серию">−</button>
-        <button class="mini-btn" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="Прибавить серию">+</button>
-      </div>
-    </div>` : '';
+  const progressBar = showListControls && entry ? (
+    st === 'planned'
+      ? `<div class="card-progress">
+          <div class="prog-info">
+            <span class="prog-ep">В планах</span>
+          </div>
+          <button class="card-remove-btn" type="button" data-remove-list="${esc(item.key)}" title="Убрать из списка">✕ Убрать</button>
+        </div>`
+      : `<div class="card-progress">
+          <div class="prog-info">
+            <span class="prog-ep">Просмотрено: ${entry.watchedEp || 0}${entry.episodes ? ` / ${entry.episodes}` : ''} эп.</span>
+            ${entry.userScore ? `<span class="prog-rate">Ваша оценка: ★ ${entry.userScore}/10</span>` : ''}
+          </div>
+          <div class="prog-btns">
+            <button class="mini-btn" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="Уменьшить серию">−</button>
+            <button class="mini-btn" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="Прибавить серию">+</button>
+          </div>
+        </div>`
+  ) : '';
 
   return `<li>
     <article class="card">
@@ -177,6 +185,8 @@ export function renderModalFull(d) {
   const scoreOpts = Array.from({ length: 10 }, (_, i) => 10 - i)
     .map(n => `<option value="${n}" ${userScore === n ? 'selected' : ''}>★ ${n} / 10</option>`).join('');
 
+  const showProgress = Boolean(listStatus && listStatus !== 'planned');
+
   return `
     <div class="hero-banner">
       ${d.banner ? `<img src="${esc(d.banner)}" alt="" decoding="async">` : ''}
@@ -194,18 +204,20 @@ export function renderModalFull(d) {
             ${LIST_STATUSES.map(s => `<option value="${s.id}" ${listStatus === s.id ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
           </select>
 
-          <div class="ep-stepper" id="m-ep-wrap" ${listStatus ? '' : 'hidden'}>
-            <span>Серии:</span>
+          <div class="ep-stepper" id="m-ep-wrap" title="Сколько серий вы уже посмотрели" ${showProgress ? '' : 'hidden'}>
+            <span>Просмотрено серий:</span>
             <button type="button" class="mini-btn" id="m-ep-dec" aria-label="Минус серия">−</button>
             <input type="number" id="m-ep-input" min="0" ${d.episodes ? `max="${d.episodes}"` : ''} value="${watchedEp}" aria-label="Просмотрено серий">
             ${d.episodes ? `<span>/ ${d.episodes}</span>` : ''}
             <button type="button" class="mini-btn" id="m-ep-inc" aria-label="Плюс серия">+</button>
           </div>
 
-          <select id="m-user-score" aria-label="Ваша личная оценка" ${listStatus ? '' : 'hidden'}>
+          <select id="m-user-score" aria-label="Ваша личная оценка" ${showProgress ? '' : 'hidden'}>
             <option value="0">Без оценки</option>
             ${scoreOpts}
           </select>
+
+          <button type="button" class="remove-list-btn" id="m-remove-list" ${listStatus ? '' : 'hidden'}>✕ Убрать из списка</button>
         </div>
 
         <div class="sheet-actions">

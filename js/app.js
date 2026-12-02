@@ -43,13 +43,18 @@ const $grid = document.getElementById('grid');
 const $schedule = document.getElementById('schedule-wrap');
 const $head = document.getElementById('head');
 const $headSub = document.getElementById('head-sub');
-const $filters = document.getElementById('filters');
+const $filtersControls = document.getElementById('filters-controls');
+const $filterToggle = document.getElementById('filter-toggle');
+const $filterCount = document.getElementById('filter-count');
+const $filtersPanel = document.getElementById('filters-panel');
 const $mylistBar = document.getElementById('mylist-bar');
 const $listSubtabs = document.getElementById('list-subtabs');
 const $fGenre = document.getElementById('f-genre');
 const $fKind = document.getElementById('f-kind');
 const $fSeason = document.getElementById('f-season');
-const $fScore = document.getElementById('f-score');
+const $fScoreStars = document.getElementById('f-score-stars');
+const $starsRow = document.getElementById('stars-row');
+const $starValueLabel = document.getElementById('star-value-label');
 const $fSort = document.getElementById('f-sort');
 const $fReset = document.getElementById('f-reset');
 const $q = document.getElementById('q');
@@ -96,6 +101,59 @@ applyTheme(getSavedTheme());
 $themeToggle.addEventListener('click', () => {
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 });
+
+// --- Звёздный выбор минимальной оценки (1..9 ★ или Любая) ---
+function initStarPicker() {
+  $starsRow.innerHTML = Array.from({ length: 9 }, (_, idx) => {
+    const val = idx + 1;
+    return `<button type="button" class="star-btn" data-score="${val}" role="radio" aria-checked="false" title="Оценка от ${val} ★ и выше">
+      <span class="st-ic" aria-hidden="true">★</span><span>${val}</span>
+    </button>`;
+  }).join('');
+}
+
+function renderStarPicker(hoverVal = null) {
+  const selected = Number(state.minScore) || 0;
+  const activeVal = hoverVal ?? selected;
+  const anyBtn = $fScoreStars.querySelector('.star-any-btn');
+  if (anyBtn) {
+    const isAny = selected === 0;
+    anyBtn.classList.toggle('active', isAny);
+    anyBtn.setAttribute('aria-checked', String(isAny));
+  }
+  $starsRow.querySelectorAll('.star-btn').forEach(btn => {
+    const v = Number(btn.dataset.score);
+    btn.classList.toggle('lit', activeVal > 0 && v <= activeVal);
+    btn.classList.toggle('exact', selected > 0 && v === selected);
+    btn.setAttribute('aria-checked', String(selected === v));
+  });
+  $starValueLabel.textContent = activeVal > 0 ? `От ${activeVal}.0 ★ и выше` : 'Любая';
+}
+
+function setFiltersOpen(open) {
+  $filtersPanel.hidden = !open;
+  $filterToggle.setAttribute('aria-expanded', String(open));
+}
+
+$filterToggle.addEventListener('click', () => {
+  setFiltersOpen($filtersPanel.hidden);
+});
+
+$fScoreStars.addEventListener('click', e => {
+  const btn = e.target.closest('[data-score]');
+  if (!btn) return;
+  const val = btn.dataset.score;
+  // Повторный клик по выбранной звезде сбрасывает на «Любая»
+  state.minScore = (val && state.minScore === val) ? '' : val;
+  renderStarPicker();
+  reloadCatalog();
+});
+
+$starsRow.addEventListener('mouseover', e => {
+  const btn = e.target.closest('.star-btn');
+  if (btn) renderStarPicker(Number(btn.dataset.score));
+});
+$starsRow.addEventListener('mouseleave', () => renderStarPicker());
 
 // --- Заполнение сезонов и жанров ---
 function populateSeasons() {
@@ -181,7 +239,7 @@ function applyHashState() {
   syncSearchUI();
   $fKind.value = state.kind;
   $fSeason.value = state.season;
-  $fScore.value = state.minScore;
+  renderStarPicker();
   $fSort.value = state.sort;
   renderSourceUI();
   $fGenre.value = state.genre;
@@ -229,14 +287,25 @@ function renderListSubtabs() {
 function updateHeading() {
   const isMyList = state.view === 'mylist' && !state.search;
   const isSchedule = state.view === 'schedule' && !state.search;
+  const hideFilters = isMyList || isSchedule;
 
-  $filters.style.display = (isMyList || isSchedule) ? 'none' : '';
+  $filtersControls.style.display = hideFilters ? 'none' : '';
+  if (hideFilters) setFiltersOpen(false);
   $mylistBar.hidden = !isMyList;
   $grid.hidden = isSchedule;
   $schedule.hidden = !isSchedule;
 
-  const hasFilters = Boolean(state.genre || state.kind || state.season || state.minScore || state.sort !== 'default');
-  $fReset.hidden = !hasFilters;
+  const activeCount = [
+    state.genre,
+    state.kind,
+    state.season,
+    state.minScore,
+    state.sort !== 'default' ? state.sort : '',
+  ].filter(Boolean).length;
+
+  $filterCount.textContent = String(activeCount);
+  $filterCount.hidden = activeCount === 0;
+  $fReset.hidden = activeCount === 0;
 
   if (state.search) {
     $head.textContent = `Поиск: «${state.search}»`;
@@ -430,7 +499,7 @@ function resetAllFilters(nextView = state.view) {
   $fGenre.value = '';
   $fKind.value = '';
   $fSeason.value = '';
-  $fScore.value = '';
+  renderStarPicker();
   $fSort.value = 'default';
   syncSearchUI();
   reloadCatalog();
@@ -463,7 +532,6 @@ $qClear.addEventListener('click', () => {
 $fGenre.addEventListener('change', () => { state.genre = $fGenre.value; reloadCatalog(); });
 $fKind.addEventListener('change', () => { state.kind = $fKind.value; reloadCatalog(); });
 $fSeason.addEventListener('change', () => { state.season = $fSeason.value; reloadCatalog(); });
-$fScore.addEventListener('change', () => { state.minScore = $fScore.value; reloadCatalog(); });
 $fSort.addEventListener('change', () => { state.sort = $fSort.value; reloadCatalog(); });
 $fReset.addEventListener('click', () => resetAllFilters(state.view));
 
@@ -526,6 +594,16 @@ $randomBtn.addEventListener('click', async () => {
 
 // --- Клики по сетке и расписанию ---
 $grid.addEventListener('click', e => {
+  const removeBtn = e.target.closest('[data-remove-list]');
+  if (removeBtn) {
+    const key = removeBtn.dataset.removeList;
+    const entry = getListEntry(key);
+    if (!entry) return;
+    setListEntry(entry, { listStatus: '' });
+    refreshCardStatusUI(key);
+    showToast(`«${entry.title}» убрано из списков`);
+    return;
+  }
   const epBtn = e.target.closest('[data-ep-delta]');
   if (epBtn) {
     const key = epBtn.dataset.key;
@@ -613,16 +691,23 @@ function wireModalTracker(detail) {
   const $epDec = document.getElementById('m-ep-dec');
   const $epInc = document.getElementById('m-ep-inc');
   const $scoreSel = document.getElementById('m-user-score');
+  const $removeBtn = document.getElementById('m-remove-list');
   if (!$statusSel) return;
 
   const syncTrackerUI = entry => {
-    const active = Boolean(entry);
-    $epWrap.hidden = !active;
-    $scoreSel.hidden = !active;
+    const inList = Boolean(entry);
+    const showProgress = Boolean(entry && entry.listStatus !== 'planned');
+    $epWrap.hidden = !showProgress;
+    $scoreSel.hidden = !showProgress;
+    $removeBtn.hidden = !inList;
     if (entry) {
       $statusSel.value = entry.listStatus;
       $epInput.value = entry.watchedEp || 0;
       $scoreSel.value = String(entry.userScore || 0);
+    } else {
+      $statusSel.value = '';
+      $epInput.value = 0;
+      $scoreSel.value = '0';
     }
     refreshCardStatusUI(detail.key);
   };
@@ -631,6 +716,12 @@ function wireModalTracker(detail) {
     const next = setListEntry(detail, { listStatus: $statusSel.value });
     syncTrackerUI(next);
     showToast(next ? `Статус: ${LIST_STATUS_MAP[next.listStatus].label}` : 'Убрано из списков');
+  });
+
+  $removeBtn.addEventListener('click', () => {
+    setListEntry(detail, { listStatus: '' });
+    syncTrackerUI(null);
+    showToast('Убрано из списков');
   });
 
   $epDec.addEventListener('click', () => {
@@ -762,5 +853,6 @@ window.addEventListener('scroll', () => {
 $toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
 // --- Старт ---
+initStarPicker();
 populateSeasons();
 applyHashState();

@@ -64,52 +64,77 @@
       <p class="heading-sub" id="head-sub">Актуальные онгоинги с датами выхода новых серий</p>
     </div>
 
-    <div class="filters" id="filters">
-      <div class="select-wrap">
-        <label class="skip" for="f-genre">Жанр</label>
-        <select id="f-genre" aria-label="Фильтр по жанру">
-          <option value="">Все жанры</option>
-        </select>
-      </div>
-      <div class="select-wrap">
-        <label class="skip" for="f-kind">Формат</label>
-        <select id="f-kind" aria-label="Фильтр по формату">
-          <option value="">Любой формат</option>
-          <option value="tv">ТВ-сериал</option>
-          <option value="movie">Фильм</option>
-          <option value="ova">OVA</option>
-          <option value="ona">ONA</option>
-          <option value="special">Спешл</option>
-        </select>
-      </div>
-      <div class="select-wrap">
-        <label class="skip" for="f-season">Сезон</label>
-        <select id="f-season" aria-label="Фильтр по сезону и году">
-          <option value="">Любой сезон</option>
-        </select>
-      </div>
-      <div class="select-wrap">
-        <label class="skip" for="f-score">Мин. оценка</label>
-        <select id="f-score" aria-label="Минимальная оценка">
-          <option value="">Любая оценка</option>
-          <option value="9">От 9.0 ★</option>
-          <option value="8">От 8.0 ★</option>
-          <option value="7">От 7.0 ★</option>
-          <option value="6">От 6.0 ★</option>
-        </select>
-      </div>
-      <div class="select-wrap">
-        <label class="skip" for="f-sort">Сортировка</label>
-        <select id="f-sort" aria-label="Сортировка">
-          <option value="default">По умолчанию</option>
-          <option value="popularity">По популярности</option>
-          <option value="score">По оценке</option>
-          <option value="newest">Сначала новые</option>
-        </select>
-      </div>
+    <div class="toolbar-actions" id="filters-controls">
+      <button class="pill-btn filter-toggle-btn" id="filter-toggle" type="button" aria-expanded="false" aria-controls="filters-panel">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <path d="M3 6h18M6 12h12M10 18h4"></path>
+        </svg>
+        <span>Фильтры</span>
+        <span class="filter-count" id="filter-count" hidden>0</span>
+      </button>
       <button class="reset-btn" id="f-reset" type="button" hidden>Сбросить</button>
     </div>
   </div>
+
+  <!-- Выдвижная панель фильтров -->
+  <section class="filters-panel" id="filters-panel" hidden aria-label="Панель фильтров">
+    <div class="filters-grid">
+      <div class="filter-field">
+        <label class="filter-label" for="f-genre">Жанр</label>
+        <div class="select-wrap">
+          <select id="f-genre">
+            <option value="">Все жанры</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="filter-field">
+        <label class="filter-label" for="f-kind">Формат</label>
+        <div class="select-wrap">
+          <select id="f-kind">
+            <option value="">Любой формат</option>
+            <option value="tv">ТВ-сериал</option>
+            <option value="movie">Фильм</option>
+            <option value="ova">OVA</option>
+            <option value="ona">ONA</option>
+            <option value="special">Спешл</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="filter-field">
+        <label class="filter-label" for="f-season">Сезон и год</label>
+        <div class="select-wrap">
+          <select id="f-season">
+            <option value="">Любой сезон</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="filter-field">
+        <label class="filter-label" for="f-sort">Сортировка</label>
+        <div class="select-wrap">
+          <select id="f-sort">
+            <option value="default">По умолчанию</option>
+            <option value="popularity">По популярности</option>
+            <option value="score">По оценке</option>
+            <option value="newest">Сначала новые</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="filter-field filter-field-stars">
+        <div class="filter-label-row">
+          <span class="filter-label">Минимальная оценка</span>
+          <span class="star-value-label" id="star-value-label">Любая</span>
+        </div>
+        <div class="star-picker" id="f-score-stars" role="radiogroup" aria-label="Минимальная оценка по звёздам">
+          <button type="button" class="star-any-btn active" data-score="" aria-checked="true">Любая</button>
+          <div class="stars-row" id="stars-row"></div>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <!-- Панель управления моими списками (показывается во вкладке «Мои списки») -->
   <section class="mylist-bar" id="mylist-bar" hidden>
