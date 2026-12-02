@@ -1,26 +1,26 @@
 import {
   GENRES, VIEWS, LIST_STATUSES, LIST_STATUS_MAP, buildSeasonOptions,
-} from './constants.js?v=15';
-import { esc } from './utils.js?v=15';
+} from './constants.js?v=16';
+import { esc } from './utils.js?v=16';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
-  getCropSource, saveCropSource, clearCropSource,
+  getCropMeta, saveCropMeta, clearCropMeta,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=15';
+} from './storage.js?v=16';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=15';
+} from './api.js?v=16';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=15';
+} from './ui.js?v=16';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=15';
+} from './auth.js?v=16';
 
 // --- Состояние приложения ---
 const state = {
@@ -151,8 +151,38 @@ function showToast(msg) {
 // --- Тема и персональный акцентный цвет ---
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
-  $themeIcon.textContent = theme === 'dark' ? '🌙' : '☀️';
+  $themeToggle.title = theme === 'dark' ? 'Переключить на светлую тему' : 'Переключить на тёмную тему';
+  $themeToggle.setAttribute('aria-label', $themeToggle.title);
   saveTheme(theme);
+}
+function switchThemeAnimated() {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  const rect = $themeToggle.getBoundingClientRect();
+  const cx = Math.round(rect.left + rect.width / 2);
+  const cy = Math.round(rect.top + rect.height / 2);
+  const maxR = Math.ceil(Math.hypot(
+    Math.max(cx, window.innerWidth - cx),
+    Math.max(cy, window.innerHeight - cy)
+  ));
+  document.documentElement.style.setProperty('--theme-x', `${cx}px`);
+  document.documentElement.style.setProperty('--theme-y', `${cy}px`);
+  document.documentElement.style.setProperty('--theme-r', `${maxR}px`);
+
+  $themeToggle.classList.remove('is-switching');
+  void $themeToggle.offsetWidth;
+  $themeToggle.classList.add('is-switching');
+  setTimeout(() => $themeToggle.classList.remove('is-switching'), 600);
+
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (typeof document.startViewTransition === 'function' && !reduced) {
+    document.startViewTransition(() => {
+      applyTheme(next);
+    });
+  } else {
+    document.documentElement.classList.add('theme-fading');
+    applyTheme(next);
+    setTimeout(() => document.documentElement.classList.remove('theme-fading'), 480);
+  }
 }
 function applyAccent(accent) {
   if (!accent || accent === 'indigo') {
@@ -185,9 +215,7 @@ $viewSwitcher?.addEventListener('click', e => {
   setProfilePatch({ density: layout });
   applyDensity(layout);
 });
-$themeToggle.addEventListener('click', () => {
-  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
-});
+$themeToggle.addEventListener('click', switchThemeAnimated);
 
 // --- Звёздный выбор оценки (точный диапазон: 1★ = 1.0–1.9, ..., 9★ = 9.0–10) ---
 function initStarPicker() {
@@ -511,14 +539,36 @@ async function renderScheduleView() {
   }
 }
 
-// --- Загрузка каталога ---
+// --- Загрузка каталога и автоматическая догрузка при прокрутке ---
+let isLoadingPage = false;
+
+function maybeTriggerInfiniteScroll() {
+  if (isLoadingPage || !state.hasNext || $moreWrap.hidden) return;
+  if (state.view === 'mylist' && !state.search) return;
+  if (state.view === 'schedule' && !state.search) return;
+  const distToBottom = document.documentElement.scrollHeight - (window.scrollY + window.innerHeight);
+  if (distToBottom < 520) {
+    state.page += 1;
+    loadPage(true);
+  }
+}
+
+const infiniteObserver = typeof IntersectionObserver !== 'undefined'
+  ? new IntersectionObserver(entries => {
+    if (entries.some(e => e.isIntersecting)) maybeTriggerInfiniteScroll();
+  }, { rootMargin: '420px 0px' })
+  : null;
+if (infiniteObserver && $moreWrap) infiniteObserver.observe($moreWrap);
+
 async function loadPage(append = false) {
   if (state.view === 'mylist' && !state.search) return renderMyList();
   if (state.view === 'schedule' && !state.search) return renderScheduleView();
+  if (append && isLoadingPage) return;
 
   if (listController) listController.abort();
   listController = new AbortController();
   const { signal } = listController;
+  isLoadingPage = true;
 
   hideState();
   if (!append) {
@@ -526,7 +576,7 @@ async function loadPage(append = false) {
     $grid.innerHTML = renderSkeletons(12);
   } else {
     $more.disabled = true;
-    $more.textContent = 'Загрузка…';
+    $more.textContent = 'Загрузка следующей страницы…';
   }
 
   try {
@@ -577,8 +627,12 @@ async function loadPage(append = false) {
        <button class="btn-secondary" type="button" data-action="switch-source">Переключить на ${altName}</button>`
     );
   } finally {
+    isLoadingPage = false;
     $more.disabled = false;
     $more.textContent = 'Загрузить ещё';
+    if (state.hasNext && !$moreWrap.hidden) {
+      requestAnimationFrame(maybeTriggerInfiniteScroll);
+    }
   }
 }
 
@@ -821,10 +875,10 @@ function closeCropModal() {
   $cropImg.removeAttribute('src');
 }
 
-function openCropModal(mode, imgSrc, sourceToSave = null) {
+function openCropModal(mode, imgSrc, sourceToSave = null, initialView = null) {
   if (!imgSrc) return;
   cropState.mode = mode === 'banner' ? 'banner' : 'avatar';
-  cropState.sourceToSave = sourceToSave;
+  cropState.sourceToSave = sourceToSave || imgSrc;
   cropState.canExportCanvas = true;
   cropState.zoom = 1;
   cropState.offX = 0;
@@ -868,9 +922,14 @@ function openCropModal(mode, imgSrc, sourceToSave = null) {
     cropState.natW = img.naturalWidth || 1;
     cropState.natH = img.naturalHeight || 1;
     cropState.baseScale = Math.max(frameW / cropState.natW, frameH / cropState.natH);
-    cropState.zoom = 1;
-    cropState.offX = 0;
-    cropState.offY = 0;
+    const savedZoom = Math.max(1, Math.min(3, Number(initialView?.zoom) || 1));
+    cropState.zoom = savedZoom;
+    const dispW = cropState.natW * cropState.baseScale * savedZoom;
+    const dispH = cropState.natH * cropState.baseScale * savedZoom;
+    const maxX = Math.max(0, (dispW - frameW) / 2);
+    const maxY = Math.max(0, (dispH - frameH) / 2);
+    cropState.offX = (Number(initialView?.normX) || 0) * maxX;
+    cropState.offY = (Number(initialView?.normY) || 0) * maxY;
     $cropImg.src = img.src;
     renderCropTransform();
   };
@@ -977,7 +1036,18 @@ $cropApply.addEventListener('click', () => {
   }
 
   if (croppedUrl) {
-    if (cropState.sourceToSave) saveCropSource(cropState.mode, cropState.sourceToSave);
+    const maxX = Math.max(0, (dispW - cropState.frameW) / 2);
+    const maxY = Math.max(0, (dispH - cropState.frameH) / 2);
+    const normX = maxX > 0 ? cropState.offX / maxX : 0;
+    const normY = maxY > 0 ? cropState.offY / maxY : 0;
+    if (cropState.sourceToSave) {
+      saveCropMeta(cropState.mode, {
+        src: cropState.sourceToSave,
+        zoom: cropState.zoom,
+        normX,
+        normY,
+      });
+    }
     if (isBanner) {
       setProfilePatch({ banner: croppedUrl, bannerPos: 50, showBanner: true });
       showToast('Область баннера сохранена!');
@@ -1016,10 +1086,8 @@ function updateAuthUI() {
       : authState.sync === 'error' ? 'Ошибка облака'
       : `Облако: ${label}`;
   } else {
-    $accAvatar.innerHTML = /^(https?:\/\/|data:image\/)/i.test(userProfile.avatar || '')
-      ? renderAvatarInner(userProfile, null)
-      : '👤';
-    $accLabel.textContent = userProfile.nickname || 'Войти';
+    $accAvatar.textContent = '👤';
+    $accLabel.textContent = 'Войти';
     $mylistSyncLabel.textContent = 'Войти для синхронизации';
   }
   if (!$authModal.hidden) renderAuthModal();
@@ -1063,17 +1131,18 @@ function renderAuthModal() {
     if (!file) return;
     try {
       const srcDataUrl = await compressImageFile(file, 1000, 0.86);
-      openCropModal('avatar', srcDataUrl, srcDataUrl);
+      openCropModal('avatar', srcDataUrl, srcDataUrl, null);
     } catch (err) {
       showToast(err.message);
     }
   });
-  document.getElementById('pers-avatar-crop')?.addEventListener('click', () => {
-    const src = getCropSource('avatar') || userProfile.avatar;
-    if (src) openCropModal('avatar', src, null);
+  document.getElementById('pers-avatar-crop')?.addEventListener('click', async () => {
+    const saved = await getCropMeta('avatar');
+    const src = saved?.src || userProfile.avatar;
+    if (src) openCropModal('avatar', src, src, saved);
   });
   document.getElementById('pers-avatar-clear')?.addEventListener('click', () => {
-    clearCropSource('avatar');
+    clearCropMeta('avatar');
     setProfilePatch({ avatar: '', avatarPosX: 50, avatarPosY: 50 });
     updateAuthUI();
     showToast('Фото аватара удалено');
@@ -1086,20 +1155,21 @@ function renderAuthModal() {
     if (!file) return;
     try {
       const srcDataUrl = await compressImageFile(file, 1400, 0.82);
-      openCropModal('banner', srcDataUrl, srcDataUrl);
+      openCropModal('banner', srcDataUrl, srcDataUrl, null);
     } catch (err) {
       showToast(err.message);
     }
   });
-  document.getElementById('pers-banner-crop')?.addEventListener('click', () => {
-    const src = getCropSource('banner') || userProfile.banner;
-    if (src) openCropModal('banner', src, null);
+  document.getElementById('pers-banner-crop')?.addEventListener('click', async () => {
+    const saved = await getCropMeta('banner');
+    const src = saved?.src || userProfile.banner;
+    if (src) openCropModal('banner', src, src, saved);
   });
   document.getElementById('pers-banner-clear')?.addEventListener('click', () => {
-    clearCropSource('banner');
+    clearCropMeta('banner');
     setProfilePatch({ banner: '', bannerPos: 50 });
     updateAuthUI();
-    showToast('Баннер сброшен');
+    showToast('Баннер удалён');
   });
 
   // Видимость блоков и картинок в профиле — переключаем на месте с фиксацией позиции без дёрганья!
@@ -1245,10 +1315,12 @@ function renderAuthModal() {
   });
 
   document.getElementById('auth-logout')?.addEventListener('click', async () => {
-    await logoutAccount();
     authTab = 'login';
+    editingProfile = false;
+    authState = { ...authState, user: null, sync: 'idle' };
+    updateAuthUI();
+    await logoutAccount();
     showToast('Вы вышли из аккаунта');
-    renderAuthModal();
   });
 
   document.getElementById('auth-sync-now')?.addEventListener('click', async () => {
@@ -1260,6 +1332,7 @@ function renderAuthModal() {
 function openAuthModal() {
   editingProfile = false;
   profileFilter = { genre: '', status: '' };
+  authTab = authState.user ? 'profile' : 'login';
   renderAuthModal();
   $authModal.hidden = false;
   document.body.style.overflow = 'hidden';
@@ -1743,7 +1816,7 @@ $charModal.addEventListener('click', e => { if (e.target === $charModal) closeCh
 $cBody.addEventListener('click', e => {
   const avBtn = e.target.closest('[data-set-char-avatar]');
   if (!avBtn) return;
-  clearCropSource('avatar');
+  clearCropMeta('avatar');
   setProfilePatch({ avatar: avBtn.dataset.setCharAvatar, avatarPosX: 50, avatarPosY: 50 });
   updateAuthUI();
   showToast('Персонаж установлен на аватар профиля!');
@@ -1893,6 +1966,7 @@ window.addEventListener('scroll', () => {
   scrollTick = true;
   requestAnimationFrame(() => {
     $toTop.classList.toggle('show', window.scrollY > 500);
+    maybeTriggerInfiniteScroll();
     scrollTick = false;
   });
 }, { passive: true });

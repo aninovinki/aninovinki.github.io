@@ -2773,6 +2773,141 @@ html[data-density="list"] .card:has(.card-progress) .list-quick-btn {
 @media (max-width: 600px) {
   .crop-sheet { padding: 16px; }
 }
+
+/* Motion-design Theme Switch (Morphing Sun <-> Moon SVG + Radial View Transition Ripple) */
+.theme-toggle-btn {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.25s, background 0.25s, color 0.25s, box-shadow 0.3s;
+}
+.theme-toggle-btn:active {
+  transform: scale(0.88);
+}
+.theme-toggle-btn.is-switching {
+  animation: themeBtnPop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes themeBtnPop {
+  0% { transform: scale(1) rotate(0deg); }
+  35% { transform: scale(0.84) rotate(-18deg); }
+  75% { transform: scale(1.12) rotate(10deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+.theme-icon-svg {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+}
+.theme-icon-svg svg {
+  overflow: visible;
+  transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.35s ease;
+}
+.theme-icon-svg .sun-core {
+  transform-origin: 12px 12px;
+  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.theme-icon-svg .moon-cut {
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.theme-icon-svg .sun-rays {
+  transform-origin: 12px 12px;
+  transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.32s ease;
+}
+.theme-icon-svg .moon-stars .star {
+  transform-origin: center;
+  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease;
+}
+
+/* Dark theme -> glowing crescent moon + twinkling stars */
+html[data-theme="dark"] .theme-toggle-btn {
+  color: #a5b4fc;
+}
+html[data-theme="dark"] .theme-toggle-btn:hover {
+  box-shadow: 0 0 18px rgba(124, 140, 255, 0.35);
+}
+html[data-theme="dark"] .theme-icon-svg svg {
+  transform: rotate(-18deg);
+}
+html[data-theme="dark"] .theme-icon-svg .sun-core {
+  transform: scale(1.22);
+}
+html[data-theme="dark"] .theme-icon-svg .moon-cut {
+  transform: translate(0, 0);
+}
+html[data-theme="dark"] .theme-icon-svg .sun-rays {
+  opacity: 0;
+  transform: scale(0.35) rotate(-55deg);
+}
+html[data-theme="dark"] .theme-icon-svg .moon-stars .s1 {
+  opacity: 1;
+  transform: scale(1);
+  transition-delay: 0.14s;
+}
+html[data-theme="dark"] .theme-icon-svg .moon-stars .s2 {
+  opacity: 0.85;
+  transform: scale(1);
+  transition-delay: 0.22s;
+}
+
+/* Light theme -> radiant golden sun with expanding rays */
+html[data-theme="light"] .theme-toggle-btn {
+  color: #f59e0b;
+}
+html[data-theme="light"] .theme-toggle-btn:hover {
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.35);
+}
+html[data-theme="light"] .theme-icon-svg svg {
+  transform: rotate(0deg);
+}
+html[data-theme="light"] .theme-icon-svg .sun-core {
+  transform: scale(0.92);
+}
+html[data-theme="light"] .theme-icon-svg .moon-cut {
+  transform: translate(11px, -11px);
+}
+html[data-theme="light"] .theme-icon-svg .sun-rays {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+  transition-delay: 0.08s;
+}
+html[data-theme="light"] .theme-icon-svg .moon-stars .star {
+  opacity: 0;
+  transform: scale(0);
+}
+
+/* View Transition circular ripple reveal from the theme button */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 9999;
+  animation: themeRippleReveal 0.58s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes themeRippleReveal {
+  from {
+    clip-path: circle(0px at var(--theme-x, 50%) var(--theme-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--theme-r, 150vmax) at var(--theme-x, 50%) var(--theme-y, 50%));
+  }
+}
+
+/* Smooth fallback transition when View Transitions API is unavailable */
+html.theme-fading,
+html.theme-fading body,
+html.theme-fading header,
+html.theme-fading .card,
+html.theme-fading .pill-btn,
+html.theme-fading .icon-btn,
+html.theme-fading .filters-panel,
+html.theme-fading .view-switcher {
+  transition: background-color 0.42s ease, color 0.35s ease, border-color 0.35s ease !important;
+}
 .toggle-chips-row {
   display: flex;
   gap: 8px;

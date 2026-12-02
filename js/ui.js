@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP,
-} from './constants.js?v=15';
+} from './constants.js?v=16';
 import {
   esc, scoreClass, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=15';
-import { getListEntry } from './storage.js?v=15';
+} from './utils.js?v=16';
+import { getListEntry } from './storage.js?v=16';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -256,7 +256,7 @@ function renderProfileEditDrawer(profile, user) {
               ${hasBanner ? `
                 <div class="crop-btn-row">
                   <button type="button" class="btn-secondary avatar-file-btn" id="pers-banner-crop">Выбрать область</button>
-                  <button type="button" class="remove-list-btn" id="pers-banner-clear" style="margin-left:0">Сбросить баннер</button>
+                  <button type="button" class="remove-list-btn" id="pers-banner-clear" style="margin-left:0">Удалить баннер</button>
                 </div>
                 <span class="avatar-hint">Нажмите «Выбрать область», чтобы перетащить и кадрировать баннер прямо в окне.</span>
               ` : '<span class="avatar-hint">Нажмите на прямоугольник слева, чтобы загрузить баннер и выбрать область.</span>'}

@@ -1,4 +1,4 @@
-import { LIST_STATUS_MAP } from './constants.js?v=15';
+import { LIST_STATUS_MAP } from './constants.js?v=16';
 
 const LIST_KEY = 'aninovinki_mylist_v2';
 const PROFILE_KEY = 'aninovinki_profile_v1';
@@ -328,19 +328,92 @@ export function mergeRemoteProfile(remote) {
   return false;
 }
 
-// Локальный кэш исходников фото (не уходит в Firestore), чтобы «Выбрать область» всегда открывало полное фото
+// Надёжное локальное хранилище исходников фото и параметров кадрирования (IndexedDB + память),
+// чтобы «Выбрать область» всегда открывало полное исходное фото и позволяло вернуть 100% масштаб!
 const CROP_SRC_KEY = 'aninovinki_crop_src_v1';
-export function getCropSource(type) {
-  const all = readJSON(CROP_SRC_KEY, {}) || {};
-  return all[type] || '';
+const CROP_DB_NAME = 'aninovinki_media_v1';
+const CROP_STORE = 'crop_sources';
+const cropMemCache = {};
+
+function openCropDB() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('No IDB'));
+    const req = indexedDB.open(CROP_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(CROP_STORE)) {
+        req.result.createObjectStore(CROP_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
 }
-export function saveCropSource(type, dataUrl) {
-  const all = readJSON(CROP_SRC_KEY, {}) || {};
-  all[type] = dataUrl;
-  writeJSON(CROP_SRC_KEY, all);
+
+export async function getCropMeta(type) {
+  if (cropMemCache[type]) return cropMemCache[type];
+  try {
+    const db = await openCropDB();
+    const val = await new Promise((resolve, reject) => {
+      const tx = db.transaction(CROP_STORE, 'readonly');
+      const req = tx.objectStore(CROP_STORE).get(type);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+    if (val && val.src) {
+      cropMemCache[type] = val;
+      return val;
+    }
+  } catch {}
+  const legacy = readJSON(CROP_SRC_KEY, {}) || {};
+  if (legacy[type]) {
+    const meta = typeof legacy[type] === 'string'
+      ? { src: legacy[type], zoom: 1, normX: 0, normY: 0 }
+      : legacy[type];
+    cropMemCache[type] = meta;
+    return meta;
+  }
+  return null;
 }
-export function clearCropSource(type) {
+
+export async function saveCropMeta(type, meta) {
+  if (!meta || !meta.src) return;
+  const clean = {
+    src: meta.src,
+    zoom: Number(meta.zoom) || 1,
+    normX: Number(meta.normX) || 0,
+    normY: Number(meta.normY) || 0,
+  };
+  cropMemCache[type] = clean;
+  try {
+    const db = await openCropDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(CROP_STORE, 'readwrite');
+      tx.objectStore(CROP_STORE).put(clean, type);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Fallback в localStorage, если IndexedDB недоступен
+    const all = readJSON(CROP_SRC_KEY, {}) || {};
+    all[type] = clean;
+    writeJSON(CROP_SRC_KEY, all);
+  }
+}
+
+export async function clearCropMeta(type) {
+  delete cropMemCache[type];
+  try {
+    const db = await openCropDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(CROP_STORE, 'readwrite');
+      tx.objectStore(CROP_STORE).delete(type);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {}
   const all = readJSON(CROP_SRC_KEY, {}) || {};
-  delete all[type];
-  writeJSON(CROP_SRC_KEY, all);
+  if (type in all) {
+    delete all[type];
+    writeJSON(CROP_SRC_KEY, all);
+  }
 }

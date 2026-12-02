@@ -11,7 +11,7 @@
   <title>АниНовинки — русский каталог аниме</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/styles.css?v=15">
+  <link rel="stylesheet" href="css/styles.css?v=16">
 </head>
 <body>
 <a class="skip" href="#main">Перейти к каталогу</a>
@@ -51,8 +51,32 @@
           <span class="source-dot" id="source-dot"></span>
           <span id="source-label">Shikimori RU</span>
         </button>
-        <button class="icon-btn" id="theme-toggle" type="button" aria-label="Переключить тему оформления" title="Сменить тему">
-          <span id="theme-icon" aria-hidden="true">🌙</span>
+        <button class="icon-btn theme-toggle-btn" id="theme-toggle" type="button" aria-label="Переключить тему оформления" title="Сменить тему">
+          <span class="theme-icon-svg" id="theme-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <defs>
+                <mask id="theme-moon-mask">
+                  <rect x="0" y="0" width="24" height="24" fill="#fff"></rect>
+                  <circle class="moon-cut" cx="17" cy="8" r="6" fill="#000"></circle>
+                </mask>
+              </defs>
+              <circle class="sun-core" cx="12" cy="12" r="5.5" fill="currentColor" mask="url(#theme-moon-mask)"></circle>
+              <g class="sun-rays" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="12" y1="2.2" x2="12" y2="4.2"></line>
+                <line x1="12" y1="19.8" x2="12" y2="21.8"></line>
+                <line x1="2.2" y1="12" x2="4.2" y2="12"></line>
+                <line x1="19.8" y1="12" x2="21.8" y2="12"></line>
+                <line x1="5.07" y1="5.07" x2="6.49" y2="6.49"></line>
+                <line x1="17.51" y1="17.51" x2="18.93" y2="18.93"></line>
+                <line x1="18.93" y1="5.07" x2="17.51" y2="6.49"></line>
+                <line x1="6.49" y1="17.51" x2="5.07" y2="18.93"></line>
+              </g>
+              <g class="moon-stars" fill="currentColor">
+                <circle class="star s1" cx="19" cy="5.5" r="1.15"></circle>
+                <circle class="star s2" cx="20.5" cy="10.2" r="0.85"></circle>
+              </g>
+            </svg>
+          </span>
         </button>
       </div>
     </div>
@@ -300,6 +324,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=15"></script>
+<script type="module" src="js/app.js?v=16"></script>
 </body>
 </html>
