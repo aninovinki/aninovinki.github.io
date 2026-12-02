@@ -1,4 +1,4 @@
-import { LIST_STATUS_MAP } from './constants.js?v=17';
+import { LIST_STATUS_MAP } from './constants.js?v=18';
 
 const LIST_KEY = 'aninovinki_mylist_v2';
 const PROFILE_KEY = 'aninovinki_profile_v1';
@@ -25,16 +25,19 @@ function writeJSON(key, val) {
 function normalizeEntry(k, raw) {
   if (!raw || typeof raw !== 'object') return null;
   let key = raw.key || k;
+  const mediaType = raw.mediaType || (key.startsWith('manga:') || key.startsWith('al-manga:') ? 'manga' : 'anime');
   let shikiId = raw.shikiId || (raw.source === 'shiki' ? String(raw.id) : null);
   let alId = raw.alId || (raw.source === 'anilist' ? String(raw.id) : null);
   let malId = raw.malId || shikiId || null;
 
-  if (key.startsWith('shiki:')) {
-    malId = key.slice(6);
-    shikiId = malId;
-    key = `mal:${malId}`;
-  } else if (malId && !key.startsWith('mal:')) {
-    key = `mal:${malId}`;
+  if (mediaType === 'anime') {
+    if (key.startsWith('shiki:')) {
+      malId = key.slice(6);
+      shikiId = malId;
+      key = `mal:${malId}`;
+    } else if (malId && !key.startsWith('mal:')) {
+      key = `mal:${malId}`;
+    }
   }
 
   const titleRu = raw.titleRu || (raw.source === 'shiki' ? raw.title : '');
@@ -43,6 +46,7 @@ function normalizeEntry(k, raw) {
   return {
     ...raw,
     key,
+    mediaType,
     malId: malId ? String(malId) : null,
     shikiId: shikiId ? String(shikiId) : null,
     alId: alId ? String(alId) : null,
@@ -145,6 +149,7 @@ export function setListEntry(item, patch) {
   const now = Date.now();
   const prev = userList[key] || {
     key: item.key,
+    mediaType: item.mediaType || 'anime',
     malId: item.malId || null,
     shikiId: item.shikiId || (item.source === 'shiki' ? String(item.id) : null),
     alId: item.alId || (item.source === 'anilist' ? String(item.id) : null),
@@ -161,6 +166,7 @@ export function setListEntry(item, patch) {
     statusRu: item.statusRu || '',
     episodes: item.episodes || null,
     episodesAired: item.episodesAired || null,
+    volumes: item.volumes || null,
     seasonRu: item.seasonRu || '',
     genres: item.genres || [],
     listStatus: 'planned',
@@ -177,6 +183,7 @@ export function setListEntry(item, patch) {
 
   const next = {
     ...prev,
+    mediaType: item.mediaType || prev.mediaType || 'anime',
     malId: item.malId || prev.malId || null,
     shikiId: item.shikiId || prev.shikiId || null,
     alId: item.alId || prev.alId || null,
@@ -189,6 +196,7 @@ export function setListEntry(item, patch) {
     statusRu: item.statusRu || prev.statusRu,
     episodes: item.episodes ?? prev.episodes,
     episodesAired: item.episodesAired ?? prev.episodesAired,
+    volumes: item.volumes ?? prev.volumes,
     ...patch,
     addedAt: prev.addedAt || now,
     updatedAt: now,

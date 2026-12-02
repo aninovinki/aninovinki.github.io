@@ -29,6 +29,27 @@ export const GENRES = [
   { id: '40',  al: 'Psychological', ru: 'Психологическое' },
 ];
 
+export const MANGA_GENRES = [
+  { id: '56',  al: 'Action',        ru: 'Экшен' },
+  { id: '68',  al: 'Adventure',     ru: 'Приключения' },
+  { id: '49',  al: 'Comedy',        ru: 'Комедия' },
+  { id: '50',  al: 'Drama',         ru: 'Драма' },
+  { id: '57',  al: 'Fantasy',       ru: 'Фэнтези' },
+  { id: '53',  al: 'Sci-Fi',        ru: 'Фантастика' },
+  { id: '62',  al: 'Romance',       ru: 'Романтика' },
+  { id: '54',  al: 'Slice of Life', ru: 'Повседневность' },
+  { id: '48',  al: 'Supernatural',  ru: 'Сверхъестественное' },
+  { id: '46',  al: 'Mystery',       ru: 'Тайна' },
+  { id: '153', al: 'Thriller',      ru: 'Триллер' },
+  { id: '80',  al: 'Horror',        ru: 'Ужасы' },
+  { id: '76',  al: 'Sports',        ru: 'Спорт' },
+  { id: '47',  al: 'Action',        ru: 'Сёнен', shikiOnly: true },
+  { id: '52',  al: 'Drama',         ru: 'Сэйнэн', shikiOnly: true },
+  { id: '63',  al: 'Romance',       ru: 'Сёдзё', shikiOnly: true },
+  { id: '172', al: 'Fantasy',       ru: 'Исэкай', shikiOnly: true },
+  { id: '51',  al: 'Ecchi',         ru: 'Этти' },
+];
+
 export const AL_GENRE_RU = {
   Action: 'Экшен', Adventure: 'Приключения', Comedy: 'Комедия', Drama: 'Драма',
   Ecchi: 'Этти', Fantasy: 'Фэнтези', Horror: 'Ужасы', 'Mahou Shoujo': 'Махо-сёдзё',
@@ -38,7 +59,7 @@ export const AL_GENRE_RU = {
 };
 
 export const RU_STATUS = {
-  ongoing: 'Выходит', released: 'Вышло', anons: 'Анонс',
+  ongoing: 'Выходит', released: 'Вышло', anons: 'Анонс', paused: 'Пауза', discontinued: 'Прекращено',
   RELEASING: 'Выходит', FINISHED: 'Вышло', NOT_YET_RELEASED: 'Анонс',
   CANCELLED: 'Отменено', HIATUS: 'Пауза',
 };
@@ -47,8 +68,11 @@ export const RU_FORMAT = {
   tv: 'ТВ-сериал', tv_13: 'ТВ-сериал', tv_24: 'ТВ-сериал', tv_48: 'ТВ-сериал',
   movie: 'Фильм', ova: 'OVA', ona: 'ONA', special: 'Спешл', tv_special: 'ТВ-спешл',
   music: 'Клип', cm: 'Реклама', pv: 'Промо',
+  manga: 'Манга', manhwa: 'Манхва', manhua: 'Маньхуа', one_shot: 'Ваншот',
+  doujin: 'Додзинси', light_novel: 'Ранобэ', novel: 'Новелла',
   TV: 'ТВ-сериал', TV_SHORT: 'Короткий ТВ', MOVIE: 'Фильм',
   SPECIAL: 'Спешл', OVA: 'OVA', ONA: 'ONA', MUSIC: 'Клип',
+  MANGA: 'Манга', ONE_SHOT: 'Ваншот', NOVEL: 'Ранобэ',
 };
 
 export const RU_RATING = {
@@ -86,16 +110,23 @@ export const RU_RELATION = {
   OTHER: 'Связанное',
 };
 
-// Статусы пользовательских списков просмотра
+// Статусы пользовательских списков просмотра и чтения
 export const LIST_STATUSES = [
-  { id: 'watching',  label: 'Смотрю',      short: 'Смотрю' },
-  { id: 'planned',   label: 'В планах',    short: 'В планах' },
-  { id: 'completed', label: 'Просмотрено', short: 'Готово' },
-  { id: 'on_hold',   label: 'Отложено',    short: 'Пауза' },
-  { id: 'dropped',   label: 'Брошено',     short: 'Брошено' },
+  { id: 'watching',  label: 'Смотрю',      short: 'Смотрю',    readLabel: 'Читаю',     readShort: 'Читаю' },
+  { id: 'planned',   label: 'В планах',    short: 'В планах',  readLabel: 'В планах',  readShort: 'В планах' },
+  { id: 'completed', label: 'Просмотрено', short: 'Готово',    readLabel: 'Прочитано', readShort: 'Прочитано' },
+  { id: 'on_hold',   label: 'Отложено',    short: 'Пауза',     readLabel: 'Отложено',  readShort: 'Пауза' },
+  { id: 'dropped',   label: 'Брошено',     short: 'Брошено',   readLabel: 'Брошено',   readShort: 'Брошено' },
 ];
 
 export const LIST_STATUS_MAP = Object.fromEntries(LIST_STATUSES.map(s => [s.id, s]));
+
+export function getStatusLabel(statusId, isRead = false, short = false) {
+  const s = LIST_STATUS_MAP[statusId];
+  if (!s) return '';
+  if (isRead) return short ? s.readShort : s.readLabel;
+  return short ? s.short : s.label;
+}
 
 export function getCurrentSeason(d = new Date()) {
   const names = ['winter', 'spring', 'summer', 'fall'];
@@ -156,6 +187,92 @@ export const VIEWS = {
   },
   mylist: {
     label: 'Мои списки',
-    sub: 'Личная коллекция, прогресс серий, оценки и экспорт/импорт',
+    sub: 'Личная коллекция, прогресс серий, оценки и облачная синхронизация',
   },
+};
+
+export const MANGA_VIEWS = {
+  ongoing: {
+    label: 'Выходит сейчас',
+    sub: 'Онгоинги манги, новые главы которых выходят прямо сейчас',
+    shiki: { status: 'ongoing', order: 'popularity' },
+    al: { status: 'RELEASING', sort: ['POPULARITY_DESC'] },
+  },
+  top: {
+    label: 'Топ рейтинга',
+    sub: 'Манга с самыми высокими оценками читателей',
+    shiki: { order: 'ranked' },
+    al: { sort: ['SCORE_DESC'] },
+  },
+  popular: {
+    label: 'Популярное',
+    sub: 'Самые читаемые и обсуждаемые тайтлы манги',
+    shiki: { order: 'popularity' },
+    al: { sort: ['TRENDING_DESC'] },
+  },
+  released: {
+    label: 'Завершённые',
+    sub: 'Полностью вышедшая манга — можно прочитать от начала до конца',
+    shiki: { status: 'released', order: 'popularity' },
+    al: { status: 'FINISHED', sort: ['POPULARITY_DESC'] },
+  },
+  anons: {
+    label: 'Анонсы',
+    sub: 'Ожидаемые новинки манги',
+    shiki: { status: 'anons', order: 'popularity' },
+    al: { status: 'NOT_YET_RELEASED', sort: ['POPULARITY_DESC'] },
+  },
+  mylist: {
+    label: 'Мои списки',
+    sub: 'Ваша коллекция манги, прогресс глав и оценки',
+  },
+};
+
+export const MANHWA_VIEWS = {
+  ongoing: {
+    label: 'Выходит сейчас',
+    sub: 'Популярные корейские манхвы, выходящие прямо сейчас',
+    shiki: { status: 'ongoing', order: 'popularity' },
+    al: { status: 'RELEASING', sort: ['POPULARITY_DESC'] },
+  },
+  top: {
+    label: 'Топ рейтинга',
+    sub: 'Лучшая корейская манхва по оценкам читателей',
+    shiki: { order: 'ranked' },
+    al: { sort: ['SCORE_DESC'] },
+  },
+  popular: {
+    label: 'Популярное',
+    sub: 'Главные хиты корейской манхвы и вебтунов',
+    shiki: { order: 'popularity' },
+    al: { sort: ['TRENDING_DESC'] },
+  },
+  released: {
+    label: 'Завершённые',
+    sub: 'Полностью завершённая корейская манхва',
+    shiki: { status: 'released', order: 'popularity' },
+    al: { status: 'FINISHED', sort: ['POPULARITY_DESC'] },
+  },
+  anons: {
+    label: 'Анонсы',
+    sub: 'Предстоящие релизы манхвы',
+    shiki: { status: 'anons', order: 'popularity' },
+    al: { status: 'NOT_YET_RELEASED', sort: ['POPULARITY_DESC'] },
+  },
+  mylist: {
+    label: 'Мои списки',
+    sub: 'Ваша коллекция корейской манхвы, прогресс глав и оценки',
+  },
+};
+
+export function getViewsForMedia(media = 'anime') {
+  if (media === 'manga') return MANGA_VIEWS;
+  if (media === 'manhwa') return MANHWA_VIEWS;
+  return VIEWS;
+}
+
+export const MEDIA_SECTIONS = {
+  anime:  { id: 'anime',  label: 'Аниме',  sub: 'Русский каталог аниме',     searchPh: 'Поиск аниме (Фрирен, Ван-Пис, Дандадан)…',       randomTitle: 'Подобрать случайное аниме с учётом текущих фильтров' },
+  manga:  { id: 'manga',  label: 'Манга',  sub: 'Русский каталог манги',     searchPh: 'Поиск манги (Берсерк, Ван-Пис, Бродяга)…',       randomTitle: 'Подобрать случайную мангу с учётом текущих фильтров' },
+  manhwa: { id: 'manhwa', label: 'Манхва', sub: 'Корейская манхва на русском', searchPh: 'Поиск манхвы (Поднятие уровня, Башня Бога)…', randomTitle: 'Подобрать случайную манхву с учётом текущих фильтров' },
 };

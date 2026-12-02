@@ -11,7 +11,7 @@
   <title>АниНовинки — русский каталог аниме</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/styles.css?v=17">
+  <link rel="stylesheet" href="css/styles.css?v=18">
 </head>
 <body>
 <a class="skip" href="#main">Перейти к каталогу</a>
@@ -23,7 +23,7 @@
         <span class="brand-mark" aria-hidden="true">А</span>
         <span>
           <span class="brand-title">Ани<span>Новинки</span></span>
-          <span class="brand-sub">Русский каталог аниме</span>
+          <span class="brand-sub" id="brand-sub">Русский каталог аниме</span>
         </span>
       </button>
 
@@ -87,7 +87,14 @@
       </div>
     </div>
 
-    <nav class="tabs-row" id="tabs" role="tablist" aria-label="Разделы каталога"></nav>
+    <div class="nav-bar">
+      <div class="media-switcher" id="media-switcher" role="group" aria-label="Раздел медиа">
+        <button type="button" class="media-btn active" data-media="anime" aria-pressed="true">Аниме</button>
+        <button type="button" class="media-btn" data-media="manga" aria-pressed="false">Манга</button>
+        <button type="button" class="media-btn" data-media="manhwa" aria-pressed="false">Манхва</button>
+      </div>
+      <nav class="tabs-row" id="tabs" role="tablist" aria-label="Разделы каталога"></nav>
+    </div>
   </div>
 </header>
 
@@ -144,7 +151,7 @@
         </div>
       </div>
 
-      <div class="filter-field">
+      <div class="filter-field" id="filter-field-kind">
         <label class="filter-label" for="f-kind">Формат</label>
         <div class="select-wrap">
           <select id="f-kind">
@@ -158,7 +165,7 @@
         </div>
       </div>
 
-      <div class="filter-field">
+      <div class="filter-field" id="filter-field-season">
         <label class="filter-label" for="f-season">Сезон и год</label>
         <div class="select-wrap">
           <select id="f-season">
@@ -330,6 +337,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=17"></script>
+<script type="module" src="js/app.js?v=18"></script>
 </body>
 </html>

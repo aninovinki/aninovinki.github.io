@@ -1,29 +1,31 @@
 import {
-  GENRES, VIEWS, LIST_STATUSES, LIST_STATUS_MAP, buildSeasonOptions,
-} from './constants.js?v=17';
-import { esc } from './utils.js?v=17';
+  GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS,
+  LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
+} from './constants.js?v=18';
+import { esc } from './utils.js?v=18';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=17';
+} from './storage.js?v=18';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=17';
+} from './api.js?v=18';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=17';
+} from './ui.js?v=18';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=17';
+} from './auth.js?v=18';
 
 // --- Состояние приложения ---
 const state = {
+  media: 'anime', // 'anime' | 'manga' | 'manhwa'
   source: getSavedSource(),
   view: 'ongoing',
   listTab: 'all',
@@ -62,6 +64,10 @@ let editingProfile = false;
 let profileFilter = { genre: '', status: '' };
 
 // --- DOM ---
+const $mediaSwitcher = document.getElementById('media-switcher');
+const $brandSub = document.getElementById('brand-sub');
+const $filterFieldKind = document.getElementById('filter-field-kind');
+const $filterFieldSeason = document.getElementById('filter-field-season');
 const $tabs = document.getElementById('tabs');
 const $grid = document.getElementById('grid');
 const $schedule = document.getElementById('schedule-wrap');
@@ -284,13 +290,86 @@ function populateSeasons() {
   ).join('');
 }
 
+function populateKindFilter() {
+  const isAnime = state.media === 'anime';
+  const isManhwa = state.media === 'manhwa';
+  if ($filterFieldSeason) $filterFieldSeason.hidden = !isAnime;
+  if ($filterFieldKind) $filterFieldKind.hidden = isManhwa;
+  if (isAnime) {
+    $fKind.innerHTML = `
+      <option value="">Любой формат</option>
+      <option value="tv">ТВ-сериал</option>
+      <option value="movie">Фильм</option>
+      <option value="ova">OVA</option>
+      <option value="ona">ONA</option>
+      <option value="special">Спешл</option>`;
+  } else if (state.media === 'manga') {
+    $fKind.innerHTML = `
+      <option value="">Вся манга</option>
+      <option value="manga">Манга</option>
+      <option value="one_shot">Ваншот</option>
+      <option value="manhua">Маньхуа (Китай)</option>
+      <option value="light_novel">Ранобэ</option>`;
+  } else {
+    $fKind.innerHTML = '<option value="">Корейская манхва</option>';
+  }
+  $fKind.value = state.kind;
+}
+
+function renderMediaUI() {
+  const sec = MEDIA_SECTIONS[state.media] || MEDIA_SECTIONS.anime;
+  $mediaSwitcher?.querySelectorAll('.media-btn').forEach(btn => {
+    const active = btn.dataset.media === state.media;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  if ($brandSub) $brandSub.textContent = sec.sub;
+  $q.placeholder = sec.searchPh;
+  $randomBtn.title = sec.randomTitle;
+  populateKindFilter();
+}
+
+function setMediaSection(nextMedia, doReload = true) {
+  const valid = MEDIA_SECTIONS[nextMedia] ? nextMedia : 'anime';
+  if (state.media === valid && doReload) return;
+  state.media = valid;
+  const views = getViewsForMedia(valid);
+  if (!views[state.view]) state.view = 'ongoing';
+  state.genre = '';
+  state.kind = '';
+  state.season = '';
+  state.search = '';
+  state.listTab = 'all';
+  customGenre = null;
+  $q.value = '';
+  $fGenre.value = '';
+  $fKind.value = '';
+  $fSeason.value = '';
+  syncSearchUI();
+  renderMediaUI();
+  populateGenres();
+  if (doReload) {
+    reloadCatalog();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+}
+
+$mediaSwitcher?.addEventListener('click', e => {
+  const btn = e.target.closest('[data-media]');
+  if (!btn) return;
+  setMediaSection(btn.dataset.media, true);
+});
+
 function populateGenres() {
-  const list = state.source === 'shiki' ? GENRES : GENRES.filter(g => !g.shikiOnly);
+  const isRead = state.media === 'manga' || state.media === 'manhwa';
+  const baseList = isRead ? MANGA_GENRES : GENRES;
+  const list = state.source === 'shiki' ? baseList : baseList.filter(g => !g.shikiOnly);
   const current = state.genre;
   const options = list.map(g =>
     `<option value="${esc(state.source === 'shiki' ? g.id : g.al)}">${esc(g.ru)}</option>`
   );
-  if (customGenre && customGenre.source === state.source && current === customGenre.id
+  if (customGenre && customGenre.source === state.source && customGenre.media === state.media
+      && current === customGenre.id
       && !list.some(g => (state.source === 'shiki' ? g.id : g.al) === customGenre.id)) {
     options.push(`<option value="${esc(customGenre.id)}">${esc(customGenre.ru)}</option>`);
   }
@@ -323,13 +402,13 @@ function setSource(src) {
   } else {
     reloadCatalog();
   }
-  // Если сейчас открыта страница аниме — переключаем и её версию (RU <-> EN)!
+  // Если сейчас открыта страница тайтла — переключаем и её версию (RU <-> EN)!
   if (!$modal.hidden && activeDetail) {
     const targetId = src === 'shiki'
       ? (activeDetail.shikiId || activeDetail.malId)
       : (activeDetail.alId || activeDetail.malId || activeDetail.shikiId);
     const byMalId = Boolean(src === 'anilist' && !activeDetail.alId && targetId);
-    if (targetId) openModal(src, targetId, true, { byMalId });
+    if (targetId) openModal(src, targetId, true, { byMalId, mediaType: activeDetail.mediaType || 'anime' });
   }
 }
 
@@ -337,9 +416,10 @@ $sourceToggle.addEventListener('click', () => setSource(state.source === 'shiki'
 $noticeAction.addEventListener('click', () => setSource('shiki'));
 
 // --- URL хэш-роутинг (можно делиться ссылками!) ---
-function syncHash(animeKey = null) {
+function syncHash(itemHash = null) {
   if (suppressHashSync) return;
   const p = new URLSearchParams();
+  if (state.media !== 'anime') p.set('media', state.media);
   if (state.view !== 'ongoing') p.set('view', state.view);
   if (state.view === 'mylist' && state.listTab !== 'all') p.set('list', state.listTab);
   if (state.search) p.set('q', state.search);
@@ -348,7 +428,7 @@ function syncHash(animeKey = null) {
   if (state.season) p.set('season', state.season);
   if (state.minScore) p.set('score', state.minScore);
   if (state.sort !== 'default') p.set('sort', state.sort);
-  if (animeKey) p.set('anime', animeKey);
+  if (itemHash) p.set('anime', itemHash);
   const next = p.toString() ? '#' + p.toString() : '';
   if (location.hash !== next) {
     history.replaceState(null, '', next || location.pathname + location.search);
@@ -358,8 +438,11 @@ function syncHash(animeKey = null) {
 function applyHashState() {
   const raw = location.hash.replace(/^#/, '');
   const p = new URLSearchParams(raw);
+  const mediaParam = p.get('media');
+  state.media = MEDIA_SECTIONS[mediaParam] ? mediaParam : 'anime';
+  const views = getViewsForMedia(state.media);
   const view = p.get('view');
-  state.view = view && VIEWS[view] ? view : 'ongoing';
+  state.view = view && views[view] ? view : 'ongoing';
   state.listTab = p.get('list') || 'all';
   state.search = p.get('q') || '';
   state.genre = p.get('genre') || '';
@@ -368,6 +451,7 @@ function applyHashState() {
   state.minScore = p.get('score') || '';
   state.sort = p.get('sort') || 'default';
 
+  renderMediaUI();
   $q.value = state.search;
   syncSearchUI();
   $fKind.value = state.kind;
@@ -383,9 +467,17 @@ function applyHashState() {
   suppressHashSync = false;
 
   if (animeParam && animeParam.includes(':')) {
-    const [src, id] = animeParam.split(':');
-    if ((src === 'shiki' || src === 'anilist') && id) {
-      openModal(src, id, false);
+    const parts = animeParam.split(':');
+    if (parts.length === 3) {
+      const [src, mt, id] = parts;
+      if ((src === 'shiki' || src === 'anilist') && id) {
+        openModal(src, id, false, { mediaType: mt });
+      }
+    } else {
+      const [src, id] = parts;
+      if ((src === 'shiki' || src === 'anilist') && id) {
+        openModal(src, id, false, { mediaType: 'anime' });
+      }
     }
   } else if (!$modal.hidden) {
     closeModal(false);
@@ -394,10 +486,15 @@ function applyHashState() {
 
 window.addEventListener('hashchange', applyHashState);
 
+function getSectionEntries(media = state.media) {
+  return Object.values(userList).filter(e => (e.mediaType || 'anime') === media);
+}
+
 // --- Вкладки и подвкладки ---
 function renderTabs() {
-  const totalSaved = Object.keys(userList).length;
-  $tabs.innerHTML = Object.entries(VIEWS).map(([key, v]) => {
+  const views = getViewsForMedia(state.media);
+  const totalSaved = getSectionEntries(state.media).length;
+  $tabs.innerHTML = Object.entries(views).map(([key, v]) => {
     const selected = !state.search && state.view === key;
     const badge = key === 'mylist' && totalSaved > 0 ? `<span class="tab-badge">${totalSaved}</span>` : '';
     return `<button class="tab" role="tab" type="button" data-view="${key}" aria-selected="${selected}">${esc(v.label)}${badge}</button>`;
@@ -405,12 +502,16 @@ function renderTabs() {
 }
 
 function renderListSubtabs() {
-  const entries = Object.values(userList);
+  const isRead = state.media === 'manga' || state.media === 'manhwa';
+  const entries = getSectionEntries(state.media);
   const counts = { all: entries.length };
   for (const s of LIST_STATUSES) counts[s.id] = 0;
   for (const e of entries) counts[e.listStatus] = (counts[e.listStatus] || 0) + 1;
 
-  const tabs = [{ id: 'all', label: 'Все' }, ...LIST_STATUSES];
+  const tabs = [
+    { id: 'all', label: 'Все' },
+    ...LIST_STATUSES.map(s => ({ id: s.id, label: isRead ? s.readLabel : s.label })),
+  ];
   $listSubtabs.innerHTML = tabs.map(t => `
     <button class="subtab" role="tab" type="button" data-subtab="${t.id}" aria-selected="${state.listTab === t.id}">
       ${esc(t.label)} <span class="cnt">${counts[t.id] || 0}</span>
@@ -418,8 +519,10 @@ function renderListSubtabs() {
 }
 
 function updateHeading() {
+  const views = getViewsForMedia(state.media);
+  if (!views[state.view]) state.view = 'ongoing';
   const isMyList = state.view === 'mylist' && !state.search;
-  const isSchedule = state.view === 'schedule' && !state.search;
+  const isSchedule = state.media === 'anime' && state.view === 'schedule' && !state.search;
   const hideFilters = isMyList || isSchedule;
 
   $filtersControls.style.display = hideFilters ? 'none' : '';
@@ -432,7 +535,7 @@ function updateHeading() {
   const activeCount = [
     state.genre,
     state.kind,
-    state.season,
+    state.media === 'anime' ? state.season : '',
     state.minScore,
     state.sort !== 'default' ? state.sort : '',
   ].filter(Boolean).length;
@@ -442,11 +545,12 @@ function updateHeading() {
   $fReset.hidden = activeCount === 0;
 
   if (state.search) {
+    const secName = state.media === 'manhwa' ? 'манхвы' : state.media === 'manga' ? 'манги' : 'каталогу';
     $head.textContent = `Поиск: «${state.search}»`;
-    $headSub.textContent = 'Результаты поиска по каталогу';
+    $headSub.textContent = `Результаты поиска по ${secName}`;
   } else {
-    $head.textContent = VIEWS[state.view].label;
-    $headSub.textContent = VIEWS[state.view].sub;
+    $head.textContent = views[state.view].label;
+    $headSub.textContent = views[state.view].sub;
   }
   if (isMyList) renderListSubtabs();
 }
@@ -459,24 +563,26 @@ function showState(title, text, actionsHtml = '') {
 }
 function hideState() { $stateBox.hidden = true; }
 
-// --- Рендер «Моих списков» ---
+// --- Рендер «Моих списков» (раздельно для Аниме / Манги / Манхвы) ---
 function renderMyList() {
   if (listController) listController.abort();
   $moreWrap.hidden = true;
   renderListSubtabs();
 
   // Стабильная сортировка по времени добавления — карточки не прыгают при +/-!
-  const all = Object.values(userList).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  const all = getSectionEntries(state.media).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
   const filtered = state.listTab === 'all' ? all : all.filter(it => it.listStatus === state.listTab);
   filtered.forEach(it => cardIndex.set(it.key, it));
 
+  const isRead = state.media === 'manga' || state.media === 'manhwa';
+  const itemWord = state.media === 'manhwa' ? 'манхву' : state.media === 'manga' ? 'мангу' : 'аниме';
   if (!filtered.length) {
     $grid.innerHTML = '';
     const emptyMsg = all.length === 0
-      ? 'Добавляйте аниме кнопкой «+ В список» на карточке или внутри окна тайтла. Войдите в аккаунт для синхронизации между устройствами.'
+      ? `Добавляйте ${itemWord} кнопкой «+ В список» на карточке или внутри окна тайтла. Войдите в аккаунт для синхронизации между устройствами.`
       : 'В этой категории пока нет тайтлов.';
     showState(
-      all.length === 0 ? 'Ваши списки пока пусты' : 'Здесь пока пусто',
+      all.length === 0 ? 'Ваш список пока пуст' : 'Здесь пока пусто',
       emptyMsg,
       '<button class="btn-primary" type="button" data-action="go-ongoing">Перейти к новинкам</button>'
     );
@@ -491,7 +597,7 @@ function renderMyList() {
     const missingRu = filtered.filter(it => !it.titleRu && (it.shikiId || it.malId));
     if (missingRu.length) {
       const ids = missingRu.map(it => it.shikiId || it.malId);
-      hydrateShikiTitlesByIds(ids).then(hydrated => {
+      hydrateShikiTitlesByIds(ids, undefined, isRead).then(hydrated => {
         if (!hydrated.length) return;
         let updated = false;
         for (const h of hydrated) {
@@ -581,6 +687,7 @@ async function loadPage(append = false) {
 
   try {
       const data = await fetchCatalogPage({
+        media: state.media,
         source: state.source,
         view: state.view,
         page: state.page,
@@ -598,11 +705,12 @@ async function loadPage(append = false) {
         $grid.insertAdjacentHTML('beforeend', data.items.map(it => cardHTML(it, false)).join(''));
       } else if (!append) {
         const isNarrowTab = ['ongoing', 'season', 'anons'].includes(state.view);
+        const curViews = getViewsForMedia(state.media);
         if (state.minScore && isNarrowTab) {
           showState(
-            `В разделе «${VIEWS[state.view].label}» нет аниме с оценкой ${state.minScore}★`,
-            'Такие оценки встречаются среди уже вышедших тайтлов. Можно сразу поискать эту оценку по всему каталогу.',
-            `<button class="btn-primary" type="button" data-action="search-all-catalog">Показать ${esc(state.minScore)}★ по всему каталогу</button>
+            `В разделе «${curViews[state.view]?.label || state.view}» нет тайтлов с оценкой ${state.minScore}★`,
+            'Такие оценки встречаются среди уже вышедших тайтлов. Можно сразу поискать эту оценку по всему разделу.',
+            `<button class="btn-primary" type="button" data-action="search-all-catalog">Показать ${esc(state.minScore)}★ по всему разделу</button>
              <button class="btn-secondary" type="button" data-action="reset-all">Сбросить фильтры</button>`
           );
         } else {
@@ -649,11 +757,14 @@ function reloadCatalog(updateUrl = true) {
 function refreshCardStatusUI(key) {
   const entry = getListEntry(key);
   const st = entry?.listStatus || '';
-  const stInfo = st ? LIST_STATUS_MAP[st] : null;
+  const mt = entry?.mediaType || cardIndex.get(key)?.mediaType || 'anime';
+  const isRead = mt === 'manga' || mt === 'manhwa';
+  const stShort = st ? getStatusLabel(st, isRead, true) : '';
+  const stFull = st ? getStatusLabel(st, isRead, false) : '';
   document.querySelectorAll(`[data-quick-list="${CSS.escape(key)}"]`).forEach(btn => {
     btn.className = `list-quick-btn ${st ? `st-${st}` : ''}`;
-    btn.textContent = stInfo ? stInfo.short : '+ В список';
-    btn.title = stInfo ? `В списке: ${stInfo.label}` : 'Быстро добавить в «В планах»';
+    btn.textContent = st ? stShort : '+ В список';
+    btn.title = st ? `В списке: ${stFull}` : 'Быстро добавить в «В планах»';
   });
   renderTabs();
   if (state.view === 'mylist' && !state.search) renderMyList();
@@ -1267,7 +1378,7 @@ function renderAuthModal() {
     });
   });
 
-  // Клик по тайтлам в профиле сразу открывает страницу аниме
+  // Клик по тайтлам в профиле сразу открывает страницу тайтла (аниме / манги / манхвы)
   $authBody.querySelectorAll('[data-profile-open]').forEach(btn => {
     btn.addEventListener('click', () => {
       const entry = getListEntry(btn.dataset.profileOpen);
@@ -1277,7 +1388,7 @@ function renderAuthModal() {
         ? (entry.shikiId || entry.malId || entry.id)
         : (entry.alId || entry.malId || entry.id);
       const byMalId = Boolean(state.source === 'anilist' && !entry.alId && (entry.malId || entry.shikiId));
-      openModal(state.source, targetId, true, { byMalId });
+      openModal(state.source, targetId, true, { byMalId, mediaType: entry.mediaType || 'anime' });
     });
   });
 
@@ -1358,7 +1469,7 @@ onCloudListSynced(() => {
   if (state.view === 'mylist' && !state.search) renderMyList();
 });
 
-// --- Случайное аниме с плавной motion-анимацией ---
+// --- Случайный тайтл (аниме / манга / манхва) с плавной motion-анимацией ---
 $randomBtn.addEventListener('click', async () => {
   if ($randomBtn.disabled) return;
   $randomBtn.disabled = true;
@@ -1366,6 +1477,7 @@ $randomBtn.addEventListener('click', async () => {
   const startedAt = performance.now();
   try {
     const item = await fetchRandomAnime({
+      media: state.media,
       source: state.source,
       genre: state.genre,
       kind: state.kind,
@@ -1378,7 +1490,7 @@ $randomBtn.addEventListener('click', async () => {
     modalHistory = [];
     $modal.classList.add('is-random-reveal');
     setTimeout(() => $modal.classList.remove('is-random-reveal'), 600);
-    openModal(item.source, item.id);
+    openModal(item.source, item.id, true, { mediaType: item.mediaType || state.media });
   } catch (err) {
     showToast(err.message);
   } finally {
@@ -1421,7 +1533,7 @@ $grid.addEventListener('click', e => {
       showToast(`«${item.title}» добавлено в «В планах»`);
     } else {
       modalHistory = [];
-      openModal(item.source, item.id);
+      openModal(item.source, item.id, true, { mediaType: item.mediaType || state.media });
     }
     return;
   }
@@ -1430,6 +1542,7 @@ $grid.addEventListener('click', e => {
     modalHistory = [];
     openModal(cardBtn.dataset.source, cardBtn.dataset.id, true, {
       byMalId: cardBtn.dataset.byMal === '1',
+      mediaType: cardBtn.dataset.media || state.media,
     });
   }
 });
@@ -1657,7 +1770,11 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
   modalController = new AbortController();
 
   if ($modal.hidden) lastFocus = document.activeElement;
-  const previewKey = (source === 'shiki' || opts.byMalId) ? `mal:${id}` : `${source}:${id}`;
+  const mediaType = opts.mediaType || 'anime';
+  const isRead = mediaType === 'manga' || mediaType === 'manhwa';
+  const previewKey = isRead
+    ? ((source === 'shiki' || opts.byMalId) ? `manga:${id}` : `al-manga:${id}`)
+    : ((source === 'shiki' || opts.byMalId) ? `mal:${id}` : `${source}:${id}`);
   const preview = cardIndex.get(previewKey) || getListEntry(previewKey) || null;
   activeDetail = null;
 
@@ -1669,13 +1786,15 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
   $modal.hidden = false;
   $modal.scrollTop = 0;
   document.body.style.overflow = 'hidden';
-  if (updateUrl && !opts.byMalId) syncHash(`${source}:${id}`);
+  if (updateUrl && !opts.byMalId) syncHash(isRead ? `${source}:${mediaType}:${id}` : `${source}:${id}`);
 
   try {
-    const detail = await fetchAnimeDetail(source, id, modalController.signal, opts);
+    const detail = await fetchAnimeDetail(source, id, modalController.signal, { ...opts, mediaType });
     activeDetail = detail;
     cardIndex.set(detail.key, detail);
-    if (updateUrl) syncHash(`${detail.source}:${detail.id}`);
+    const detMt = detail.mediaType || mediaType;
+    const detIsRead = detMt === 'manga' || detMt === 'manhwa';
+    if (updateUrl) syncHash(detIsRead ? `${detail.source}:${detMt}:${detail.id}` : `${detail.source}:${detail.id}`);
     // Если запись есть в списке и не хватает RU/EN названия или ID — тихо дозаполняем
     const existing = getListEntry(detail.key);
     if (existing && (
@@ -1735,10 +1854,11 @@ function wireModalTracker(detail) {
     refreshCardStatusUI(detail.key);
   };
 
+  const isRead = detail.mediaType === 'manga' || detail.mediaType === 'manhwa';
   $statusSel.addEventListener('change', () => {
     const next = setListEntry(detail, { listStatus: $statusSel.value });
     syncTrackerUI(next);
-    showToast(next ? `Статус: ${LIST_STATUS_MAP[next.listStatus].label}` : 'Убрано из списков');
+    showToast(next ? `Статус: ${getStatusLabel(next.listStatus, isRead)}` : 'Убрано из списков');
   });
 
   $removeBtn.addEventListener('click', () => {
@@ -1882,14 +2002,14 @@ $lightbox.addEventListener('touchend', e => {
 
 $modalBack.addEventListener('click', () => {
   const prev = modalHistory.pop();
-  if (prev) openModal(prev.source, prev.id);
+  if (prev) openModal(prev.source, prev.id, true, { mediaType: prev.mediaType || 'anime' });
 });
 
 $modalShare.addEventListener('click', async () => {
   const url = location.href;
   try {
     await navigator.clipboard.writeText(url);
-    showToast('Ссылка на аниме скопирована!');
+    showToast('Ссылка скопирована!');
   } catch {
     showToast('Скопируйте ссылку из адресной строки браузера.');
   }
@@ -1909,15 +2029,21 @@ $mBody.addEventListener('click', e => {
   const relBtn = e.target.closest('[data-open-rel]');
   if (relBtn) {
     const [src, id] = relBtn.dataset.openRel.split(':');
-    if (activeDetail) modalHistory.push({ source: activeDetail.source, id: activeDetail.id });
-    openModal(src, id);
+    const relMedia = relBtn.dataset.relMedia || 'anime';
+    if (activeDetail) modalHistory.push({ source: activeDetail.source, id: activeDetail.id, mediaType: activeDetail.mediaType || 'anime' });
+    openModal(src, id, true, { mediaType: relMedia });
     return;
   }
   const genreBtn = e.target.closest('[data-pick-genre]');
   if (genreBtn) {
     const src = genreBtn.dataset.pickSource;
     const gId = genreBtn.dataset.pickGenre;
+    const gMedia = genreBtn.dataset.pickMedia || state.media;
     closeModal(false);
+    if (state.media !== gMedia) {
+      state.media = MEDIA_SECTIONS[gMedia] ? gMedia : 'anime';
+      renderMediaUI();
+    }
     if (state.source !== src) {
       state.source = src;
       saveSource(src);
@@ -1927,7 +2053,7 @@ $mBody.addEventListener('click', e => {
     state.search = '';
     $q.value = '';
     syncSearchUI();
-    customGenre = { source: src, id: gId, ru: genreBtn.textContent.trim() };
+    customGenre = { source: src, media: state.media, id: gId, ru: genreBtn.textContent.trim() };
     state.genre = gId;
     reloadCatalog();
     window.scrollTo({ top: 0, behavior: 'smooth' });

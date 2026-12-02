@@ -1,11 +1,11 @@
 import {
-  PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP,
-} from './constants.js?v=17';
+  PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel,
+} from './constants.js?v=18';
 import {
   esc, scoreClass, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=17';
-import { getListEntry } from './storage.js?v=17';
+} from './utils.js?v=18';
+import { getListEntry } from './storage.js?v=18';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -21,7 +21,10 @@ export function renderSkeletons(count = 12) {
 export function cardHTML(item, showListControls = false, activeSource = 'shiki') {
   const entry = getListEntry(item.key);
   const st = entry?.listStatus || '';
-  const stInfo = st ? LIST_STATUS_MAP[st] : null;
+  const mediaType = item.mediaType || entry?.mediaType || 'anime';
+  const isRead = mediaType === 'manga' || mediaType === 'manhwa';
+  const stLabelFull = st ? getStatusLabel(st, isRead, false) : '';
+  const stLabelShort = st ? getStatusLabel(st, isRead, true) : '';
 
   const displayTitle = showListControls
     ? (activeSource === 'anilist'
@@ -35,9 +38,11 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki')
     : item.id;
   const openByMal = Boolean(showListControls && activeSource === 'anilist' && !item.alId && (item.malId || item.shikiId));
 
-  const epBadge = item.status === 'ongoing' || item.status === 'RELEASING'
-    ? (item.episodesAired ? `Вышло ${item.episodesAired}${item.episodes ? ` из ${item.episodes}` : ''} эп.` : 'Онгоинг')
-    : (item.episodes ? `${item.episodes} эп.` : item.statusRu);
+  const epBadge = isRead
+    ? (item.episodes ? `${item.episodes} гл.` : (item.volumes ? `${item.volumes} т.` : item.statusRu))
+    : (item.status === 'ongoing' || item.status === 'RELEASING'
+      ? (item.episodesAired ? `Вышло ${item.episodesAired}${item.episodes ? ` из ${item.episodes}` : ''} эп.` : 'Онгоинг')
+      : (item.episodes ? `${item.episodes} эп.` : item.statusRu));
 
   const meta = [item.format, item.seasonRu].filter(Boolean).join(' · ');
   const genresStr = (item.genres || []).map(g => g.ru).slice(0, 3).join(' • ');
@@ -48,7 +53,7 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki')
     isAnnounced
       ? `<div class="card-progress">
           <div class="prog-info">
-            <span class="prog-ep">Анонс (серий ещё нет)</span>
+            <span class="prog-ep">Анонс (${isRead ? 'глав ещё нет' : 'серий ещё нет'})</span>
             ${entry.userScore ? `<span class="prog-rate">Оценка: ★ ${entry.userScore}</span>` : ''}
           </div>
           <div class="prog-btns">
@@ -57,12 +62,12 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki')
         </div>`
       : `<div class="card-progress">
           <div class="prog-info">
-            <span class="prog-ep">Серии: ${entry.watchedEp || 0}${entry.episodes ? ` / ${entry.episodes}` : ''}</span>
+            <span class="prog-ep">${isRead ? 'Главы' : 'Серии'}: ${entry.watchedEp || 0}${entry.episodes ? ` / ${entry.episodes}` : ''}</span>
             ${entry.userScore ? `<span class="prog-rate">Оценка: ★ ${entry.userScore}</span>` : ''}
           </div>
           <div class="prog-btns">
-            <button class="mini-btn" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="Уменьшить серию">−</button>
-            <button class="mini-btn" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="Прибавить серию">+</button>
+            <button class="mini-btn" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Уменьшить главу' : 'Уменьшить серию'}">−</button>
+            <button class="mini-btn" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Прибавить главу' : 'Прибавить серию'}">+</button>
             <button class="card-remove-btn" type="button" data-remove-list="${esc(item.key)}" title="Убрать из списка" aria-label="Убрать из списка">✕</button>
           </div>
         </div>`
@@ -72,10 +77,10 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki')
     <article class="card">
       <button class="list-quick-btn ${st ? `st-${esc(st)}` : ''}" type="button"
         data-quick-list="${esc(item.key)}"
-        title="${stInfo ? `В списке: ${stInfo.label} (нажмите, чтобы открыть настройки)` : 'Быстро добавить в «В планах»'}">
-        ${stInfo ? esc(stInfo.short) : '+ В список'}
+        title="${st ? `В списке: ${stLabelFull} (нажмите, чтобы открыть настройки)` : 'Быстро добавить в «В планах»'}">
+        ${st ? esc(stLabelShort) : '+ В список'}
       </button>
-      <button class="card-open" type="button" data-source="${esc(openSource)}" data-id="${esc(openId)}" ${openByMal ? 'data-by-mal="1"' : ''} aria-label="Подробнее: ${esc(displayTitle)}">
+      <button class="card-open" type="button" data-source="${esc(openSource)}" data-id="${esc(openId)}" data-media="${esc(mediaType)}" ${openByMal ? 'data-by-mal="1"' : ''} aria-label="Подробнее: ${esc(displayTitle)}">
         <span class="poster-wrap">
           <img class="poster" src="${esc(item.poster)}" alt="Постер «${esc(displayTitle)}»" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
           <span class="poster-grad" aria-hidden="true"></span>
@@ -412,14 +417,17 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
               </div>
               ${shownItems.length ? `
                 <div class="profile-recent-grid">
-                  ${shownItems.map(it => `
+                  ${shownItems.map(it => {
+                    const isRead = it.mediaType === 'manga' || it.mediaType === 'manhwa';
+                    return `
                     <button type="button" class="profile-mini-card" data-profile-open="${esc(it.key)}">
                       <img src="${esc(it.poster || PLACEHOLDER_SVG)}" alt="${esc(it.titleRu || it.title)}" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
                       <span class="pmc-info">
                         <span class="pmc-title">${esc(it.titleRu || it.title)}</span>
-                        <span class="pmc-meta">${esc(LIST_STATUS_MAP[it.listStatus]?.label || '')}${it.watchedEp ? ` · ${it.watchedEp} эп.` : ''}${it.userScore ? ` · ★ ${it.userScore}` : ''}</span>
+                        <span class="pmc-meta">${esc(getStatusLabel(it.listStatus, isRead))}${it.watchedEp ? ` · ${it.watchedEp} ${isRead ? 'гл.' : 'эп.'}` : ''}${it.userScore ? ` · ★ ${it.userScore}` : ''}</span>
                       </span>
-                    </button>`).join('')}
+                    </button>`;
+                  }).join('')}
                 </div>` : '<p class="heading-sub">В этой выборке пока нет тайтлов.</p>'}
             </div>` : ''}
         </div>
@@ -503,13 +511,25 @@ export function renderModalFull(d) {
   const listStatus = entry?.listStatus || '';
   const watchedEp = entry?.watchedEp || 0;
   const userScore = entry?.userScore || 0;
+  const mediaType = d.mediaType || 'anime';
+  const isRead = mediaType === 'manga' || mediaType === 'manhwa';
 
-  const countdown = formatCountdown(d.nextEpisodeAt);
-  const epValue = d.status === 'ongoing' || d.status === 'RELEASING'
-    ? (d.episodesAired ? `${d.episodesAired}${d.episodes ? ` из ${d.episodes}` : ''}` : (d.episodes || '—'))
-    : (d.episodes || '—');
+  const countdown = isRead ? null : formatCountdown(d.nextEpisodeAt);
+  const epValue = isRead
+    ? (d.episodes || '—')
+    : (d.status === 'ongoing' || d.status === 'RELEASING'
+      ? (d.episodesAired ? `${d.episodesAired}${d.episodes ? ` из ${d.episodes}` : ''}` : (d.episodes || '—'))
+      : (d.episodes || '—'));
 
-  const facts = [
+  const facts = isRead ? [
+    ['Оценка', d.score ? `★ ${d.score.toFixed(1)} / 10` : null],
+    ['Формат', d.format],
+    ['Статус', d.statusRu],
+    ['Главы', epValue !== '—' ? epValue : null],
+    ['Тома', d.volumes || null],
+    ['Начало выхода', d.airedRu],
+    ['Издатель', d.studios?.length ? d.studios.join(', ') : null],
+  ].filter(([, v]) => v) : [
     ['Оценка', d.score ? `★ ${d.score.toFixed(1)} / 10` : null],
     ['Формат', d.format],
     ['Статус', d.statusRu],
@@ -542,15 +562,15 @@ export function renderModalFull(d) {
           <div class="tracker-row">
             <select id="m-list-status" aria-label="Статус в вашем списке">
               <option value="">+ Добавить в список</option>
-              ${LIST_STATUSES.map(s => `<option value="${s.id}" ${listStatus === s.id ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
+              ${LIST_STATUSES.map(s => `<option value="${s.id}" ${listStatus === s.id ? 'selected' : ''}>${esc(isRead ? s.readLabel : s.label)}</option>`).join('')}
             </select>
 
-            <div class="ep-stepper" id="m-ep-wrap" title="Сколько серий вы уже посмотрели" ${showEpControls ? '' : 'hidden'}>
-              <span>Серии:</span>
-              <button type="button" class="mini-btn" id="m-ep-dec" aria-label="Минус серия">−</button>
-              <input type="text" inputmode="numeric" pattern="[0-9]*" id="m-ep-input" value="${watchedEp}" aria-label="Сколько серий вы уже посмотрели">
+            <div class="ep-stepper" id="m-ep-wrap" title="${isRead ? 'Сколько глав вы уже прочитали' : 'Сколько серий вы уже посмотрели'}" ${showEpControls ? '' : 'hidden'}>
+              <span>${isRead ? 'Главы:' : 'Серии:'}</span>
+              <button type="button" class="mini-btn" id="m-ep-dec" aria-label="${isRead ? 'Минус глава' : 'Минус серия'}">−</button>
+              <input type="text" inputmode="numeric" pattern="[0-9]*" id="m-ep-input" value="${watchedEp}" aria-label="${isRead ? 'Сколько глав вы уже прочитали' : 'Сколько серий вы уже посмотрели'}">
               ${d.episodes ? `<span>/ ${d.episodes}</span>` : ''}
-              <button type="button" class="mini-btn" id="m-ep-inc" aria-label="Плюс серия">+</button>
+              <button type="button" class="mini-btn" id="m-ep-inc" aria-label="${isRead ? 'Плюс глава' : 'Плюс серия'}">+</button>
             </div>
 
             <select id="m-user-score" aria-label="Ваша личная оценка" ${listStatus ? '' : 'hidden'}>
@@ -561,7 +581,7 @@ export function renderModalFull(d) {
             <button type="button" class="remove-list-btn" id="m-remove-list" ${listStatus ? '' : 'hidden'}>✕ Убрать из списка</button>
           </div>
           <div class="tracker-hint" id="m-tracker-hint" ${showEpControls ? '' : 'hidden'}>
-            «Серии» — ваш личный счётчик: сколько серий этого аниме вы уже посмотрели.
+            ${isRead ? '«Главы» — ваш личный счётчик: сколько глав вы уже прочитали.' : '«Серии» — ваш личный счётчик: сколько серий этого аниме вы уже посмотрели.'}
           </div>
         </div>
 
@@ -578,7 +598,7 @@ export function renderModalFull(d) {
 
         ${d.genres.length ? `
           <ul class="genre-chips">
-            ${d.genres.map(g => `<li><button type="button" class="genre-chip" data-pick-genre="${esc(g.id)}" data-pick-source="${esc(d.source)}">${esc(g.ru)}</button></li>`).join('')}
+            ${d.genres.map(g => `<li><button type="button" class="genre-chip" data-pick-genre="${esc(g.id)}" data-pick-source="${esc(d.source)}" data-pick-media="${esc(mediaType)}">${esc(g.ru)}</button></li>`).join('')}
           </ul>` : ''}
 
         <div class="synopsis">${d.descriptionHtml || 'Описание пока не добавлено.'}</div>
@@ -587,11 +607,11 @@ export function renderModalFull(d) {
 
     ${d.related?.length ? `
       <section class="section-block">
-        <div class="section-head"><h4>Связанные тайтлы и порядок просмотра (${d.related.length})</h4></div>
+        <div class="section-head"><h4>Связанные тайтлы и адаптации (${d.related.length})</h4></div>
         <ul class="related-grid">
           ${d.related.map(r => `
             <li>
-              <button type="button" class="rel-card" data-open-rel="${esc(r.source)}:${esc(r.id)}">
+              <button type="button" class="rel-card" data-open-rel="${esc(r.source)}:${esc(r.id)}" data-rel-media="${esc(r.mediaType || 'anime')}">
                 <img src="${esc(r.poster)}" alt="${esc(r.title)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
                 <span class="rel-info">
                   <span class="rel-kind">${esc(r.relationRu)}</span>
