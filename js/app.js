@@ -1,25 +1,25 @@
 import {
   GENRES, VIEWS, LIST_STATUSES, LIST_STATUS_MAP, buildSeasonOptions,
-} from './constants.js?v=12';
-import { esc } from './utils.js?v=12';
+} from './constants.js?v=13';
+import { esc } from './utils.js?v=13';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=12';
+} from './storage.js?v=13';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=12';
+} from './api.js?v=13';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=12';
+} from './ui.js?v=13';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=12';
+} from './auth.js?v=13';
 
 // --- Состояние приложения ---
 const state = {
@@ -711,8 +711,8 @@ function computeUserStats() {
   };
 }
 
-// Сжатие выбранного фото с устройства (квадрат для аватара или широкий баннер)
-function compressImageFile(file, outW = 160, outH = 160, quality = 0.84) {
+// Сжатие выбранного фото с устройства с сохранением пропорций (чтобы можно было двигать положение!)
+function compressImageFile(file, maxDim = 360, quality = 0.84) {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith('image/')) {
       return reject(new Error('Выберите файл изображения (JPG, PNG, WebP).'));
@@ -723,21 +723,14 @@ function compressImageFile(file, outW = 160, outH = 160, quality = 0.84) {
       const img = new Image();
       img.onerror = () => reject(new Error('Файл изображения повреждён.'));
       img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const outW = Math.max(1, Math.round(img.width * scale));
+        const outH = Math.max(1, Math.round(img.height * scale));
         const canvas = document.createElement('canvas');
         canvas.width = outW;
         canvas.height = outH;
         const ctx = canvas.getContext('2d');
-        const targetRatio = outW / outH;
-        const srcRatio = img.width / img.height;
-        let sx = 0, sy = 0, sw = img.width, sh = img.height;
-        if (srcRatio > targetRatio) {
-          sw = img.height * targetRatio;
-          sx = (img.width - sw) / 2;
-        } else {
-          sh = img.width / targetRatio;
-          sy = (img.height - sh) / 2;
-        }
-        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+        ctx.drawImage(img, 0, 0, outW, outH);
         resolve(canvas.toDataURL('image/jpeg', quality));
       };
       img.src = reader.result;
@@ -798,14 +791,14 @@ function renderAuthModal() {
   document.getElementById('pers-cancel')?.addEventListener('click', closeEditor);
   document.getElementById('pers-cancel-2')?.addEventListener('click', closeEditor);
 
-  // Загрузка аватара по клику на круглый аватар
+  // Загрузка аватара по клику на круглый аватар + настройка положения
   document.getElementById('pers-avatar-file')?.addEventListener('change', async e => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file, 160, 160, 0.84);
-      setProfilePatch({ avatar: dataUrl });
+      const dataUrl = await compressImageFile(file, 360, 0.84);
+      setProfilePatch({ avatar: dataUrl, avatarPosX: 50, avatarPosY: 50 });
       updateAuthUI();
       showToast('Аватар загружен!');
     } catch (err) {
@@ -813,10 +806,27 @@ function renderAuthModal() {
     }
   });
   document.getElementById('pers-avatar-clear')?.addEventListener('click', () => {
-    setProfilePatch({ avatar: '' });
+    setProfilePatch({ avatar: '', avatarPosX: 50, avatarPosY: 50 });
     updateAuthUI();
     showToast('Фото аватара удалено');
   });
+
+  const applyAvatarPosLive = () => {
+    const x = Number(document.getElementById('pers-av-posx')?.value ?? 50);
+    const y = Number(document.getElementById('pers-av-posy')?.value ?? 50);
+    const xVal = document.getElementById('av-posx-val');
+    const yVal = document.getElementById('av-posy-val');
+    if (xVal) xVal.textContent = `${x}%`;
+    if (yVal) yVal.textContent = `${y}%`;
+    const pos = `${x}% ${y}%`;
+    document.querySelectorAll('#profile-avatar-xl img, .avatar-pick-circle img, #acc-avatar img').forEach(img => {
+      img.style.objectPosition = pos;
+    });
+  };
+  document.getElementById('pers-av-posx')?.addEventListener('input', applyAvatarPosLive);
+  document.getElementById('pers-av-posy')?.addEventListener('input', applyAvatarPosLive);
+  document.getElementById('pers-av-posx')?.addEventListener('change', e => setProfilePatch({ avatarPosX: Number(e.target.value) }));
+  document.getElementById('pers-av-posy')?.addEventListener('change', e => setProfilePatch({ avatarPosY: Number(e.target.value) }));
 
   // Загрузка шапки-баннера профиля и регулировка положения
   document.getElementById('pers-banner-file')?.addEventListener('change', async e => {
@@ -824,7 +834,7 @@ function renderAuthModal() {
     e.target.value = '';
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file, 1100, 420, 0.8);
+      const dataUrl = await compressImageFile(file, 1100, 0.78);
       setProfilePatch({ banner: dataUrl, bannerPos: 50, showBanner: true });
       updateAuthUI();
       showToast('Баннер профиля обновлён!');
@@ -852,17 +862,28 @@ function renderAuthModal() {
     setProfilePatch({ bannerPos: Number($posSlider.value) });
   });
 
-  // Видимость блоков и картинок в профиле
-  const bindVis = (id, key) => {
+  // Видимость блоков и картинок в профиле — переключаем на месте с фиксацией позиции без дёрганья!
+  const bindVis = (id, key, secId) => {
     document.getElementById(id)?.addEventListener('change', e => {
-      setProfilePatch({ [key]: e.target.checked });
-      renderAuthModal();
+      const on = e.target.checked;
+      const editor = $authBody.querySelector('.profile-editor');
+      const beforeTop = editor ? editor.getBoundingClientRect().top : 0;
+      setProfilePatch({ [key]: on });
+      const sec = document.getElementById(secId);
+      if (sec) sec.hidden = !on;
+      if (key === 'showBanner') {
+        document.getElementById('profile-fullpage')?.classList.toggle('no-banner', !on);
+        if (editor) {
+          const delta = editor.getBoundingClientRect().top - beforeTop;
+          $authModal.scrollTop += delta;
+        }
+      }
     });
   };
-  bindVis('vis-banner', 'showBanner');
-  bindVis('vis-stats', 'showStats');
-  bindVis('vis-genres', 'showGenres');
-  bindVis('vis-recent', 'showRecent');
+  bindVis('vis-banner', 'showBanner', 'profile-hero-banner');
+  bindVis('vis-stats', 'showStats', 'prof-sec-stats');
+  bindVis('vis-genres', 'showGenres', 'prof-sec-genres');
+  bindVis('vis-recent', 'showRecent', 'prof-sec-recent');
 
   // Цветовая тема
   $authBody.querySelectorAll('[data-accent]').forEach(btn => {

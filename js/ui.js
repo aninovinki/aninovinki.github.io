@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP,
-} from './constants.js?v=12';
+} from './constants.js?v=13';
 import {
   esc, scoreClass, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=12';
-import { getListEntry } from './storage.js?v=12';
+} from './utils.js?v=13';
+import { getListEntry } from './storage.js?v=13';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -195,8 +195,11 @@ const ACCENT_THEMES = [
 
 export function renderAvatarInner(profile, user) {
   const av = profile?.avatar || '';
-  if (/^(https?:\/\/|data:image\/)/i.test(av)) return `<img src="${esc(av)}" alt="">`;
-  if (user?.photoURL) return `<img src="${esc(user.photoURL)}" alt="">`;
+  const px = Number.isFinite(Number(profile?.avatarPosX)) ? Number(profile.avatarPosX) : 50;
+  const py = Number.isFinite(Number(profile?.avatarPosY)) ? Number(profile.avatarPosY) : 50;
+  const posStyle = `object-position:${px}% ${py}%`;
+  if (/^(https?:\/\/|data:image\/)/i.test(av)) return `<img src="${esc(av)}" alt="" style="${posStyle}">`;
+  if (user?.photoURL) return `<img src="${esc(user.photoURL)}" alt="" style="${posStyle}">`;
   return esc(((profile?.nickname || user?.displayName || user?.email || 'А')[0] || 'А').toUpperCase());
 }
 
@@ -204,6 +207,8 @@ function renderProfileEditDrawer(profile, user) {
   const curAccent = profile?.accent || 'indigo';
   const hasPhoto = /^(https?:\/\/|data:image\/)/i.test(profile?.avatar || '');
   const hasBanner = /^(https?:\/\/|data:image\/)/i.test(profile?.banner || '');
+  const avX = Number.isFinite(Number(profile?.avatarPosX)) ? Number(profile.avatarPosX) : 50;
+  const avY = Number.isFinite(Number(profile?.avatarPosY)) ? Number(profile.avatarPosY) : 50;
   const bannerPos = Number.isFinite(Number(profile?.bannerPos)) ? Number(profile.bannerPos) : 50;
   const showBanner = profile?.showBanner !== false;
   const showStats = profile?.showStats !== false;
@@ -219,16 +224,25 @@ function renderProfileEditDrawer(profile, user) {
 
       <div class="profile-editor-grid">
         <div class="pers-section">
-          <span class="pers-label">Аватар (нажмите на круг, чтобы загрузить с устройства)</span>
+          <span class="pers-label">Аватар</span>
           <div class="avatar-upload-box">
-            <label class="avatar-pick-circle" title="Нажмите, чтобы выбрать фото с устройства">
+            <label class="avatar-pick-circle" title="Загрузить фото с устройства">
               ${renderAvatarInner(profile, user)}
-              <span class="avatar-cam-badge" aria-hidden="true">📷</span>
+              <span class="avatar-upload-label">Загрузить фото</span>
               <input type="file" id="pers-avatar-file" accept="image/*" hidden>
             </label>
-            <div class="avatar-upload-actions">
-              <span class="avatar-hint">Кликните по аватару для выбора картинки с компьютера или телефона.</span>
-              ${hasPhoto ? '<button type="button" class="remove-list-btn" id="pers-avatar-clear" style="margin-left:0">Удалить фото</button>' : ''}
+            <div class="avatar-upload-actions" style="flex:1">
+              ${hasPhoto ? `
+                <label class="pos-slider-wrap">
+                  <span>По вертикали: <b id="av-posy-val">${avY}%</b></span>
+                  <input type="range" id="pers-av-posy" min="0" max="100" value="${avY}">
+                </label>
+                <label class="pos-slider-wrap">
+                  <span>По горизонтали: <b id="av-posx-val">${avX}%</b></span>
+                  <input type="range" id="pers-av-posx" min="0" max="100" value="${avX}">
+                </label>
+                <button type="button" class="remove-list-btn" id="pers-avatar-clear" style="margin-left:0">Удалить фото</button>
+              ` : '<span class="avatar-hint">Нажмите на круг слева, чтобы загрузить фото с устройства.</span>'}
             </div>
           </div>
         </div>
@@ -236,9 +250,9 @@ function renderProfileEditDrawer(profile, user) {
         <div class="pers-section">
           <span class="pers-label">Шапка-баннер профиля</span>
           <div class="banner-upload-box">
-            <label class="banner-mini-prev" title="Нажмите, чтобы загрузить баннер с устройства"
+            <label class="banner-mini-prev" title="Загрузить баннер с устройства"
               style="${hasBanner ? `background-image:url('${esc(profile.banner)}');background-position:center ${bannerPos}%` : ''}">
-              <span class="banner-cam-pill">🖼 Загрузить</span>
+              <span class="banner-cam-pill">Загрузить фото</span>
               <input type="file" id="pers-banner-file" accept="image/*" hidden>
             </label>
             <div class="avatar-upload-actions" style="flex:1">
@@ -323,15 +337,14 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
     }
 
     return `
-      <div class="profile-fullpage ${showBanner ? '' : 'no-banner'}">
-        ${showBanner ? `
-          <div class="profile-hero-banner" id="profile-hero-banner" style="${hasBanner ? `background-image:url('${esc(profile.banner)}');background-position:center ${bannerPos}%` : ''}">
-            <div class="profile-hero-fade"></div>
-          </div>` : ''}
+      <div class="profile-fullpage ${showBanner ? '' : 'no-banner'}" id="profile-fullpage">
+        <div class="profile-hero-banner" id="profile-hero-banner" ${showBanner ? '' : 'hidden'} style="${hasBanner ? `background-image:url('${esc(profile.banner)}');background-position:center ${bannerPos}%` : ''}">
+          <div class="profile-hero-fade"></div>
+        </div>
 
         <div class="profile-content-wrap">
           <div class="profile-identity-row">
-            <div class="profile-avatar-xl">${renderAvatarInner(profile, u)}</div>
+            <div class="profile-avatar-xl" id="profile-avatar-xl">${renderAvatarInner(profile, u)}</div>
             <div class="profile-identity-text">
               <h3 id="auth-title">${esc(displayName)}</h3>
               ${profile?.bio ? `<p class="profile-bio">${esc(profile.bio)}</p>` : ''}
@@ -352,26 +365,25 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
 
           ${editingProfile ? renderProfileEditDrawer(profile, u) : ''}
 
-          ${showStats ? `
-            <div class="profile-stats-grid">
-              <button type="button" class="stat-cell stat-btn ${!activeStatus && !activeGenre ? 'active' : ''}" data-profile-status="">
-                <span class="stat-num">${stats.count || 0}</span><span class="stat-lbl">Всего тайтлов</span>
-              </button>
-              <button type="button" class="stat-cell stat-btn ${activeStatus === 'watching' ? 'active' : ''}" data-profile-status="watching">
-                <span class="stat-num">${stats.watching || 0}</span><span class="stat-lbl">Смотрю</span>
-              </button>
-              <button type="button" class="stat-cell stat-btn ${activeStatus === 'completed' ? 'active' : ''}" data-profile-status="completed">
-                <span class="stat-num">${stats.completed || 0}</span><span class="stat-lbl">Просмотрено</span>
-              </button>
-              <button type="button" class="stat-cell stat-btn ${activeStatus === 'planned' ? 'active' : ''}" data-profile-status="planned">
-                <span class="stat-num">${stats.planned || 0}</span><span class="stat-lbl">В планах</span>
-              </button>
-              <div class="stat-cell"><span class="stat-num">${stats.eps || 0}</span><span class="stat-lbl">Серий просмотрено</span></div>
-              <div class="stat-cell"><span class="stat-num">${stats.avg ? `★ ${stats.avg}` : '—'}</span><span class="stat-lbl">Средняя оценка</span></div>
-            </div>` : ''}
+          <div class="profile-stats-grid" id="prof-sec-stats" ${showStats ? '' : 'hidden'}>
+            <button type="button" class="stat-cell stat-btn ${!activeStatus && !activeGenre ? 'active' : ''}" data-profile-status="">
+              <span class="stat-num">${stats.count || 0}</span><span class="stat-lbl">Всего тайтлов</span>
+            </button>
+            <button type="button" class="stat-cell stat-btn ${activeStatus === 'watching' ? 'active' : ''}" data-profile-status="watching">
+              <span class="stat-num">${stats.watching || 0}</span><span class="stat-lbl">Смотрю</span>
+            </button>
+            <button type="button" class="stat-cell stat-btn ${activeStatus === 'completed' ? 'active' : ''}" data-profile-status="completed">
+              <span class="stat-num">${stats.completed || 0}</span><span class="stat-lbl">Просмотрено</span>
+            </button>
+            <button type="button" class="stat-cell stat-btn ${activeStatus === 'planned' ? 'active' : ''}" data-profile-status="planned">
+              <span class="stat-num">${stats.planned || 0}</span><span class="stat-lbl">В планах</span>
+            </button>
+            <div class="stat-cell"><span class="stat-num">${stats.eps || 0}</span><span class="stat-lbl">Серий просмотрено</span></div>
+            <div class="stat-cell"><span class="stat-num">${stats.avg ? `★ ${stats.avg}` : '—'}</span><span class="stat-lbl">Средняя оценка</span></div>
+          </div>
 
-          ${showGenres && topGenres.length ? `
-            <div class="profile-block">
+          ${topGenres.length ? `
+            <div class="profile-block" id="prof-sec-genres" ${showGenres ? '' : 'hidden'}>
               <div class="profile-block-head">
                 <h4>Любимые жанры</h4>
                 <span class="section-hint">Нажмите на жанр, чтобы посмотреть ваши тайтлы</span>
@@ -384,8 +396,8 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
               </div>
             </div>` : ''}
 
-          ${(showRecent || activeGenre || activeStatus) && allItems.length ? `
-            <div class="profile-block">
+          ${allItems.length ? `
+            <div class="profile-block" id="prof-sec-recent" ${(showRecent || activeGenre || activeStatus) ? '' : 'hidden'}>
               <div class="profile-block-head">
                 <h4>${esc(listTitle)}</h4>
                 <div style="display:flex;gap:10px;align-items:center">
