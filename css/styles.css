@@ -3364,10 +3364,18 @@ html[data-theme="light"] .theme-icon-svg .moon-stars .star {
   align-items: center;
   gap: 5px;
 }
-.history-icon-btn {
+.history-icon-btn,
+.motion-demo-btn {
   width: 36px;
   height: 36px;
   font-size: 15px;
+}
+.motion-demo-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.motion-demo-btn.is-playing svg {
+  animation: randomSparkSpin 0.7s ease-in-out;
 }
 .history-modal {
   z-index: 86;
