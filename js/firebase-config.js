@@ -1,13 +1,10 @@
-// Вставьте сюда конфиг вашего бесплатного проекта Firebase (см. FIREBASE_SETUP.md).
-// После заполнения на сайте автоматически заработает регистрация (Email / Google)
-// и облачная синхронизация «Моих списков» между всеми устройствами.
 export const FIREBASE_CONFIG = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: '',
+  apiKey: 'AIzaSyC_jWUMClaEb3bQfj9qrobv71RJK3cP4Kc',
+  authDomain: 'aninovinki-cb5ef.firebaseapp.com',
+  projectId: 'aninovinki-cb5ef',
+  storageBucket: 'aninovinki-cb5ef.firebasestorage.app',
+  messagingSenderId: '505382351262',
+  appId: '1:505382351262:web:37fa3bbad6ea5851f2268f',
 };
 
 export function isFirebaseConfigured() {
