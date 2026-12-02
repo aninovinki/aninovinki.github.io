@@ -1,22 +1,22 @@
 import {
   GENRES, VIEWS, LIST_STATUSES, LIST_STATUS_MAP, buildSeasonOptions,
-} from './constants.js';
-import { esc } from './utils.js';
+} from './constants.js?v=5';
+import { esc } from './utils.js?v=5';
 import {
   userList, getListEntry, setListEntry,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js';
+} from './storage.js?v=5';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail, fetchCharacterDetail,
-} from './api.js';
+} from './api.js?v=5';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull, renderAuthModalHTML,
-} from './ui.js';
+} from './ui.js?v=5';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js';
+} from './auth.js?v=5';
 
 // --- Состояние приложения ---
 const state = {
