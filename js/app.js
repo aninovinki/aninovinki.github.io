@@ -1,28 +1,28 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=21';
-import { esc } from './utils.js?v=21';
+} from './constants.js?v=22';
+import { esc } from './utils.js?v=22';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=21';
+} from './storage.js?v=22';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=21';
+} from './api.js?v=22';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=21';
+} from './ui.js?v=22';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=21';
+} from './auth.js?v=22';
 
 // --- Состояние приложения ---
 const state = {
@@ -347,7 +347,7 @@ let flipCleanupTimer = null;
 
 function clearGridFlipClasses() {
   clearTimeout(flipCleanupTimer);
-  $grid.classList.remove('is-flip-out-next', 'is-flip-out-prev', 'is-flip-in-next', 'is-flip-in-prev');
+  $grid.classList.remove('is-flip-waiting', 'is-flip-out-next', 'is-flip-out-prev', 'is-flip-in-next', 'is-flip-in-prev');
 }
 
 function triggerGridFlipIn(dir) {
@@ -355,7 +355,25 @@ function triggerGridFlipIn(dir) {
   clearGridFlipClasses();
   void $grid.offsetWidth;
   $grid.classList.add(dir === 'prev' ? 'is-flip-in-prev' : 'is-flip-in-next');
-  flipCleanupTimer = setTimeout(clearGridFlipClasses, 820);
+  flipCleanupTimer = setTimeout(clearGridFlipClasses, 780);
+}
+
+async function flipSwapGridHTML(newHtml, dir, signal = null) {
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const hasExisting = !$grid.hidden && $grid.children.length > 0;
+  if (!dir || reduced || !hasExisting) {
+    clearGridFlipClasses();
+    $grid.innerHTML = newHtml;
+    if (dir && !reduced && newHtml) triggerGridFlipIn(dir);
+    return;
+  }
+  clearGridFlipClasses();
+  void $grid.offsetWidth;
+  $grid.classList.add(dir === 'prev' ? 'is-flip-out-prev' : 'is-flip-out-next');
+  await new Promise(r => setTimeout(r, 210));
+  if (signal?.aborted) return;
+  $grid.innerHTML = newHtml;
+  triggerGridFlipIn(dir);
 }
 
 function setMediaSection(nextMedia, doReload = true) {
@@ -383,18 +401,8 @@ function setMediaSection(nextMedia, doReload = true) {
   populateGenres();
   if (doReload) {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const hasCards = !$grid.hidden && $grid.children.length > 0;
-    if (hasCards && !reduced) {
-      pendingMediaFlip = flipDir;
-      clearGridFlipClasses();
-      $grid.classList.add(flipDir === 'prev' ? 'is-flip-out-prev' : 'is-flip-out-next');
-      setTimeout(() => {
-        reloadCatalog();
-      }, 210);
-    } else {
-      pendingMediaFlip = null;
-      reloadCatalog();
-    }
+    pendingMediaFlip = reduced ? null : flipDir;
+    reloadCatalog();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 }
@@ -641,11 +649,13 @@ function renderMyList() {
     return;
   }
   hideState();
-  $grid.innerHTML = filtered.map(it => cardHTML(it, true, state.source)).join('');
+  const listHtml = filtered.map(it => cardHTML(it, true, state.source)).join('');
   if (pendingMediaFlip) {
     const dir = pendingMediaFlip;
     pendingMediaFlip = null;
-    triggerGridFlipIn(dir);
+    flipSwapGridHTML(listHtml, dir);
+  } else {
+    $grid.innerHTML = listHtml;
   }
 
   // Если переключились на Shikimori RU, а часть записей была добавлена в AniList без titleRu —
@@ -734,10 +744,16 @@ async function loadPage(append = false) {
   isLoadingPage = true;
 
   hideState();
+  const smoothFlipSwap = Boolean(!append && pendingMediaFlip && !$grid.hidden && $grid.children.length > 0);
   if (!append) {
     $moreWrap.hidden = true;
     clearGridFlipClasses();
-    $grid.innerHTML = renderSkeletons(12);
+    if (smoothFlipSwap) {
+      // Держим старые карточки без мигания скелетонов, пока новые грузятся в фоне
+      $grid.classList.add('is-flip-waiting');
+    } else {
+      $grid.innerHTML = renderSkeletons(12);
+    }
   } else {
     $more.disabled = true;
     $more.textContent = 'Загрузка следующей страницы…';
@@ -758,16 +774,24 @@ async function loadPage(append = false) {
       }, signal);
 
       data.items.forEach(it => cardIndex.set(it.key, it));
-      if (!append) $grid.innerHTML = '';
       if (data.items.length) {
-        $grid.insertAdjacentHTML('beforeend', data.items.map(it => cardHTML(it, false)).join(''));
+        const html = data.items.map(it => cardHTML(it, false)).join('');
         if (!append && pendingMediaFlip) {
           const dir = pendingMediaFlip;
           pendingMediaFlip = null;
-          triggerGridFlipIn(dir);
+          // Предзагружаем первые постеры во время переворота (210ms), чтобы новые карточки раскрывались сразу чёткими
+          data.items.slice(0, 8).forEach(it => { const p = new Image(); p.src = it.poster; });
+          await flipSwapGridHTML(html, dir, signal);
+        } else if (!append) {
+          clearGridFlipClasses();
+          $grid.innerHTML = html;
+        } else {
+          $grid.insertAdjacentHTML('beforeend', html);
         }
       } else if (!append) {
         pendingMediaFlip = null;
+        clearGridFlipClasses();
+        $grid.innerHTML = '';
         const isNarrowTab = ['ongoing', 'season', 'anons'].includes(state.view);
         const curViews = getViewsForMedia(state.media);
         if (state.minScore && isNarrowTab) {

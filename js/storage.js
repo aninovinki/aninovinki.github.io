@@ -1,4 +1,4 @@
-import { LIST_STATUS_MAP } from './constants.js?v=21';
+import { LIST_STATUS_MAP } from './constants.js?v=22';
 
 const LIST_KEY = 'aninovinki_mylist_v2';
 const PROFILE_KEY = 'aninovinki_profile_v1';

@@ -3041,72 +3041,164 @@ html[data-theme="light"] .theme-icon-svg .moon-stars .star {
 }
 
 /* 3D Motion-design Card Flip when switching Anime / Manga / Manhwa / Manhua */
-.grid.is-flip-out-next,
-.grid.is-flip-out-prev,
-.grid.is-flip-in-next,
-.grid.is-flip-in-prev {
-  perspective: 1200px;
+.grid.is-flip-waiting > li {
+  opacity: 0.72;
+  transition: opacity 0.18s ease;
 }
 .grid.is-flip-out-next > li,
 .grid.is-flip-out-prev > li,
 .grid.is-flip-in-next > li,
 .grid.is-flip-in-prev > li {
-  transform-style: preserve-3d;
+  content-visibility: visible !important;
   will-change: transform, opacity;
+}
+.grid.is-flip-out-next > li .card,
+.grid.is-flip-out-prev > li .card,
+.grid.is-flip-in-next > li .card,
+.grid.is-flip-in-prev > li .card {
+  position: relative;
+  overflow: hidden;
   backface-visibility: hidden;
+  will-change: transform, opacity, filter;
 }
-.grid.is-flip-out-next > li {
-  animation: cardFlipOutNext 0.24s cubic-bezier(0.55, 0, 0.85, 0.36) forwards;
+.grid.is-flip-out-next > li .card::after,
+.grid.is-flip-out-prev > li .card::after,
+.grid.is-flip-in-next > li .card::after,
+.grid.is-flip-in-prev > li .card::after {
+  content: "";
+  position: absolute;
+  inset: -10%;
+  pointer-events: none;
+  z-index: 6;
+  background: linear-gradient(
+    112deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.22) 48%,
+    rgba(168, 180, 255, 0.18) 56%,
+    transparent 76%
+  );
+  opacity: 0;
 }
-.grid.is-flip-out-prev > li {
-  animation: cardFlipOutPrev 0.24s cubic-bezier(0.55, 0, 0.85, 0.36) forwards;
+.grid.is-flip-out-next > li .card {
+  animation: cardFlipOutNext 0.22s cubic-bezier(0.4, 0, 0.85, 0.45) forwards;
 }
-.grid.is-flip-in-next > li {
-  animation: cardFlipInNext 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+.grid.is-flip-out-prev > li .card {
+  animation: cardFlipOutPrev 0.22s cubic-bezier(0.4, 0, 0.85, 0.45) forwards;
 }
-.grid.is-flip-in-prev > li {
-  animation: cardFlipInPrev 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+.grid.is-flip-in-next > li .card {
+  animation: cardFlipInNext 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-.grid.is-flip-out-next > li:nth-child(n+2),
-.grid.is-flip-out-prev > li:nth-child(n+2) { animation-delay: 15ms; }
-.grid.is-flip-out-next > li:nth-child(n+4),
-.grid.is-flip-out-prev > li:nth-child(n+4) { animation-delay: 30ms; }
-.grid.is-flip-out-next > li:nth-child(n+7),
-.grid.is-flip-out-prev > li:nth-child(n+7) { animation-delay: 45ms; }
+.grid.is-flip-in-prev > li .card {
+  animation: cardFlipInPrev 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.grid.is-flip-in-next > li .card::after {
+  animation: cardGlossNext 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.grid.is-flip-in-prev > li .card::after {
+  animation: cardGlossPrev 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 
-.grid.is-flip-in-next > li:nth-child(2),  .grid.is-flip-in-prev > li:nth-child(2)  { animation-delay: 24ms; }
-.grid.is-flip-in-next > li:nth-child(3),  .grid.is-flip-in-prev > li:nth-child(3)  { animation-delay: 48ms; }
-.grid.is-flip-in-next > li:nth-child(4),  .grid.is-flip-in-prev > li:nth-child(4)  { animation-delay: 72ms; }
-.grid.is-flip-in-next > li:nth-child(5),  .grid.is-flip-in-prev > li:nth-child(5)  { animation-delay: 96ms; }
-.grid.is-flip-in-next > li:nth-child(6),  .grid.is-flip-in-prev > li:nth-child(6)  { animation-delay: 120ms; }
-.grid.is-flip-in-next > li:nth-child(7),  .grid.is-flip-in-prev > li:nth-child(7)  { animation-delay: 140ms; }
-.grid.is-flip-in-next > li:nth-child(8),  .grid.is-flip-in-prev > li:nth-child(8)  { animation-delay: 160ms; }
-.grid.is-flip-in-next > li:nth-child(9),  .grid.is-flip-in-prev > li:nth-child(9)  { animation-delay: 180ms; }
-.grid.is-flip-in-next > li:nth-child(10), .grid.is-flip-in-prev > li:nth-child(10) { animation-delay: 200ms; }
-.grid.is-flip-in-next > li:nth-child(11), .grid.is-flip-in-prev > li:nth-child(11) { animation-delay: 215ms; }
-.grid.is-flip-in-next > li:nth-child(n+12), .grid.is-flip-in-prev > li:nth-child(n+12) { animation-delay: 230ms; }
+.grid.is-flip-out-next > li:nth-child(n+3) .card,
+.grid.is-flip-out-prev > li:nth-child(n+3) .card { animation-delay: 14ms; }
+.grid.is-flip-out-next > li:nth-child(n+6) .card,
+.grid.is-flip-out-prev > li:nth-child(n+6) .card { animation-delay: 28ms; }
+
+.grid.is-flip-in-next > li:nth-child(2) .card,  .grid.is-flip-in-prev > li:nth-child(2) .card,
+.grid.is-flip-in-next > li:nth-child(2) .card::after,  .grid.is-flip-in-prev > li:nth-child(2) .card::after  { animation-delay: 18ms; }
+.grid.is-flip-in-next > li:nth-child(3) .card,  .grid.is-flip-in-prev > li:nth-child(3) .card,
+.grid.is-flip-in-next > li:nth-child(3) .card::after,  .grid.is-flip-in-prev > li:nth-child(3) .card::after  { animation-delay: 36ms; }
+.grid.is-flip-in-next > li:nth-child(4) .card,  .grid.is-flip-in-prev > li:nth-child(4) .card,
+.grid.is-flip-in-next > li:nth-child(4) .card::after,  .grid.is-flip-in-prev > li:nth-child(4) .card::after  { animation-delay: 54ms; }
+.grid.is-flip-in-next > li:nth-child(5) .card,  .grid.is-flip-in-prev > li:nth-child(5) .card,
+.grid.is-flip-in-next > li:nth-child(5) .card::after,  .grid.is-flip-in-prev > li:nth-child(5) .card::after  { animation-delay: 72ms; }
+.grid.is-flip-in-next > li:nth-child(6) .card,  .grid.is-flip-in-prev > li:nth-child(6) .card,
+.grid.is-flip-in-next > li:nth-child(6) .card::after,  .grid.is-flip-in-prev > li:nth-child(6) .card::after  { animation-delay: 90ms; }
+.grid.is-flip-in-next > li:nth-child(7) .card,  .grid.is-flip-in-prev > li:nth-child(7) .card,
+.grid.is-flip-in-next > li:nth-child(7) .card::after,  .grid.is-flip-in-prev > li:nth-child(7) .card::after  { animation-delay: 108ms; }
+.grid.is-flip-in-next > li:nth-child(8) .card,  .grid.is-flip-in-prev > li:nth-child(8) .card,
+.grid.is-flip-in-next > li:nth-child(8) .card::after,  .grid.is-flip-in-prev > li:nth-child(8) .card::after  { animation-delay: 124ms; }
+.grid.is-flip-in-next > li:nth-child(9) .card,  .grid.is-flip-in-prev > li:nth-child(9) .card,
+.grid.is-flip-in-next > li:nth-child(9) .card::after,  .grid.is-flip-in-prev > li:nth-child(9) .card::after  { animation-delay: 140ms; }
+.grid.is-flip-in-next > li:nth-child(n+10) .card, .grid.is-flip-in-prev > li:nth-child(n+10) .card,
+.grid.is-flip-in-next > li:nth-child(n+10) .card::after, .grid.is-flip-in-prev > li:nth-child(n+10) .card::after { animation-delay: 155ms; }
 
 @keyframes cardFlipOutNext {
-  from { opacity: 1; transform: rotateY(0deg) scale(1); }
-  to   { opacity: 0; transform: rotateY(-82deg) scale(0.92); }
+  from {
+    opacity: 1;
+    transform: perspective(960px) rotateY(0deg) rotateX(0deg) scale(1);
+    filter: brightness(1);
+  }
+  to {
+    opacity: 0;
+    transform: perspective(960px) rotateY(-46deg) rotateX(4deg) translateY(-6px) scale(0.95);
+    filter: brightness(1.08);
+  }
 }
 @keyframes cardFlipOutPrev {
-  from { opacity: 1; transform: rotateY(0deg) scale(1); }
-  to   { opacity: 0; transform: rotateY(82deg) scale(0.92); }
+  from {
+    opacity: 1;
+    transform: perspective(960px) rotateY(0deg) rotateX(0deg) scale(1);
+    filter: brightness(1);
+  }
+  to {
+    opacity: 0;
+    transform: perspective(960px) rotateY(46deg) rotateX(4deg) translateY(-6px) scale(0.95);
+    filter: brightness(1.08);
+  }
 }
 @keyframes cardFlipInNext {
-  from { opacity: 0; transform: rotateY(84deg) scale(0.91); }
-  to   { opacity: 1; transform: rotateY(0deg) scale(1); }
+  0% {
+    opacity: 0;
+    transform: perspective(960px) rotateY(52deg) rotateX(5deg) translateY(10px) scale(0.94);
+    box-shadow: 0 22px 42px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(124, 140, 255, 0.32);
+    filter: brightness(1.1);
+  }
+  60% {
+    opacity: 1;
+    transform: perspective(960px) rotateY(-3deg) rotateX(0deg) translateY(-1px) scale(1.006);
+    filter: brightness(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(960px) rotateY(0deg) rotateX(0deg) translateY(0) scale(1);
+    filter: brightness(1);
+  }
 }
 @keyframes cardFlipInPrev {
-  from { opacity: 0; transform: rotateY(-84deg) scale(0.91); }
-  to   { opacity: 1; transform: rotateY(0deg) scale(1); }
+  0% {
+    opacity: 0;
+    transform: perspective(960px) rotateY(-52deg) rotateX(5deg) translateY(10px) scale(0.94);
+    box-shadow: 0 22px 42px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(124, 140, 255, 0.32);
+    filter: brightness(1.1);
+  }
+  60% {
+    opacity: 1;
+    transform: perspective(960px) rotateY(3deg) rotateX(0deg) translateY(-1px) scale(1.006);
+    filter: brightness(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(960px) rotateY(0deg) rotateX(0deg) translateY(0) scale(1);
+    filter: brightness(1);
+  }
+}
+@keyframes cardGlossNext {
+  0%   { opacity: 0.9; transform: translateX(75%); }
+  65%  { opacity: 0.45; transform: translateX(-20%); }
+  100% { opacity: 0; transform: translateX(-110%); }
+}
+@keyframes cardGlossPrev {
+  0%   { opacity: 0.9; transform: translateX(-75%); }
+  65%  { opacity: 0.45; transform: translateX(20%); }
+  100% { opacity: 0; transform: translateX(110%); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .grid.is-flip-out-next > li,
-  .grid.is-flip-out-prev > li,
-  .grid.is-flip-in-next > li,
-  .grid.is-flip-in-prev > li {
+  .grid.is-flip-out-next > li .card,
+  .grid.is-flip-out-prev > li .card,
+  .grid.is-flip-in-next > li .card,
+  .grid.is-flip-in-prev > li .card,
+  .grid.is-flip-in-next > li .card::after,
+  .grid.is-flip-in-prev > li .card::after {
     animation: none !important;
   }
 }
