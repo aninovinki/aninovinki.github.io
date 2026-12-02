@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP,
-} from './constants.js?v=14';
+} from './constants.js?v=15';
 import {
   esc, scoreClass, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=14';
-import { getListEntry } from './storage.js?v=14';
+} from './utils.js?v=15';
+import { getListEntry } from './storage.js?v=15';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -306,7 +306,7 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
     const u = authState.user;
     const displayName = profile?.nickname || u?.displayName || u?.email?.split('@')[0] || 'Ваш профиль';
     const hasBanner = /^(https?:\/\/|data:image\/)/i.test(profile?.banner || '');
-    const syncText = !u ? 'Локальный профиль (войдите, чтобы синхронизировать в облаке)'
+    const syncText = !u ? 'Локальный режим — данные сохраняются только в этом браузере'
       : authState.sync === 'syncing' ? 'Синхронизация с облаком…'
       : authState.sync === 'error' ? `Ошибка синхронизации: ${authState.error || ''}`
       : 'Профиль и списки синхронизированы в облаке ☁';
@@ -359,6 +359,14 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
               `}
             </div>
           </div>
+
+          ${!u ? `
+            <div class="local-storage-note">
+              <div class="local-storage-note-text">
+                <strong>Как хранятся данные без входа:</strong> ваши списки тайтлов, серии и настройки профиля сохраняются локально в этом браузере и не пропадут после перезагрузки страницы. Но они не переносятся на другие устройства и могут стереться при очистке кэша/данных браузера.
+              </div>
+              <button type="button" class="btn-secondary" data-auth-tab="login">Сохранить в облаке →</button>
+            </div>` : ''}
 
           ${editingProfile ? renderProfileEditDrawer(profile, u) : ''}
 

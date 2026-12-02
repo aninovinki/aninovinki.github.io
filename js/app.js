@@ -1,26 +1,26 @@
 import {
   GENRES, VIEWS, LIST_STATUSES, LIST_STATUS_MAP, buildSeasonOptions,
-} from './constants.js?v=14';
-import { esc } from './utils.js?v=14';
+} from './constants.js?v=15';
+import { esc } from './utils.js?v=15';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropSource, saveCropSource, clearCropSource,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=14';
+} from './storage.js?v=15';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=14';
+} from './api.js?v=15';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=14';
+} from './ui.js?v=15';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=14';
+} from './auth.js?v=15';
 
 // --- Состояние приложения ---
 const state = {

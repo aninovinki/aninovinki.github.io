@@ -2624,6 +2624,27 @@ html[data-density="list"] .card:has(.card-progress) .list-quick-btn {
   font-size: 11px;
   font-weight: 700;
 }
+.local-storage-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 13px 16px;
+  margin-bottom: 22px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  border: 1px solid rgba(124, 140, 255, 0.32);
+}
+.local-storage-note-text {
+  flex: 1 1 320px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+.local-storage-note-text strong {
+  color: var(--accent);
+}
 .crop-btn-row {
   display: flex;
   gap: 8px;
