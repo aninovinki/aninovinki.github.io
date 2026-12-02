@@ -3231,6 +3231,17 @@ html[data-theme="light"] .theme-icon-svg .moon-stars .star {
 .grid.is-tab-vortex-out > li .card { animation: tabVortexOut 0.26s cubic-bezier(0.45, 0, 0.85, 0.35) forwards; }
 .grid.is-tab-vortex-in > li .card  { animation: tabVortexIn 0.58s cubic-bezier(0.22, 1.08, 0.36, 1) both; }
 
+/* 5. Ultra-Rare Easter Egg: True Spiral Tornado (sucked into center vortex & whipped back out!) */
+.grid.is-tab-tornado-out > li .card {
+  animation: tabTornadoOut 0.44s cubic-bezier(0.55, 0.05, 0.85, 0.35) forwards;
+}
+.grid.is-tab-tornado-in > li .card {
+  animation: tabTornadoIn 0.86s cubic-bezier(0.18, 1.06, 0.32, 1) both;
+}
+.grid.is-tab-tornado-out > li:nth-child(n+2) .card { animation-delay: 14ms; }
+.grid.is-tab-tornado-out > li:nth-child(n+5) .card { animation-delay: 28ms; }
+.grid.is-tab-tornado-out > li:nth-child(n+9) .card { animation-delay: 42ms; }
+
 .grid[class*="is-tab-"][class*="-in"] > li:nth-child(2) .card  { animation-delay: 20ms; }
 .grid[class*="is-tab-"][class*="-in"] > li:nth-child(3) .card  { animation-delay: 40ms; }
 .grid[class*="is-tab-"][class*="-in"] > li:nth-child(4) .card  { animation-delay: 60ms; }
@@ -3300,6 +3311,45 @@ html[data-theme="light"] .theme-icon-svg .moon-stars .star {
     opacity: 1;
     transform: translate3d(0, 0, 0) rotate(1deg) scale(1.01);
     filter: brightness(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    filter: brightness(1);
+  }
+}
+@keyframes tabTornadoOut {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  45% {
+    opacity: 0.92;
+    transform: translate3d(var(--mx, 40px), var(--my, -30px), 0) rotate(170deg) scale(0.68);
+    filter: brightness(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tx, 0px), var(--ty, -60px), 0) rotate(420deg) scale(0.14);
+    filter: brightness(1.25);
+  }
+}
+@keyframes tabTornadoIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--tx, 0px), var(--ty, -60px), 0) rotate(-380deg) scale(0.14);
+    filter: brightness(1.25);
+  }
+  48% {
+    opacity: 0.96;
+    transform: translate3d(var(--mx, -40px), var(--my, 30px), 0) rotate(-130deg) scale(0.76);
+    box-shadow: 0 22px 44px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(124, 140, 255, 0.42);
+    filter: brightness(1.12);
+  }
+  82% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) rotate(4deg) scale(1.025);
+    filter: brightness(1.03);
   }
   100% {
     opacity: 1;

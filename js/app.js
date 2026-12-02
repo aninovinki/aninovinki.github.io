@@ -1,28 +1,28 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=24';
-import { esc } from './utils.js?v=24';
+} from './constants.js?v=25';
+import { esc } from './utils.js?v=25';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=24';
+} from './storage.js?v=25';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=24';
+} from './api.js?v=25';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=24';
+} from './ui.js?v=25';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=24';
+} from './auth.js?v=25';
 
 // --- Состояние приложения ---
 const state = {
@@ -353,6 +353,7 @@ const ALL_GRID_MOTION_CLASSES = [
   'is-tab-fan-out', 'is-tab-fan-in',
   'is-tab-scatter-out', 'is-tab-scatter-in',
   'is-tab-vortex-out', 'is-tab-vortex-in',
+  'is-tab-tornado-out', 'is-tab-tornado-in',
 ];
 
 function clearGridFlipClasses() {
@@ -363,6 +364,10 @@ function clearGridFlipClasses() {
       li.style.removeProperty('--sx');
       li.style.removeProperty('--sy');
       li.style.removeProperty('--sr');
+      li.style.removeProperty('--tx');
+      li.style.removeProperty('--ty');
+      li.style.removeProperty('--mx');
+      li.style.removeProperty('--my');
     }
   });
 }
@@ -370,9 +375,29 @@ function clearGridFlipClasses() {
 function assignOrganicVectors(mode, isOut) {
   const items = $grid.querySelectorAll(':scope > li');
   const maxAnimated = Math.min(items.length, 18);
+  let centerX = 0;
+  let centerY = 0;
+  if (mode === 'tornado' && maxAnimated > 0) {
+    const gr = $grid.getBoundingClientRect();
+    centerX = gr.left + gr.width / 2;
+    centerY = Math.min(gr.top + 260, window.innerHeight * 0.48);
+  }
   for (let i = 0; i < maxAnimated; i++) {
     const li = items[i];
-    if (mode === 'scatter') {
+    if (mode === 'tornado') {
+      const r = li.getBoundingClientRect();
+      const cardCx = r.left + r.width / 2;
+      const cardCy = r.top + r.height / 2;
+      const tx = Math.round(centerX - cardCx);
+      const ty = Math.round(centerY - cardCy - 24);
+      // Перпендикулярное смещение создаёт настоящую дугу спирали воронки торнадо!
+      const mx = Math.round(tx * 0.52 - ty * 0.42);
+      const my = Math.round(ty * 0.52 + tx * 0.42);
+      li.style.setProperty('--tx', `${tx}px`);
+      li.style.setProperty('--ty', `${ty}px`);
+      li.style.setProperty('--mx', `${mx}px`);
+      li.style.setProperty('--my', `${my}px`);
+    } else if (mode === 'scatter') {
       const angle = ((i * 137.508 + (isOut ? 18 : 75)) % 360) * (Math.PI / 180);
       const dist = isOut ? (65 + (i % 4) * 24) : (70 + (i % 5) * 22);
       const sx = Math.round(Math.cos(angle) * dist);
@@ -401,6 +426,7 @@ function getMotionClass(motion, phase) {
   if (type === 'fan') return `is-tab-fan-${phase}`;
   if (type === 'scatter') return `is-tab-scatter-${phase}`;
   if (type === 'vortex') return `is-tab-vortex-${phase}`;
+  if (type === 'tornado') return `is-tab-tornado-${phase}`;
   return `is-tab-wave-${phase}-next`;
 }
 
@@ -410,7 +436,7 @@ function triggerGridMotionIn(motion) {
   assignOrganicVectors(motion.type, false);
   void $grid.offsetWidth;
   $grid.classList.add(getMotionClass(motion, 'in'));
-  const dur = motion.type === 'scatter' || motion.type === 'vortex' ? 840 : 780;
+  const dur = motion.type === 'tornado' ? 1080 : (motion.type === 'scatter' || motion.type === 'vortex' ? 840 : 780);
   flipCleanupTimer = setTimeout(clearGridFlipClasses, dur);
 }
 
@@ -427,7 +453,8 @@ async function flipSwapGridHTML(newHtml, motion, signal = null) {
   assignOrganicVectors(motion.type, true);
   void $grid.offsetWidth;
   $grid.classList.add(getMotionClass(motion, 'out'));
-  const outMs = motion.type === 'scatter' ? 250 : motion.type === 'vortex' ? 235 : 205;
+  if (motion.type === 'tornado') showToast('🌪️ Очень редкая анимация: Торнадо!');
+  const outMs = motion.type === 'tornado' ? 430 : motion.type === 'scatter' ? 250 : motion.type === 'vortex' ? 235 : 205;
   await new Promise(r => setTimeout(r, outMs));
   if (signal?.aborted) return;
   $grid.innerHTML = newHtml;
@@ -435,11 +462,18 @@ async function flipSwapGridHTML(newHtml, motion, signal = null) {
 }
 
 let sinceLastSpecial = 0;
+let sinceLastTornado = 0;
 function pickTabMotion(dir) {
   tabSwitchCounter += 1;
   sinceLastSpecial += 1;
-  // Обычно плавная направленная волна или мягкий веер, а редко (примерно раз в 6–9 переключений) —
-  // неожиданная фишка: разлёт карточек по экрану или лёгкий вихрь!
+  sinceLastTornado += 1;
+  // Очень редкая пасхалка (~раз в 18–26 переключений): настоящее спиральное Торнадо!
+  if (sinceLastTornado >= 12 && (Math.random() < 0.06 || sinceLastTornado >= 26)) {
+    sinceLastTornado = 0;
+    sinceLastSpecial = 0;
+    return { type: 'tornado', dir };
+  }
+  // Редкая фишка (примерно раз в 6–9 переключений): разлёт карточек или вихрь
   if (sinceLastSpecial >= 5 && (Math.random() < 0.22 || sinceLastSpecial >= 9)) {
     sinceLastSpecial = 0;
     const special = Math.random() < 0.65 ? 'scatter' : 'vortex';
