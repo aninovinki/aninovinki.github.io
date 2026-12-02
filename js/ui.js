@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP,
-} from './constants.js?v=13';
+} from './constants.js?v=14';
 import {
   esc, scoreClass, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=13';
-import { getListEntry } from './storage.js?v=13';
+} from './utils.js?v=14';
+import { getListEntry } from './storage.js?v=14';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -84,7 +84,10 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki')
         </span>
         <span class="card-body">
           <span class="card-title">${esc(displayTitle)}</span>
-          <span class="card-meta">${esc(meta || item.statusRu)}</span>
+          <span class="card-meta">
+            ${item.score ? `<span class="list-score-pill ${scoreClass(item.score)}">★ ${item.score.toFixed(1)}</span>` : ''}
+            <span class="card-meta-text">${esc(meta || item.statusRu)}${epBadge ? `<span class="list-ep-sep"> · ${esc(epBadge)}</span>` : ''}</span>
+          </span>
           ${genresStr ? `<span class="card-genres">${esc(genresStr)}</span>` : ''}
         </span>
       </button>
@@ -207,8 +210,6 @@ function renderProfileEditDrawer(profile, user) {
   const curAccent = profile?.accent || 'indigo';
   const hasPhoto = /^(https?:\/\/|data:image\/)/i.test(profile?.avatar || '');
   const hasBanner = /^(https?:\/\/|data:image\/)/i.test(profile?.banner || '');
-  const avX = Number.isFinite(Number(profile?.avatarPosX)) ? Number(profile.avatarPosX) : 50;
-  const avY = Number.isFinite(Number(profile?.avatarPosY)) ? Number(profile.avatarPosY) : 50;
   const bannerPos = Number.isFinite(Number(profile?.bannerPos)) ? Number(profile.bannerPos) : 50;
   const showBanner = profile?.showBanner !== false;
   const showStats = profile?.showStats !== false;
@@ -233,16 +234,12 @@ function renderProfileEditDrawer(profile, user) {
             </label>
             <div class="avatar-upload-actions" style="flex:1">
               ${hasPhoto ? `
-                <label class="pos-slider-wrap">
-                  <span>По вертикали: <b id="av-posy-val">${avY}%</b></span>
-                  <input type="range" id="pers-av-posy" min="0" max="100" value="${avY}">
-                </label>
-                <label class="pos-slider-wrap">
-                  <span>По горизонтали: <b id="av-posx-val">${avX}%</b></span>
-                  <input type="range" id="pers-av-posx" min="0" max="100" value="${avX}">
-                </label>
-                <button type="button" class="remove-list-btn" id="pers-avatar-clear" style="margin-left:0">Удалить фото</button>
-              ` : '<span class="avatar-hint">Нажмите на круг слева, чтобы загрузить фото с устройства.</span>'}
+                <div class="crop-btn-row">
+                  <button type="button" class="btn-secondary avatar-file-btn" id="pers-avatar-crop">Выбрать область</button>
+                  <button type="button" class="remove-list-btn" id="pers-avatar-clear" style="margin-left:0">Удалить фото</button>
+                </div>
+                <span class="avatar-hint">Нажмите «Выбрать область», чтобы сдвинуть или приблизить фото прямо внутри круга.</span>
+              ` : '<span class="avatar-hint">Нажмите на круг слева, чтобы загрузить фото и сразу выбрать нужную область.</span>'}
             </div>
           </div>
         </div>
@@ -257,12 +254,12 @@ function renderProfileEditDrawer(profile, user) {
             </label>
             <div class="avatar-upload-actions" style="flex:1">
               ${hasBanner ? `
-                <label class="pos-slider-wrap">
-                  <span>Положение: <b id="banner-pos-val">${bannerPos}%</b></span>
-                  <input type="range" id="pers-banner-pos" min="0" max="100" value="${bannerPos}">
-                </label>
-                <button type="button" class="remove-list-btn" id="pers-banner-clear" style="margin-left:0">Сбросить баннер</button>
-              ` : '<span class="avatar-hint">Нажмите на прямоугольник слева, чтобы загрузить свой баннер.</span>'}
+                <div class="crop-btn-row">
+                  <button type="button" class="btn-secondary avatar-file-btn" id="pers-banner-crop">Выбрать область</button>
+                  <button type="button" class="remove-list-btn" id="pers-banner-clear" style="margin-left:0">Сбросить баннер</button>
+                </div>
+                <span class="avatar-hint">Нажмите «Выбрать область», чтобы перетащить и кадрировать баннер прямо в окне.</span>
+              ` : '<span class="avatar-hint">Нажмите на прямоугольник слева, чтобы загрузить баннер и выбрать область.</span>'}
             </div>
           </div>
         </div>

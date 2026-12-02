@@ -1,25 +1,26 @@
 import {
   GENRES, VIEWS, LIST_STATUSES, LIST_STATUS_MAP, buildSeasonOptions,
-} from './constants.js?v=13';
-import { esc } from './utils.js?v=13';
+} from './constants.js?v=14';
+import { esc } from './utils.js?v=14';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
+  getCropSource, saveCropSource, clearCropSource,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=13';
+} from './storage.js?v=14';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=13';
+} from './api.js?v=14';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=13';
+} from './ui.js?v=14';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=13';
+} from './auth.js?v=14';
 
 // --- Состояние приложения ---
 const state = {
@@ -125,6 +126,20 @@ const $lbPrev = document.getElementById('lb-prev');
 const $lbNext = document.getElementById('lb-next');
 const $toTop = document.getElementById('to-top');
 const $toast = document.getElementById('toast');
+const $cropModal = document.getElementById('crop-modal');
+const $cropTitle = document.getElementById('crop-title');
+const $cropSub = document.getElementById('crop-sub');
+const $cropStage = document.getElementById('crop-stage');
+const $cropImg = document.getElementById('crop-img');
+const $cropFrame = document.getElementById('crop-frame');
+const $cropZoom = document.getElementById('crop-zoom');
+const $cropZoomVal = document.getElementById('crop-zoom-val');
+const $cropZoomOut = document.getElementById('crop-zoom-out');
+const $cropZoomIn = document.getElementById('crop-zoom-in');
+const $cropReset = document.getElementById('crop-reset');
+const $cropApply = document.getElementById('crop-apply');
+const $cropCancel = document.getElementById('crop-cancel');
+const $cropClose = document.getElementById('crop-close');
 
 function showToast(msg) {
   $toast.textContent = msg;
@@ -147,14 +162,16 @@ function applyAccent(accent) {
   }
 }
 function applyDensity(density) {
-  const val = ['compact', 'normal', 'large', 'list'].includes(density) ? density : 'normal';
+  const val = density === 'list' ? 'list' : 'normal';
   if (val === 'normal') {
     delete document.documentElement.dataset.density;
   } else {
     document.documentElement.dataset.density = val;
   }
   $viewSwitcher?.querySelectorAll('.view-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.layout === val);
+    const active = btn.dataset.layout === val;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
   });
 }
 applyTheme(getSavedTheme());
@@ -739,6 +756,254 @@ function compressImageFile(file, maxDim = 360, quality = 0.84) {
   });
 }
 
+// --- Интерактивный выбор области (кадрирование прямо внутри рамки) для аватара и баннера ---
+const cropState = {
+  mode: 'avatar', // 'avatar' | 'banner'
+  imgEl: null,
+  sourceToSave: null,
+  stageW: 0,
+  stageH: 0,
+  frameW: 0,
+  frameH: 0,
+  natW: 0,
+  natH: 0,
+  baseScale: 1,
+  zoom: 1,
+  offX: 0,
+  offY: 0,
+  dragging: false,
+  startX: 0,
+  startY: 0,
+  startOffX: 0,
+  startOffY: 0,
+  canExportCanvas: true,
+};
+
+function clampCropOffsets() {
+  const dispW = cropState.natW * cropState.baseScale * cropState.zoom;
+  const dispH = cropState.natH * cropState.baseScale * cropState.zoom;
+  const maxX = Math.max(0, (dispW - cropState.frameW) / 2);
+  const maxY = Math.max(0, (dispH - cropState.frameH) / 2);
+  cropState.offX = Math.max(-maxX, Math.min(maxX, cropState.offX));
+  cropState.offY = Math.max(-maxY, Math.min(maxY, cropState.offY));
+}
+
+function renderCropTransform() {
+  if (!cropState.natW || !cropState.natH) return;
+  clampCropOffsets();
+  const dispW = cropState.natW * cropState.baseScale * cropState.zoom;
+  const dispH = cropState.natH * cropState.baseScale * cropState.zoom;
+  const left = cropState.stageW / 2 + cropState.offX - dispW / 2;
+  const top = cropState.stageH / 2 + cropState.offY - dispH / 2;
+  $cropImg.style.width = `${dispW}px`;
+  $cropImg.style.height = `${dispH}px`;
+  $cropImg.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+  $cropZoom.value = cropState.zoom.toFixed(2);
+  $cropZoomVal.textContent = `${Math.round(cropState.zoom * 100)}%`;
+}
+
+function setCropZoom(nextZoom) {
+  const prev = cropState.zoom || 1;
+  const clamped = Math.max(1, Math.min(3, nextZoom));
+  const ratio = clamped / prev;
+  cropState.zoom = clamped;
+  cropState.offX *= ratio;
+  cropState.offY *= ratio;
+  renderCropTransform();
+}
+
+function closeCropModal() {
+  $cropModal.hidden = true;
+  cropState.dragging = false;
+  cropState.imgEl = null;
+  cropState.sourceToSave = null;
+  $cropStage.classList.remove('is-dragging');
+  $cropImg.removeAttribute('src');
+}
+
+function openCropModal(mode, imgSrc, sourceToSave = null) {
+  if (!imgSrc) return;
+  cropState.mode = mode === 'banner' ? 'banner' : 'avatar';
+  cropState.sourceToSave = sourceToSave;
+  cropState.canExportCanvas = true;
+  cropState.zoom = 1;
+  cropState.offX = 0;
+  cropState.offY = 0;
+
+  $cropTitle.textContent = cropState.mode === 'banner' ? 'Выберите область баннера' : 'Выберите область аватара';
+  $cropSub.textContent = 'Перетащите фото прямо внутри рамки, чтобы выбрать нужный фрагмент, и при желании приблизьте.';
+  $cropStage.className = `crop-stage ${cropState.mode === 'banner' ? 'mode-banner' : 'mode-avatar'}`;
+  $cropFrame.className = `crop-frame ${cropState.mode === 'banner' ? 'is-banner' : 'is-circle'}`;
+
+  $cropModal.hidden = false;
+
+  const stageW = $cropStage.clientWidth || (cropState.mode === 'banner' ? 560 : 340);
+  const stageH = $cropStage.clientHeight || (cropState.mode === 'banner' ? 300 : 340);
+  let frameW;
+  let frameH;
+  if (cropState.mode === 'banner') {
+    const ratio = 1280 / 376;
+    frameW = Math.round(stageW * 0.88);
+    frameH = Math.round(frameW / ratio);
+    if (frameH > stageH * 0.78) {
+      frameH = Math.round(stageH * 0.78);
+      frameW = Math.round(frameH * ratio);
+    }
+  } else {
+    const side = Math.round(Math.min(stageW, stageH) * 0.74);
+    frameW = side;
+    frameH = side;
+  }
+
+  cropState.stageW = stageW;
+  cropState.stageH = stageH;
+  cropState.frameW = frameW;
+  cropState.frameH = frameH;
+  $cropFrame.style.width = `${frameW}px`;
+  $cropFrame.style.height = `${frameH}px`;
+
+  const initLoaded = (img, allowCanvas) => {
+    cropState.imgEl = img;
+    cropState.canExportCanvas = allowCanvas;
+    cropState.natW = img.naturalWidth || 1;
+    cropState.natH = img.naturalHeight || 1;
+    cropState.baseScale = Math.max(frameW / cropState.natW, frameH / cropState.natH);
+    cropState.zoom = 1;
+    cropState.offX = 0;
+    cropState.offY = 0;
+    $cropImg.src = img.src;
+    renderCropTransform();
+  };
+
+  const probe = new Image();
+  if (/^https?:\/\//i.test(imgSrc)) probe.crossOrigin = 'anonymous';
+  probe.onload = () => initLoaded(probe, true);
+  probe.onerror = () => {
+    if (probe.crossOrigin) {
+      const fallbackImg = new Image();
+      fallbackImg.onload = () => initLoaded(fallbackImg, false);
+      fallbackImg.onerror = () => {
+        closeCropModal();
+        showToast('Не удалось открыть изображение для выбора области.');
+      };
+      fallbackImg.src = imgSrc;
+    } else {
+      closeCropModal();
+      showToast('Не удалось открыть изображение для выбора области.');
+    }
+  };
+  probe.src = imgSrc;
+}
+
+$cropStage.addEventListener('pointerdown', e => {
+  if (!cropState.imgEl) return;
+  e.preventDefault();
+  cropState.dragging = true;
+  cropState.startX = e.clientX;
+  cropState.startY = e.clientY;
+  cropState.startOffX = cropState.offX;
+  cropState.startOffY = cropState.offY;
+  $cropStage.setPointerCapture(e.pointerId);
+  $cropStage.classList.add('is-dragging');
+});
+
+$cropStage.addEventListener('pointermove', e => {
+  if (!cropState.dragging) return;
+  cropState.offX = cropState.startOffX + (e.clientX - cropState.startX);
+  cropState.offY = cropState.startOffY + (e.clientY - cropState.startY);
+  renderCropTransform();
+});
+
+const stopCropDrag = () => {
+  if (!cropState.dragging) return;
+  cropState.dragging = false;
+  $cropStage.classList.remove('is-dragging');
+};
+$cropStage.addEventListener('pointerup', stopCropDrag);
+$cropStage.addEventListener('pointercancel', stopCropDrag);
+
+$cropStage.addEventListener('wheel', e => {
+  if (!cropState.imgEl) return;
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.09 : 0.92;
+  setCropZoom(cropState.zoom * factor);
+}, { passive: false });
+
+$cropZoom.addEventListener('input', () => setCropZoom(Number($cropZoom.value) || 1));
+$cropZoomOut.addEventListener('click', () => setCropZoom(cropState.zoom - 0.15));
+$cropZoomIn.addEventListener('click', () => setCropZoom(cropState.zoom + 0.15));
+$cropReset.addEventListener('click', () => {
+  cropState.zoom = 1;
+  cropState.offX = 0;
+  cropState.offY = 0;
+  renderCropTransform();
+});
+
+$cropCancel.addEventListener('click', closeCropModal);
+$cropClose.addEventListener('click', closeCropModal);
+$cropModal.addEventListener('click', e => { if (e.target === $cropModal) closeCropModal(); });
+
+$cropApply.addEventListener('click', () => {
+  if (!cropState.imgEl) return;
+  const isBanner = cropState.mode === 'banner';
+  const totalScale = cropState.baseScale * cropState.zoom;
+  const dispW = cropState.natW * totalScale;
+  const dispH = cropState.natH * totalScale;
+  const imgLeft = cropState.stageW / 2 + cropState.offX - dispW / 2;
+  const imgTop = cropState.stageH / 2 + cropState.offY - dispH / 2;
+  const frameX = (cropState.stageW - cropState.frameW) / 2;
+  const frameY = (cropState.stageH - cropState.frameH) / 2;
+
+  const sx = (frameX - imgLeft) / totalScale;
+  const sy = (frameY - imgTop) / totalScale;
+  const sw = cropState.frameW / totalScale;
+  const sh = cropState.frameH / totalScale;
+
+  const outW = isBanner ? 1280 : 320;
+  const outH = isBanner ? 376 : 320;
+
+  let croppedUrl = null;
+  if (cropState.canExportCanvas) {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = outW;
+      canvas.height = outH;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(cropState.imgEl, sx, sy, sw, sh, 0, 0, outW, outH);
+      croppedUrl = canvas.toDataURL('image/jpeg', isBanner ? 0.82 : 0.86);
+    } catch {
+      croppedUrl = null;
+    }
+  }
+
+  if (croppedUrl) {
+    if (cropState.sourceToSave) saveCropSource(cropState.mode, cropState.sourceToSave);
+    if (isBanner) {
+      setProfilePatch({ banner: croppedUrl, bannerPos: 50, showBanner: true });
+      showToast('Область баннера сохранена!');
+    } else {
+      setProfilePatch({ avatar: croppedUrl, avatarPosX: 50, avatarPosY: 50 });
+      showToast('Область аватара сохранена!');
+    }
+  } else {
+    // Запасной вариант для внешних URL без CORS — переводим положение в проценты
+    const maxX = Math.max(0, (dispW - cropState.frameW) / 2);
+    const maxY = Math.max(0, (dispH - cropState.frameH) / 2);
+    const px = maxX > 0 ? Math.round(((maxX - cropState.offX) / (2 * maxX)) * 100) : 50;
+    const py = maxY > 0 ? Math.round(((maxY - cropState.offY) / (2 * maxY)) * 100) : 50;
+    if (isBanner) {
+      setProfilePatch({ bannerPos: py });
+      showToast('Положение баннера обновлено!');
+    } else {
+      setProfilePatch({ avatarPosX: px, avatarPosY: py });
+      showToast('Положение аватара обновлено!');
+    }
+  }
+
+  closeCropModal();
+  updateAuthUI();
+});
+
 function updateAuthUI() {
   applyAccent(userProfile.accent);
   applyDensity(userProfile.density);
@@ -791,75 +1056,50 @@ function renderAuthModal() {
   document.getElementById('pers-cancel')?.addEventListener('click', closeEditor);
   document.getElementById('pers-cancel-2')?.addEventListener('click', closeEditor);
 
-  // Загрузка аватара по клику на круглый аватар + настройка положения
+  // Загрузка аватара и интерактивный выбор области прямо в рамке
   document.getElementById('pers-avatar-file')?.addEventListener('change', async e => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file, 360, 0.84);
-      setProfilePatch({ avatar: dataUrl, avatarPosX: 50, avatarPosY: 50 });
-      updateAuthUI();
-      showToast('Аватар загружен!');
+      const srcDataUrl = await compressImageFile(file, 1000, 0.86);
+      openCropModal('avatar', srcDataUrl, srcDataUrl);
     } catch (err) {
       showToast(err.message);
     }
   });
+  document.getElementById('pers-avatar-crop')?.addEventListener('click', () => {
+    const src = getCropSource('avatar') || userProfile.avatar;
+    if (src) openCropModal('avatar', src, null);
+  });
   document.getElementById('pers-avatar-clear')?.addEventListener('click', () => {
+    clearCropSource('avatar');
     setProfilePatch({ avatar: '', avatarPosX: 50, avatarPosY: 50 });
     updateAuthUI();
     showToast('Фото аватара удалено');
   });
 
-  const applyAvatarPosLive = () => {
-    const x = Number(document.getElementById('pers-av-posx')?.value ?? 50);
-    const y = Number(document.getElementById('pers-av-posy')?.value ?? 50);
-    const xVal = document.getElementById('av-posx-val');
-    const yVal = document.getElementById('av-posy-val');
-    if (xVal) xVal.textContent = `${x}%`;
-    if (yVal) yVal.textContent = `${y}%`;
-    const pos = `${x}% ${y}%`;
-    document.querySelectorAll('#profile-avatar-xl img, .avatar-pick-circle img, #acc-avatar img').forEach(img => {
-      img.style.objectPosition = pos;
-    });
-  };
-  document.getElementById('pers-av-posx')?.addEventListener('input', applyAvatarPosLive);
-  document.getElementById('pers-av-posy')?.addEventListener('input', applyAvatarPosLive);
-  document.getElementById('pers-av-posx')?.addEventListener('change', e => setProfilePatch({ avatarPosX: Number(e.target.value) }));
-  document.getElementById('pers-av-posy')?.addEventListener('change', e => setProfilePatch({ avatarPosY: Number(e.target.value) }));
-
-  // Загрузка шапки-баннера профиля и регулировка положения
+  // Загрузка шапки-баннера профиля и интерактивный выбор области прямо в рамке
   document.getElementById('pers-banner-file')?.addEventListener('change', async e => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file, 1100, 0.78);
-      setProfilePatch({ banner: dataUrl, bannerPos: 50, showBanner: true });
-      updateAuthUI();
-      showToast('Баннер профиля обновлён!');
+      const srcDataUrl = await compressImageFile(file, 1400, 0.82);
+      openCropModal('banner', srcDataUrl, srcDataUrl);
     } catch (err) {
       showToast(err.message);
     }
   });
+  document.getElementById('pers-banner-crop')?.addEventListener('click', () => {
+    const src = getCropSource('banner') || userProfile.banner;
+    if (src) openCropModal('banner', src, null);
+  });
   document.getElementById('pers-banner-clear')?.addEventListener('click', () => {
+    clearCropSource('banner');
     setProfilePatch({ banner: '', bannerPos: 50 });
     updateAuthUI();
     showToast('Баннер сброшен');
-  });
-
-  const $posSlider = document.getElementById('pers-banner-pos');
-  $posSlider?.addEventListener('input', () => {
-    const pos = Number($posSlider.value);
-    const valEl = document.getElementById('banner-pos-val');
-    if (valEl) valEl.textContent = `${pos}%`;
-    const hero = document.getElementById('profile-hero-banner');
-    if (hero) hero.style.backgroundPosition = `center ${pos}%`;
-    const mini = $authBody.querySelector('.banner-mini-prev');
-    if (mini) mini.style.backgroundPosition = `center ${pos}%`;
-  });
-  $posSlider?.addEventListener('change', () => {
-    setProfilePatch({ bannerPos: Number($posSlider.value) });
   });
 
   // Видимость блоков и картинок в профиле — переключаем на месте с фиксацией позиции без дёрганья!
@@ -1503,7 +1743,8 @@ $charModal.addEventListener('click', e => { if (e.target === $charModal) closeCh
 $cBody.addEventListener('click', e => {
   const avBtn = e.target.closest('[data-set-char-avatar]');
   if (!avBtn) return;
-  setProfilePatch({ avatar: avBtn.dataset.setCharAvatar });
+  clearCropSource('avatar');
+  setProfilePatch({ avatar: avBtn.dataset.setCharAvatar, avatarPosX: 50, avatarPosY: 50 });
   updateAuthUI();
   showToast('Персонаж установлен на аватар профиля!');
 });
@@ -1635,11 +1876,12 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.key === 'Escape') {
+    if (!$cropModal.hidden) return closeCropModal();
     if (!$authModal.hidden) return closeAuthModal();
     if (!$charModal.hidden) return closeCharacterModal();
     if (!$modal.hidden) return closeModal(true);
   }
-  if (e.key === '/' && $modal.hidden && $authModal.hidden && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+  if (e.key === '/' && $modal.hidden && $authModal.hidden && $cropModal.hidden && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
     e.preventDefault();
     $q.focus();
   }

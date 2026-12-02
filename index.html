@@ -11,7 +11,7 @@
   <title>АниНовинки — русский каталог аниме</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/styles.css?v=13">
+  <link rel="stylesheet" href="css/styles.css?v=14">
 </head>
 <body>
 <a class="skip" href="#main">Перейти к каталогу</a>
@@ -70,10 +70,23 @@
 
     <div class="toolbar-right">
       <div class="view-switcher" id="view-switcher" role="group" aria-label="Вид отображения каталога">
-        <button type="button" class="view-btn active" data-layout="normal" title="Обычная сетка" aria-label="Обычная сетка">⊞</button>
-        <button type="button" class="view-btn" data-layout="compact" title="Компактная сетка" aria-label="Компактная сетка">▦</button>
-        <button type="button" class="view-btn" data-layout="large" title="Крупные карточки" aria-label="Крупные карточки">▣</button>
-        <button type="button" class="view-btn" data-layout="list" title="Вид списком" aria-label="Вид списком">☰</button>
+        <button type="button" class="view-btn active" data-layout="normal" aria-pressed="true">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <rect x="1" y="1" width="6" height="6" rx="1.5"></rect>
+            <rect x="9" y="1" width="6" height="6" rx="1.5"></rect>
+            <rect x="1" y="9" width="6" height="6" rx="1.5"></rect>
+            <rect x="9" y="9" width="6" height="6" rx="1.5"></rect>
+          </svg>
+          <span>Сетка</span>
+        </button>
+        <button type="button" class="view-btn" data-layout="list" aria-pressed="false">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <rect x="1" y="2" width="14" height="2.4" rx="1"></rect>
+            <rect x="1" y="6.8" width="14" height="2.4" rx="1"></rect>
+            <rect x="1" y="11.6" width="14" height="2.4" rx="1"></rect>
+          </svg>
+          <span>Список</span>
+        </button>
       </div>
 
       <div class="toolbar-actions" id="filters-controls">
@@ -254,9 +267,39 @@
   <button class="circle-btn lb-nav lb-next" id="lb-next" type="button" aria-label="Следующий кадр">›</button>
 </div>
 
+<!-- Интерактивный выбор области фото (аватар / баннер) -->
+<div class="modal crop-modal" id="crop-modal" hidden>
+  <div class="crop-sheet" role="dialog" aria-modal="true" aria-labelledby="crop-title">
+    <div class="crop-head">
+      <div>
+        <h3 id="crop-title">Выберите область</h3>
+        <p class="crop-sub" id="crop-sub">Перетащите фото прямо внутри рамки и настройте масштаб колёсиком или ползунком</p>
+      </div>
+      <button class="circle-btn" id="crop-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="crop-stage" id="crop-stage">
+      <img id="crop-img" src="" alt="Выбор области" draggable="false">
+      <div class="crop-frame" id="crop-frame" aria-hidden="true">
+        <span class="crop-grid-lines"></span>
+      </div>
+    </div>
+    <div class="crop-controls">
+      <button type="button" class="mini-btn" id="crop-zoom-out" aria-label="Уменьшить">−</button>
+      <input type="range" id="crop-zoom" min="1" max="3" step="0.01" value="1" aria-label="Масштаб">
+      <button type="button" class="mini-btn" id="crop-zoom-in" aria-label="Увеличить">+</button>
+      <span class="crop-zoom-val" id="crop-zoom-val">100%</span>
+      <button type="button" class="link-btn" id="crop-reset">Сбросить</button>
+    </div>
+    <div class="crop-actions">
+      <button type="button" class="btn-secondary" id="crop-cancel">Отмена</button>
+      <button type="button" class="btn-primary" id="crop-apply">Применить</button>
+    </div>
+  </div>
+</div>
+
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=13"></script>
+<script type="module" src="js/app.js?v=14"></script>
 </body>
 </html>

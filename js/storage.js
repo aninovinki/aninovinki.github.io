@@ -1,4 +1,4 @@
-import { LIST_STATUS_MAP } from './constants.js?v=13';
+import { LIST_STATUS_MAP } from './constants.js?v=14';
 
 const LIST_KEY = 'aninovinki_mylist_v2';
 const PROFILE_KEY = 'aninovinki_profile_v1';
@@ -326,4 +326,21 @@ export function mergeRemoteProfile(remote) {
     return true;
   }
   return false;
+}
+
+// Локальный кэш исходников фото (не уходит в Firestore), чтобы «Выбрать область» всегда открывало полное фото
+const CROP_SRC_KEY = 'aninovinki_crop_src_v1';
+export function getCropSource(type) {
+  const all = readJSON(CROP_SRC_KEY, {}) || {};
+  return all[type] || '';
+}
+export function saveCropSource(type, dataUrl) {
+  const all = readJSON(CROP_SRC_KEY, {}) || {};
+  all[type] = dataUrl;
+  writeJSON(CROP_SRC_KEY, all);
+}
+export function clearCropSource(type) {
+  const all = readJSON(CROP_SRC_KEY, {}) || {};
+  delete all[type];
+  writeJSON(CROP_SRC_KEY, all);
 }
