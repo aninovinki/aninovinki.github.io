@@ -2,11 +2,11 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=57';
+} from './constants.js?v=58';
 import {
   formatDate, formatDescription, formatSeasonStr, normalizeUrl,
   expandSearchCandidates, fuzzyTitleScore,
-} from './utils.js?v=57';
+} from './utils.js?v=58';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -752,14 +752,23 @@ function normalizeAlMangaCard(m) {
   };
 }
 
-function extractShikiCreators(personRoles = []) {
+const REL_DENY = new Set(['other', 'character', 'OTHER', 'CHARACTER']);
+
+function isAuthorRole(role, isRead) {
+  const x = String(role || '').trim().toLowerCase();
+  if (x.startsWith('original creator') || x === 'author' || x === 'original story') return true;
+  if (isRead) return x === 'story' || x === 'story & art' || x === 'art' || x.startsWith('story &');
+  return false;
+}
+
+function extractShikiCreators(personRoles = [], isRead = false) {
   const authors = [];
   const directors = [];
   for (const r of personRoles || []) {
     const name = r?.person?.russian || r?.person?.name;
     if (!name) continue;
     const roles = (r.rolesEn || []).map(x => String(x).toLowerCase());
-    if (roles.some(x => x.includes('original creator') || x.includes('story') || x === 'art' || x.includes('author'))) {
+    if (roles.some(x => isAuthorRole(x, isRead))) {
       if (!authors.includes(name)) authors.push(name);
     }
     if (roles.some(x => x === 'director' || x === 'chief director')) {
@@ -769,14 +778,14 @@ function extractShikiCreators(personRoles = []) {
   return { authors: authors.slice(0, 3), directors: directors.slice(0, 2) };
 }
 
-function extractAlCreators(edges = []) {
+function extractAlCreators(edges = [], isRead = false) {
   const authors = [];
   const directors = [];
   for (const e of edges || []) {
     const name = e?.node?.name?.full;
     if (!name) continue;
     const role = String(e.role || '').toLowerCase();
-    if (role.includes('original creator') || role.includes('story') || role === 'art' || role.includes('author')) {
+    if (isAuthorRole(role, isRead)) {
       if (!authors.includes(name)) authors.push(name);
     }
     if (role === 'director' || role === 'chief director') {
@@ -816,6 +825,7 @@ function dateSortValue(dateObj, seasonStr = null, seasonObj = null, seasonYear =
 
 function mapShikiRelatedList(rawList = []) {
   return (rawList || [])
+    .filter(r => !REL_DENY.has(r.relationKind))
     .map(r => {
       if (r.anime?.id) {
         return {
@@ -859,7 +869,7 @@ function mapShikiRelatedList(rawList = []) {
 
 function mapAlRelatedList(edges = []) {
   return (edges || [])
-    .filter(e => e.node?.id && (e.node.type === 'ANIME' || e.node.type === 'MANGA'))
+    .filter(e => e.node?.id && (e.node.type === 'ANIME' || e.node.type === 'MANGA') && !REL_DENY.has(e.relationType))
     .map(e => {
       const isAnime = e.node.type === 'ANIME';
       const isRanobe = !isAnime && e.node.format === 'NOVEL';
@@ -961,7 +971,7 @@ function normalizeShikiMangaDetail(m) {
     airedRu: formatDate(m.airedOn),
     ratingRu: null,
     studios: (m.publishers || []).map(p => p.name),
-    ...extractShikiCreators(m.personRoles),
+    ...extractShikiCreators(m.personRoles, true),
     genres: (m.genres || []).map(g => ({ id: g.id, ru: g.russian })),
     descriptionHtml: formatDescription(m.description),
     externalUrl: normalizeUrl(m.url) || `https://shikimori.io/mangas/${encodeURIComponent(m.id)}`,
@@ -998,7 +1008,7 @@ function normalizeAlMangaDetail(m) {
     airedRu: formatDate(m.startDate),
     ratingRu: null,
     studios: [],
-    ...extractAlCreators(m.staff?.edges),
+    ...extractAlCreators(m.staff?.edges, true),
     genres: (m.genres || []).map(g => ({ id: g, ru: AL_GENRE_RU[g] || g })),
     descriptionHtml: formatDescription(m.description),
     externalUrl: normalizeUrl(m.siteUrl) || `https://anilist.co/manga/${encodeURIComponent(m.id)}`,

@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=57';
-import { esc } from './utils.js?v=57';
+} from './constants.js?v=58';
+import { esc } from './utils.js?v=58';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote,
@@ -10,23 +10,23 @@ import {
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=57';
+} from './storage.js?v=58';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=57';
+} from './api.js?v=58';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=57';
+} from './ui.js?v=58';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=57';
+} from './auth.js?v=58';
 
 // --- Состояние приложения ---
 const state = {
@@ -1560,7 +1560,9 @@ function computeUserStats(mediaFilter = 'all') {
       if (name) genreCounts.set(name, (genreCounts.get(name) || 0) + 1);
     }
   }
-  const topGenres = [...genreCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
+  const topGenres = [...genreCounts.entries()]
+    .sort((a, b) => (b[1] - a[1]) || String(a[0]).localeCompare(String(b[0]), 'ru'))
+    .slice(0, 40);
   const all = [...entries].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
 
   return {
@@ -3262,6 +3264,14 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
     $mBody.innerHTML = renderModalFull(detail);
     wireModalTracker(detail);
 
+    // Дозаполняем полный список жанров и поджанров в записи списка — для точной статистики в профиле
+    {
+      const ent = getListEntry(detail.key);
+      if (ent && Array.isArray(detail.genres) && detail.genres.length > (ent.genres?.length || 0)) {
+        ent.genres = detail.genres.map(g => ({ id: g.id, ru: g.ru }));
+        persistList(true);
+      }
+    }
     // Если у тайтла нет широкоформатного HD-баннера (Shikimori) — тихо подтягиваем официальный HD-баннер с AniList!
     if (!detail.banner && detail.malId) {
       fetchHdBannerByMalId(detail.malId, detIsRead, modalController.signal).then(hdBanner => {
