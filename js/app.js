@@ -1,31 +1,31 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=44';
-import { esc } from './utils.js?v=44';
+} from './constants.js?v=45';
+import { esc } from './utils.js?v=45';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=44';
+} from './storage.js?v=45';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=44';
+} from './api.js?v=45';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=44';
+} from './ui.js?v=45';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=44';
+} from './auth.js?v=45';
 
 // --- Состояние приложения ---
 const state = {
@@ -3554,7 +3554,6 @@ $mBody.addEventListener('click', e => {
 });
 
 document.getElementById('close').addEventListener('click', () => closeModal(true));
-document.getElementById('close-top').addEventListener('click', () => closeModal(true));
 $modal.addEventListener('click', e => { if (e.target === $modal) closeModal(true); });
 
 document.addEventListener('keydown', e => {
@@ -3754,28 +3753,6 @@ function fmtAdminDate(ts) {
   }
 }
 
-function buildAdminRulesSnippet() {
-  const email = authState.user?.email || 'ваш_админ_email@gmail.com';
-  return `rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    function isAdmin() {
-      return request.auth != null && request.auth.token.email == '${email}';
-    }
-    match /users/{userId} {
-      allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
-      allow write: if request.auth != null && request.auth.uid == userId;
-    }
-    match /feedback/{docId} {
-      allow create: if request.resource.data.text is string
-        && request.resource.data.text.size() >= 3
-        && request.resource.data.text.size() <= 1200;
-      allow read, update, delete: if isAdmin();
-    }
-  }
-}`;
-}
-
 async function loadAdminData() {
   if (!authState.isAdmin) return;
   adminState.loading = true;
@@ -3814,20 +3791,11 @@ function renderAdminBody() {
   }
 
   if (adminState.error) {
-    const snippet = buildAdminRulesSnippet();
     $adminBody.innerHTML = `
-      <div class="admin-rules-box">
-        <strong>${esc(adminState.error)}</strong>
-        ${adminState.permDenied ? `
-          <p class="util-note">Откройте правила базы данных в консоли проекта, вставьте правила ниже и нажмите «Опубликовать» — после этого письма и список пользователей заработают мгновенно.</p>
-          <pre class="admin-rules-code">${esc(snippet)}</pre>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn-primary" id="admin-copy-rules">Скопировать правила</button>
-            <a class="btn-secondary" href="https://console.firebase.google.com/project/aninovinki-cb5ef/firestore/rules" target="_blank" rel="noopener noreferrer">Открыть правила базы ↗</a>
-          </div>
-        ` : `<button type="button" class="btn-primary" id="admin-retry-btn">Повторить</button>`}
+      <div class="history-empty">
+        <p style="margin:0 0 12px">${esc(adminState.error)}</p>
+        <button type="button" class="btn-primary" id="admin-retry-btn">Обновить</button>
       </div>`;
-    document.getElementById('admin-copy-rules')?.addEventListener('click', () => copyTextWithToast(snippet));
     document.getElementById('admin-retry-btn')?.addEventListener('click', loadAdminData);
     return;
   }
