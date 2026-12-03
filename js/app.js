@@ -1,31 +1,31 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=46';
-import { esc } from './utils.js?v=46';
+} from './constants.js?v=47';
+import { esc } from './utils.js?v=47';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=46';
+} from './storage.js?v=47';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=46';
+} from './api.js?v=47';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=46';
+} from './ui.js?v=47';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=46';
+} from './auth.js?v=47';
 
 // --- Состояние приложения ---
 const state = {
@@ -3864,7 +3864,11 @@ function renderAdminBody() {
   const activeWeek = users.filter(u => u.updatedAt >= weekAgo).length;
   const q = adminState.userQuery.trim().toLowerCase();
   const filteredUsers = q
-    ? users.filter(u => u.nickname.toLowerCase().includes(q) || u.uid.toLowerCase().includes(q))
+    ? users.filter(u =>
+      u.nickname.toLowerCase().includes(q)
+      || (u.email || '').toLowerCase().includes(q)
+      || u.uid.toLowerCase().includes(q)
+    )
     : users;
 
   $adminBody.innerHTML = `
@@ -3875,7 +3879,7 @@ function renderAdminBody() {
       <div class="admin-stat-box"><strong>${totalFavs}</strong><span>В «Любимом»</span></div>
     </div>
     <div class="admin-filters-bar">
-      <input type="search" class="admin-search-input" id="admin-user-search" placeholder="Поиск по нику…" value="${esc(adminState.userQuery)}">
+      <input type="search" class="admin-search-input" id="admin-user-search" placeholder="Поиск по нику или почте…" value="${esc(adminState.userQuery)}">
       <span class="util-note">Показано: ${filteredUsers.length} из ${users.length}</span>
     </div>
     ${filteredUsers.length ? filteredUsers.map(u => {
@@ -3886,7 +3890,7 @@ function renderAdminBody() {
             <div class="admin-user-av">${u.avatar && /^https?:|^data:image\//.test(u.avatar) ? `<img src="${esc(u.avatar)}" alt="">` : esc(letter)}</div>
             <div>
               <strong>${esc(u.nickname)}</strong>
-              <div class="util-note">${u.bio ? `${esc(u.bio)} · ` : ''}Обновлён: ${esc(fmtAdminDate(u.updatedAt))}</div>
+              <div class="util-note">${u.email ? `${esc(u.email)} · ` : ''}Обновлён: ${esc(fmtAdminDate(u.updatedAt))}</div>
             </div>
           </div>
           <div class="admin-card-meta">

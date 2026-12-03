@@ -1,8 +1,8 @@
-import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=46';
+import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=47';
 import {
   userList, mergeRemoteList, onListChange,
   userProfile, mergeRemoteProfile, onProfileChange,
-} from './storage.js?v=46';
+} from './storage.js?v=47';
 
 const FB_VER = '11.0.2';
 const FB_BASE = `https://www.gstatic.com/firebasejs/${FB_VER}`;
@@ -99,15 +99,16 @@ function sanitizeForFirestore(val) {
 function buildSafeCloudPayload() {
   const items = sanitizeForFirestore(userList);
   const profile = sanitizeForFirestore(userProfile);
-  let payload = { items, profile, updatedAt: Date.now() };
+  const email = currentUser?.email || '';
+  let payload = { items, profile, email, updatedAt: Date.now() };
   // Защита от лимита документа Firestore (1 МБ): если баннер/аватар переполняют документ — убираем тяжёлую картинку из облака
   if (JSON.stringify(payload).length > 860000 && profile.banner) {
     profile.banner = '';
-    payload = { items, profile, updatedAt: Date.now() };
+    payload = { items, profile, email, updatedAt: Date.now() };
   }
   if (JSON.stringify(payload).length > 860000 && profile.avatar && profile.avatar.startsWith('data:')) {
     profile.avatar = '';
-    payload = { items, profile, updatedAt: Date.now() };
+    payload = { items, profile, email, updatedAt: Date.now() };
   }
   return payload;
 }
@@ -352,6 +353,7 @@ export async function fetchAdminUsers() {
     const p = v.profile && typeof v.profile === 'object' ? v.profile : {};
     rows.push({
       uid: d.id,
+      email: typeof v.email === 'string' ? v.email : '',
       nickname: p.nickname || 'Без ника',
       bio: p.bio || '',
       avatar: p.avatar || '',
