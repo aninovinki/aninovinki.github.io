@@ -2,8 +2,8 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=48';
-import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=48';
+} from './constants.js?v=49';
+import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=49';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -459,7 +459,7 @@ function normalizeKitsuCard(raw, media = 'anime', gMap = new Map()) {
   const isRead = isReadMedia(media);
   const sub = String(a.subtype || '').toLowerCase();
   const detectedMt = isRead
-    ? (sub === 'manhwa' ? 'manhwa' : sub === 'manhua' ? 'manhua' : media)
+    ? (sub === 'novel' ? 'ranobe' : sub === 'manhwa' ? 'manhwa' : sub === 'manhua' ? 'manhua' : media)
     : 'anime';
   const titleEn = a.titles?.en || a.titles?.en_jp || a.canonicalTitle || 'Untitled';
   const orig = a.titles?.en_jp && a.titles.en_jp !== titleEn ? a.titles.en_jp : (a.titles?.ja_jp || '');
@@ -560,7 +560,8 @@ function buildKitsuQuery(params, limit = 20) {
     else { q.set('sort', '-userCount'); }
   }
   if (isRead) {
-    if (media === 'manhwa') q.set('filter[subtype]', 'manhwa');
+    if (media === 'ranobe') q.set('filter[subtype]', 'novel');
+    else if (media === 'manhwa') q.set('filter[subtype]', 'manhwa');
     else if (media === 'manhua') q.set('filter[subtype]', 'manhua');
     else if (params.kind === 'one_shot') q.set('filter[subtype]', 'oneshot');
     else if (params.kind === 'light_novel') q.set('filter[subtype]', 'novel');
@@ -631,7 +632,7 @@ function normalizeShikiMangaCard(m) {
   const id = String(m.id);
   const titleRu = m.russian || m.name || 'Без названия';
   const titleEn = m.name || m.russian || 'Untitled';
-  const mediaType = m.kind === 'manhwa' ? 'manhwa' : m.kind === 'manhua' ? 'manhua' : 'manga';
+  const mediaType = (m.kind === 'light_novel' || m.kind === 'novel') ? 'ranobe' : m.kind === 'manhwa' ? 'manhwa' : m.kind === 'manhua' ? 'manhua' : 'manga';
   return {
     key: `manga:${id}`,
     mediaType,
@@ -696,12 +697,13 @@ function normalizeAlMangaCard(m) {
   const malId = m.idMal ? String(m.idMal) : null;
   const alId = String(m.id);
   const titleEn = m.title.english || m.title.romaji || m.title.native || 'Untitled';
-  const isManhwa = m.countryOfOrigin === 'KR';
-  const isManhua = m.countryOfOrigin === 'CN' || m.countryOfOrigin === 'TW';
-  const formatRu = isManhwa ? 'Манхва' : isManhua ? 'Маньхуа' : (RU_FORMAT[m.format] || 'Манга');
+  const isRanobe = m.format === 'NOVEL';
+  const isManhwa = !isRanobe && m.countryOfOrigin === 'KR';
+  const isManhua = !isRanobe && (m.countryOfOrigin === 'CN' || m.countryOfOrigin === 'TW');
+  const formatRu = isRanobe ? 'Ранобэ' : isManhwa ? 'Манхва' : isManhua ? 'Маньхуа' : (RU_FORMAT[m.format] || 'Манга');
   return {
     key: malId ? `manga:${malId}` : `al-manga:${alId}`,
-    mediaType: isManhwa ? 'manhwa' : isManhua ? 'manhua' : 'manga',
+    mediaType: isRanobe ? 'ranobe' : isManhwa ? 'manhwa' : isManhua ? 'manhua' : 'manga',
     malId,
     shikiId: malId,
     alId,
@@ -810,7 +812,7 @@ function normalizeShikiMangaDetail(m) {
       if (r.manga?.id) {
         return {
           source: 'shiki',
-          mediaType: r.manga.kind === 'manhwa' ? 'manhwa' : r.manga.kind === 'manhua' ? 'manhua' : 'manga',
+          mediaType: (r.manga.kind === 'light_novel' || r.manga.kind === 'novel') ? 'ranobe' : r.manga.kind === 'manhwa' ? 'manhwa' : r.manga.kind === 'manhua' ? 'manhua' : 'manga',
           id: String(r.manga.id),
           relationKind: r.relationKind,
           relationRu: r.relationText || RU_RELATION[r.relationKind] || 'Связанное',
@@ -996,16 +998,20 @@ function buildAlVars(params, perPage = PER_PAGE) {
     Object.assign(vars, views[params.view].al);
   }
   if (isRead) {
-    if (media === 'manhwa') {
+    if (media === 'ranobe') {
+      vars.format = 'NOVEL';
+    } else if (media === 'manhwa') {
       vars.country = 'KR';
     } else if (media === 'manhua' || params.kind === 'manhua') {
       vars.country = 'CN';
     } else if (!params.kind || params.kind === 'manga' || params.kind === 'one_shot') {
       vars.country = 'JP';
     }
-    if (params.kind === 'one_shot') vars.format = 'ONE_SHOT';
-    else if (params.kind === 'light_novel') vars.format = 'NOVEL';
-    else if (params.kind === 'manga') vars.format = 'MANGA';
+    if (media !== 'ranobe') {
+      if (params.kind === 'one_shot') vars.format = 'ONE_SHOT';
+      else if (params.kind === 'light_novel') vars.format = 'NOVEL';
+      else if (params.kind === 'manga') vars.format = 'MANGA';
+    }
   }
   if (params.genre) {
     const list = isRead ? MANGA_GENRES : GENRES;
@@ -1040,6 +1046,7 @@ function buildAlVars(params, perPage = PER_PAGE) {
 }
 
 function getShikiMangaKind(params) {
+  if (params.media === 'ranobe') return 'light_novel,novel';
   if (params.media === 'manhwa') return 'manhwa';
   if (params.media === 'manhua') return 'manhua';
   if (params.kind) return params.kind;
@@ -1210,7 +1217,9 @@ export async function fetchSchedule(source, signal) {
 export async function fetchRandomAnime(params, signal) {
   const media = params.media || 'anime';
   const isRead = isReadMedia(media);
-  const emptyMsg = media === 'manhwa'
+  const emptyMsg = media === 'ranobe'
+    ? 'Не нашлось ранобэ под текущие фильтры. Попробуйте смягчить условия.'
+    : media === 'manhwa'
     ? 'Не нашлось манхвы под текущие фильтры. Попробуйте смягчить условия.'
     : media === 'manhua'
     ? 'Не нашлось маньхуа под текущие фильтры. Попробуйте смягчить условия.'

@@ -339,14 +339,56 @@ export const MANHUA_VIEWS = {
   },
 };
 
+export const RANOBE_VIEWS = {
+  ongoing: {
+    label: 'Выходит сейчас',
+    sub: 'Популярные ранобэ и новеллы, выходящие прямо сейчас',
+    shiki: { status: 'ongoing', order: 'popularity' },
+    al: { status: 'RELEASING', sort: ['POPULARITY_DESC'] },
+  },
+  top: {
+    label: 'Топ рейтинга',
+    sub: 'Лучшие ранобэ и новеллы по оценкам читателей',
+    shiki: { order: 'ranked' },
+    al: { sort: ['SCORE_DESC'] },
+  },
+  popular: {
+    label: 'Популярное',
+    sub: 'Главные хиты среди ранобэ и веб-новелл',
+    shiki: { order: 'popularity' },
+    al: { sort: ['TRENDING_DESC'] },
+  },
+  released: {
+    label: 'Завершённые',
+    sub: 'Полностью завершённые ранобэ и новеллы',
+    shiki: { status: 'released', order: 'popularity' },
+    al: { status: 'FINISHED', sort: ['POPULARITY_DESC'] },
+  },
+  anons: {
+    label: 'Анонсы',
+    sub: 'Предстоящие релизы ранобэ',
+    shiki: { status: 'anons', order: 'popularity' },
+    al: { status: 'NOT_YET_RELEASED', sort: ['POPULARITY_DESC'] },
+  },
+  foryou: {
+    label: 'Для вас',
+    sub: 'Персональные рекомендации ранобэ по вашим вкусам',
+  },
+  mylist: {
+    label: 'Мои списки',
+    sub: 'Ваша коллекция ранобэ, прогресс чтения и оценки',
+  },
+};
+
 export function isReadMedia(media) {
-  return media === 'manga' || media === 'manhwa' || media === 'manhua';
+  return media === 'manga' || media === 'manhwa' || media === 'manhua' || media === 'ranobe';
 }
 
 export function getViewsForMedia(media = 'anime') {
   if (media === 'manga') return MANGA_VIEWS;
   if (media === 'manhwa') return MANHWA_VIEWS;
   if (media === 'manhua') return MANHUA_VIEWS;
+  if (media === 'ranobe') return RANOBE_VIEWS;
   return VIEWS;
 }
 
@@ -355,4 +397,5 @@ export const MEDIA_SECTIONS = {
   manga:  { id: 'manga',  label: 'Манга',   sub: 'Манга',   searchPh: 'Поиск манги…',   randomTitle: 'Открыть случайную мангу' },
   manhwa: { id: 'manhwa', label: 'Манхва',  sub: 'Манхва',  searchPh: 'Поиск манхвы…',  randomTitle: 'Открыть случайную манхву' },
   manhua: { id: 'manhua', label: 'Маньхуа', sub: 'Маньхуа', searchPh: 'Поиск маньхуа…', randomTitle: 'Открыть случайную маньхуа' },
+  ranobe: { id: 'ranobe', label: 'Ранобэ',  sub: 'Ранобэ',  searchPh: 'Поиск ранобэ…',  randomTitle: 'Открыть случайное ранобэ' },
 };

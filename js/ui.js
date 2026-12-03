@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=48';
+} from './constants.js?v=49';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=48';
-import { getListEntry } from './storage.js?v=48';
+} from './utils.js?v=49';
+import { getListEntry } from './storage.js?v=49';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -339,13 +339,13 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
     const activeMedia = profileFilter?.media || 'all';
     const activeGenre = profileFilter?.genre || '';
     const activeStatus = profileFilter?.status || '';
-    const mediaCounts = stats.mediaCounts || { all: allItems.length, anime: 0, manga: 0, manhwa: 0, manhua: 0 };
+    const mediaCounts = stats.mediaCounts || { all: allItems.length, anime: 0, manga: 0, manhwa: 0, manhua: 0, ranobe: 0 };
     const isReadTab = isReadMedia(activeMedia);
-    const hasMixed = activeMedia === 'all' && (mediaCounts.manga + mediaCounts.manhwa + mediaCounts.manhua > 0) && mediaCounts.anime > 0;
+    const hasMixed = activeMedia === 'all' && ((mediaCounts.manga || 0) + (mediaCounts.manhwa || 0) + (mediaCounts.manhua || 0) + (mediaCounts.ranobe || 0) > 0) && mediaCounts.anime > 0;
     const watchLbl = isReadTab ? 'Читаю' : hasMixed ? 'В процессе' : 'Смотрю';
     const doneLbl = isReadTab ? 'Прочитано' : hasMixed ? 'Завершено' : 'Просмотрено';
     const epLbl = isReadTab ? 'Глав прочитано' : hasMixed ? 'Серий и глав' : 'Серий просмотрено';
-    const secNames = { all: 'Все', anime: 'Аниме', manga: 'Манга', manhwa: 'Манхва', manhua: 'Маньхуа' };
+    const secNames = { all: 'Все', anime: 'Аниме', manga: 'Манга', manhwa: 'Манхва', manhua: 'Маньхуа', ranobe: 'Ранобэ' };
 
     const bannerPos = Number.isFinite(Number(profile?.bannerPos)) ? Number(profile.bannerPos) : 50;
     const showBanner = profile?.showBanner !== false;
@@ -434,7 +434,7 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
           ${editingProfile ? renderProfileEditDrawer(profile, u) : ''}
 
           <div class="profile-media-bar" role="tablist" aria-label="Раздел профиля">
-            ${['all', 'anime', 'manga', 'manhwa', 'manhua'].map(m => `
+            ${['all', 'anime', 'manga', 'manhwa', 'manhua', 'ranobe'].map(m => `
               <button type="button" class="subtab" role="tab" data-profile-media="${m}" aria-selected="${activeMedia === m}">
                 ${esc(secNames[m])} <span class="cnt">${mediaCounts[m] || 0}</span>
               </button>`).join('')}

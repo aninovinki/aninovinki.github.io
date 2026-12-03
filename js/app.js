@@ -1,31 +1,31 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=48';
-import { esc } from './utils.js?v=48';
+} from './constants.js?v=49';
+import { esc } from './utils.js?v=49';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=48';
+} from './storage.js?v=49';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=48';
+} from './api.js?v=49';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=48';
+} from './ui.js?v=49';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=48';
+} from './auth.js?v=49';
 
 // --- Состояние приложения ---
 const state = {
@@ -444,7 +444,7 @@ function populateSeasons() {
 
 function populateKindFilter() {
   const isAnime = state.media === 'anime';
-  const hideKind = state.media === 'manhwa' || state.media === 'manhua';
+  const hideKind = state.media === 'manhwa' || state.media === 'manhua' || state.media === 'ranobe';
   if ($filterFieldSeason) $filterFieldSeason.hidden = !isAnime;
   if ($filterFieldRating) $filterFieldRating.hidden = !isAnime;
   if ($filterFieldKind) $filterFieldKind.hidden = hideKind;
@@ -463,7 +463,7 @@ function populateKindFilter() {
       <option value="one_shot">Ваншот</option>
       <option value="light_novel">Ранобэ</option>`;
   } else {
-    $fKind.innerHTML = `<option value="">${state.media === 'manhua' ? 'Китайская маньхуа' : 'Корейская манхва'}</option>`;
+    $fKind.innerHTML = `<option value="">${state.media === 'ranobe' ? 'Ранобэ и новеллы' : state.media === 'manhua' ? 'Китайская маньхуа' : 'Корейская манхва'}</option>`;
   }
   $fKind.value = state.kind;
 }
@@ -481,7 +481,7 @@ function renderMediaUI() {
   populateKindFilter();
 }
 
-const MEDIA_ORDER = ['anime', 'manga', 'manhwa', 'manhua'];
+const MEDIA_ORDER = ['anime', 'manga', 'manhwa', 'manhua', 'ranobe'];
 let pendingGridMotion = null; // { type: 'flip'|'wave'|'fan'|'scatter'|'vortex', dir: 'next'|'prev' }
 let tabSwitchCounter = 0;
 let flipCleanupTimer = null;
@@ -916,7 +916,7 @@ function updateHeading() {
   $fReset.hidden = activeCount === 0;
 
   if (state.search) {
-    const secName = state.media === 'manhwa' ? 'манхвы' : state.media === 'manhua' ? 'маньхуа' : state.media === 'manga' ? 'манги' : 'каталогу';
+    const secName = state.media === 'ranobe' ? 'ранобэ' : state.media === 'manhwa' ? 'манхвы' : state.media === 'manhua' ? 'маньхуа' : state.media === 'manga' ? 'манги' : 'каталогу';
     $head.textContent = `Поиск: «${state.search}»`;
     $headSub.textContent = `Результаты поиска по ${secName}`;
   } else {
@@ -950,7 +950,7 @@ function renderMyList() {
   filtered.forEach(it => cardIndex.set(it.key, it));
 
   const isRead = isReadMedia(state.media);
-  const itemWord = state.media === 'manhwa' ? 'манхву' : state.media === 'manhua' ? 'маньхуа' : state.media === 'manga' ? 'мангу' : 'аниме';
+  const itemWord = state.media === 'ranobe' ? 'ранобэ' : state.media === 'manhwa' ? 'манхву' : state.media === 'manhua' ? 'маньхуа' : state.media === 'manga' ? 'мангу' : 'аниме';
   if (!filtered.length) {
     $grid.innerHTML = '';
     const emptyMsg = all.length === 0
@@ -1512,7 +1512,7 @@ function formatSpentTime(totalMins) {
 
 function computeUserStats(mediaFilter = 'all') {
   const allEntries = Object.values(userList);
-  const mediaCounts = { all: allEntries.length, anime: 0, manga: 0, manhwa: 0, manhua: 0 };
+  const mediaCounts = { all: allEntries.length, anime: 0, manga: 0, manhwa: 0, manhua: 0, ranobe: 0 };
   for (const e of allEntries) {
     const mt = e.mediaType || 'anime';
     mediaCounts[mt] = (mediaCounts[mt] || 0) + 1;
@@ -2276,8 +2276,8 @@ onCloudListSynced(() => {
 });
 
 // --- Поделиться своими списками по короткой ссылке (#share=...) ---
-const MEDIA_TO_CODE = { anime: 'a', manga: 'm', manhwa: 'w', manhua: 'c' };
-const CODE_TO_MEDIA = { a: 'anime', m: 'manga', w: 'manhwa', c: 'manhua' };
+const MEDIA_TO_CODE = { anime: 'a', manga: 'm', manhwa: 'w', manhua: 'c', ranobe: 'r' };
+const CODE_TO_MEDIA = { a: 'anime', m: 'manga', w: 'manhwa', c: 'manhua', r: 'ranobe' };
 const ST_TO_CODE = { watching: 'w', planned: 'p', completed: 'c', on_hold: 'h', dropped: 'd' };
 const CODE_TO_ST = { w: 'watching', p: 'planned', c: 'completed', h: 'on_hold', d: 'dropped' };
 
@@ -2470,7 +2470,7 @@ $shikiForm?.addEventListener('submit', async e => {
       $shikiStatus.textContent = `У пользователя «${res.nickname}» пока нет открытых записей в списках Shikimori.`;
       return;
     }
-    const counts = { anime: 0, manga: 0, manhwa: 0, manhua: 0 };
+    const counts = { anime: 0, manga: 0, manhwa: 0, manhua: 0, ranobe: 0 };
     for (const row of res.items) {
       setListEntry(row.card, {
         listStatus: row.listStatus,
@@ -2488,6 +2488,7 @@ $shikiForm?.addEventListener('submit', async e => {
       counts.manga ? `Манга: ${counts.manga}` : '',
       counts.manhwa ? `Манхва: ${counts.manhwa}` : '',
       counts.manhua ? `Маньхуа: ${counts.manhua}` : '',
+      counts.ranobe ? `Ранобэ: ${counts.ranobe}` : '',
     ].filter(Boolean).join(', ');
     $shikiStatus.className = 'util-status ok';
     $shikiStatus.textContent = `Готово! Загружено ${res.items.length} тайтлов (${parts}).`;
@@ -2571,7 +2572,7 @@ const sharedViewState = {
 
 function renderSharedGrid() {
   if (!sharedViewState.active) return;
-  const mediaCounts = { all: sharedViewState.items.length, anime: 0, manga: 0, manhwa: 0, manhua: 0 };
+  const mediaCounts = { all: sharedViewState.items.length, anime: 0, manga: 0, manhwa: 0, manhua: 0, ranobe: 0 };
   for (const x of sharedViewState.items) {
     const mt = x.card.mediaType || 'anime';
     mediaCounts[mt] = (mediaCounts[mt] || 0) + 1;
@@ -2582,6 +2583,7 @@ function renderSharedGrid() {
     { id: 'manga', label: 'Манга' },
     { id: 'manhwa', label: 'Манхва' },
     { id: 'manhua', label: 'Маньхуа' },
+    { id: 'ranobe', label: 'Ранобэ' },
   ].filter(t => t.id === 'all' || mediaCounts[t.id] > 0);
 
   $sharedMediaTabs.innerHTML = mTabs.map(t => `

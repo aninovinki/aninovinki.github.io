@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP } from './constants.js?v=48';
-import { safeImageUrl } from './utils.js?v=48';
+import { LIST_STATUS_MAP } from './constants.js?v=49';
+import { safeImageUrl } from './utils.js?v=49';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
