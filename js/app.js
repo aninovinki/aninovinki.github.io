@@ -1,30 +1,30 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=36';
-import { esc } from './utils.js?v=36';
+} from './constants.js?v=37';
+import { esc } from './utils.js?v=37';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=36';
+} from './storage.js?v=37';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=36';
+} from './api.js?v=37';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=36';
+} from './ui.js?v=37';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
-} from './auth.js?v=36';
+} from './auth.js?v=37';
 
 // --- Состояние приложения ---
 const state = {
@@ -1862,6 +1862,38 @@ $cropApply.addEventListener('click', () => {
 
 const DEFAULT_USER_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M5 20a7 7 0 0 1 14 0"></path></svg>';
 
+// Подсказка о сессии: позволяет сразу показать профиль после перезагрузки, без мигания «Войти»
+const SESSION_HINT_KEY = 'aninovinki_session_hint';
+function readSessionHint() {
+  try {
+    const raw = localStorage.getItem(SESSION_HINT_KEY);
+    if (!raw) return null;
+    const h = JSON.parse(raw);
+    if (!h || typeof h.uid !== 'string' || !h.uid) return null;
+    return {
+      uid: h.uid,
+      email: typeof h.email === 'string' ? h.email : '',
+      displayName: typeof h.displayName === 'string' ? h.displayName : 'Пользователь',
+      photoURL: typeof h.photoURL === 'string' && /^https:\/\//.test(h.photoURL) ? h.photoURL : '',
+    };
+  } catch {
+    return null;
+  }
+}
+function clearSessionHint() {
+  try { localStorage.removeItem(SESSION_HINT_KEY); } catch {}
+}
+function saveSessionHint(st) {
+  if (st?.user) {
+    try {
+      const { uid, email, displayName, photoURL } = st.user;
+      localStorage.setItem(SESSION_HINT_KEY, JSON.stringify({ uid, email, displayName, photoURL }));
+    } catch {}
+  } else if (st && st.sync !== 'error') {
+    clearSessionHint();
+  }
+}
+
 function updateAuthUI() {
   applyAccent(userProfile.accent);
   applyDensity(userProfile.density);
@@ -2159,6 +2191,7 @@ function renderAuthModal() {
     authTab = 'login';
     editingProfile = false;
     authState = { ...authState, user: null, sync: 'idle' };
+    clearSessionHint();
     updateAuthUI();
     await logoutAccount();
     showToast('Вы вышли из аккаунта');
@@ -2191,8 +2224,15 @@ $authModal.addEventListener('click', e => { if (e.target === $authModal) closeAu
 
 onAuthStatusChange(next => {
   authState = next;
+  saveSessionHint(next);
   updateAuthUI();
 });
+// Мгновенно показываем профиль при перезагрузке, пока Firebase восстанавливает сессию
+const sessionHint = readSessionHint();
+if (sessionHint) {
+  authState = { configured: true, user: sessionHint, sync: 'syncing' };
+  updateAuthUI();
+}
 onCloudListSynced(() => {
   updateAuthUI();
   renderTabs();
@@ -3555,8 +3595,11 @@ $toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smoo
 initStarPicker();
 populateSeasons();
 applyHashState();
-// Откладываем загрузку Firebase SDK, чтобы первый экран каталога отдавался максимально быстро
-if (typeof requestIdleCallback === 'function') {
+// Откладываем загрузку Firebase SDK, чтобы первый экран каталога отдавался максимально быстро.
+// Если пользователь уже входил — восстанавливаем сессию сразу, без задержки.
+if (sessionHint) {
+  initAuth();
+} else if (typeof requestIdleCallback === 'function') {
   requestIdleCallback(() => initAuth(), { timeout: 600 });
 } else {
   setTimeout(initAuth, 350);
