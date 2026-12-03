@@ -2,27 +2,59 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=33';
-import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=33';
+} from './constants.js?v=34';
+import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=34';
 
 const listCache = new Map();
 const detailCache = new Map();
 const charCache = new Map();
+const bannerCache = new Map();
 export const cardIndex = new Map();
+
+const SS_CACHE_PREFIX = 'anv_lc_v1:';
 
 function cacheGet(map, key) {
   const entry = map.get(key);
-  if (!entry) return null;
-  if (Date.now() - entry.ts > CACHE_TTL) {
-    map.delete(key);
-    return null;
+  if (entry) {
+    if (Date.now() - entry.ts > CACHE_TTL) {
+      map.delete(key);
+    } else {
+      return entry.val;
+    }
   }
-  return entry.val;
+  if (map === listCache) {
+    try {
+      const raw = sessionStorage.getItem(SS_CACHE_PREFIX + key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Date.now() - parsed.ts <= CACHE_TTL) {
+          map.set(key, parsed);
+          return parsed.val;
+        }
+        sessionStorage.removeItem(SS_CACHE_PREFIX + key);
+      }
+    } catch {}
+  }
+  return null;
 }
 
 function cacheSet(map, key, val) {
   if (map.size > 150) map.delete(map.keys().next().value);
-  map.set(key, { val, ts: Date.now() });
+  const rec = { val, ts: Date.now() };
+  map.set(key, rec);
+  if (map === listCache) {
+    try {
+      sessionStorage.setItem(SS_CACHE_PREFIX + key, JSON.stringify(rec));
+    } catch {
+      try {
+        for (let i = sessionStorage.length - 1; i >= 0; i--) {
+          const k = sessionStorage.key(i);
+          if (k && k.startsWith(SS_CACHE_PREFIX)) sessionStorage.removeItem(k);
+        }
+        sessionStorage.setItem(SS_CACHE_PREFIX + key, JSON.stringify(rec));
+      } catch {}
+    }
+  }
 }
 
 // --- Лёгкие и детальные GraphQL-запросы ---
@@ -417,7 +449,8 @@ function kitsuGenreMap(included = []) {
   return map;
 }
 
-function kitsuPoster(img) {
+function kitsuPoster(img, forCard = false) {
+  if (forCard) return img?.large || img?.medium || img?.original || img?.small || PLACEHOLDER_SVG;
   return img?.original || img?.large || img?.medium || img?.small || PLACEHOLDER_SVG;
 }
 
@@ -458,7 +491,7 @@ function normalizeKitsuCard(raw, media = 'anime', gMap = new Map()) {
     titleRu: '',
     titleEn,
     origTitle: orig,
-    poster: kitsuPoster(a.posterImage),
+    poster: kitsuPoster(a.posterImage, true),
     score,
     format: formatMap[sub] || a.subtype || (isRead ? 'Манга' : 'Аниме'),
     status: stCode,
@@ -509,6 +542,14 @@ function buildKitsuQuery(params, limit = 20) {
   q.set('page[limit]', String(Math.min(20, limit)));
   q.set('page[offset]', String((page - 1) * Math.min(20, limit)));
   q.set('include', 'genres');
+  // Sparse fieldsets ускоряют ответ Kitsu в 3–5 раз (убираем лишние огромные описания из списка)
+  q.set(
+    isRead ? 'fields[manga]' : 'fields[anime]',
+    isRead
+      ? 'canonicalTitle,titles,averageRating,subtype,status,chapterCount,volumeCount,startDate,posterImage,genres'
+      : 'canonicalTitle,titles,averageRating,subtype,status,episodeCount,startDate,posterImage,genres'
+  );
+  q.set('fields[genres]', 'name');
 
   if (params.search) {
     q.set('filter[text]', params.search);
@@ -562,7 +603,7 @@ function normalizeShikiCard(a) {
     titleRu,
     titleEn,
     origTitle: a.name && a.russian && a.name !== a.russian ? a.name : '',
-    poster: a.poster?.originalUrl || a.poster?.main2xUrl || a.poster?.mainUrl || PLACEHOLDER_SVG,
+    poster: a.poster?.main2xUrl || a.poster?.originalUrl || a.poster?.mainUrl || PLACEHOLDER_SVG,
     score: a.score ? Number(a.score) : null,
     format: RU_FORMAT[a.kind] || a.kind || '',
     status: a.status,
@@ -592,7 +633,7 @@ function normalizeShikiMangaCard(m) {
     titleRu,
     titleEn,
     origTitle: m.name && m.russian && m.name !== m.russian ? m.name : '',
-    poster: m.poster?.originalUrl || m.poster?.main2xUrl || m.poster?.mainUrl || PLACEHOLDER_SVG,
+    poster: m.poster?.main2xUrl || m.poster?.originalUrl || m.poster?.mainUrl || PLACEHOLDER_SVG,
     score: m.score ? Number(m.score) : null,
     format: RU_FORMAT[m.kind] || m.kind || 'Манга',
     status: m.status,
@@ -1079,6 +1120,30 @@ export async function fetchCatalogPage(params, signal) {
   return result;
 }
 
+// Тихий фоновый прогрев резервных источников (AniList / Kitsu), чтобы переключение было мгновенным
+const warmedKeys = new Set();
+export function prefetchOtherSources(params) {
+  const sources = ['shiki', 'anilist', 'kitsu'].filter(s => s !== params.source);
+  for (const src of sources) {
+    const p = {
+      media: params.media || 'anime',
+      source: src,
+      view: params.view || 'ongoing',
+      page: 1,
+      search: '',
+      genre: '',
+      kind: '',
+      season: '',
+      minScore: '',
+      sort: 'default',
+    };
+    const key = `${p.source}:${p.media}:${p.view}`;
+    if (warmedKeys.has(key)) continue;
+    warmedKeys.add(key);
+    fetchCatalogPage(p).catch(() => {});
+  }
+}
+
 export async function fetchSchedule(source, signal) {
   const cacheKey = `schedule:${source}`;
   const hit = cacheGet(listCache, cacheKey);
@@ -1268,6 +1333,31 @@ export function extractShikiNickname(rawInput) {
     }
   } catch {}
   return s.replace(/^@/, '').replace(/\/.*$/, '').trim();
+}
+
+const AL_BANNER_Q = `
+query ($idMal: Int, $type: MediaType) {
+  Media(idMal: $idMal, type: $type) {
+    bannerImage
+  }
+}`;
+
+export async function fetchHdBannerByMalId(malId, isRead = false, signal) {
+  const num = Number(malId);
+  if (!num) return '';
+  const key = `${isRead ? 'M' : 'A'}:${num}`;
+  if (bannerCache.has(key)) return bannerCache.get(key);
+  try {
+    const data = await gqlFetch(ANILIST_API, AL_BANNER_Q, {
+      idMal: num,
+      type: isRead ? 'MANGA' : 'ANIME',
+    }, signal);
+    const url = data?.Media?.bannerImage || '';
+    bannerCache.set(key, url);
+    return url;
+  } catch {
+    return '';
+  }
 }
 
 export async function fetchShikimoriUserList(rawNick, { includeAnime = true, includeManga = true } = {}, signal, onProgress = () => {}) {

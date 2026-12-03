@@ -1,29 +1,30 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=33';
-import { esc } from './utils.js?v=33';
+} from './constants.js?v=34';
+import { esc } from './utils.js?v=34';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=33';
+} from './storage.js?v=34';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
-  fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList,
-} from './api.js?v=33';
+  fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
+  prefetchOtherSources,
+} from './api.js?v=34';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=33';
+} from './ui.js?v=34';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
-} from './auth.js?v=33';
+} from './auth.js?v=34';
 
 // --- Состояние приложения ---
 const state = {
@@ -1081,7 +1082,12 @@ async function loadPage(append = false) {
       }, signal);
 
       data.items.forEach(it => cardIndex.set(it.key, it));
-      if (!append && data.items.length) updateAmbientPool(data.items);
+      if (!append && data.items.length) {
+        updateAmbientPool(data.items);
+        if (!state.search && state.page === 1 && !state.genre && !state.kind && !state.season && !state.minScore) {
+          setTimeout(() => prefetchOtherSources({ media: state.media, source: state.source, view: state.view }), 1200);
+        }
+      }
       if (data.items.length) {
         const html = data.items.map(it => cardHTML(it, false)).join('');
         if (!append && pendingGridMotion) {
@@ -1688,6 +1694,10 @@ function renderAuthModal() {
   document.getElementById('pers-toggle-edit')?.addEventListener('click', () => {
     editingProfile = !editingProfile;
     renderAuthModal();
+  });
+  document.getElementById('profile-hero-banner')?.addEventListener('click', e => {
+    const url = e.currentTarget?.dataset.openBanner;
+    if (url) openLightbox([{ originalUrl: url, label: 'Шапка профиля в полном размере' }], 0);
   });
   document.getElementById('profile-shiki-btn')?.addEventListener('click', () => openShikiImportModal());
   document.getElementById('profile-share-btn')?.addEventListener('click', () => openShareModal(profileFilter.media && profileFilter.media !== 'all' ? 'current' : 'all', profileFilter.media || 'all'));
@@ -2624,13 +2634,13 @@ function stepAnimeBackdrop(delta, resetTimer = true) {
 function setupAnimeBackdrop(detail, preview) {
   stopBgSlideshow();
   const frames = [];
+  if (detail?.banner) frames.push(detail.banner);
   if (detail?.screenshots?.length) {
     for (const s of detail.screenshots.slice(0, 8)) {
-      const u = s.originalUrl || s.x332Url;
-      if (u) frames.push(u);
+      const u = s.originalUrl;
+      if (u && !frames.includes(u)) frames.push(u);
     }
   }
-  if (!frames.length && detail?.banner) frames.push(detail.banner);
   if (!frames.length && (detail?.posterLarge || preview?.poster)) {
     frames.push(detail?.posterLarge || preview.poster);
   }
@@ -2822,6 +2832,15 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
     renderSideCharacters(detail.characters);
     $mBody.innerHTML = renderModalFull(detail);
     wireModalTracker(detail);
+
+    // Если у тайтла нет широкоформатного HD-баннера (Shikimori) — тихо подтягиваем официальный HD-баннер с AniList!
+    if (!detail.banner && detail.malId) {
+      fetchHdBannerByMalId(detail.malId, detIsRead, modalController.signal).then(hdBanner => {
+        if (!hdBanner || activeDetail !== detail || $modal.hidden) return;
+        detail.banner = hdBanner;
+        setupAnimeBackdrop(detail, preview);
+      }).catch(() => {});
+    }
   } catch (err) {
     if (err.name === 'AbortError') return;
     $mBody.innerHTML = `

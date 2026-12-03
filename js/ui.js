@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=33';
+} from './constants.js?v=34';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=33';
-import { getListEntry } from './storage.js?v=33';
+} from './utils.js?v=34';
+import { getListEntry } from './storage.js?v=34';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -370,38 +370,45 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
 
     return `
       <div class="profile-fullpage ${showBanner ? '' : 'no-banner'}" id="profile-fullpage">
-        <div class="profile-hero-banner" id="profile-hero-banner" ${showBanner ? '' : 'hidden'} style="${hasBanner ? `background-image:url('${esc(safeBanner)}');background-position:center ${bannerPos}%` : ''}">
-          <div class="profile-hero-fade"></div>
-        </div>
+        <div class="profile-ambient-halo" aria-hidden="true" ${showBanner && hasBanner ? `style="background-image:url('${esc(safeBanner)}')"` : ''}></div>
 
         <div class="profile-content-wrap">
-          <div class="profile-identity-row">
-            <div class="profile-avatar-xl" id="profile-avatar-xl">${renderAvatarInner(profile, u)}</div>
-            <div class="profile-identity-text">
-              <h3 id="auth-title">${esc(displayName)}</h3>
-              ${profile?.bio ? `<p class="profile-bio">${esc(profile.bio)}</p>` : ''}
-              <p class="profile-sync-line">${esc(syncText)}</p>
+          <div class="profile-hero-card">
+            <div class="profile-hero-banner ${hasBanner ? 'has-img' : ''}" id="profile-hero-banner" ${showBanner ? '' : 'hidden'}
+              ${hasBanner ? `data-open-banner="${esc(safeBanner)}" title="Нажмите, чтобы открыть шапку целиком"` : ''}>
+              ${hasBanner ? `<img class="profile-banner-img" src="${esc(safeBanner)}" alt="Шапка профиля" style="object-position:center ${bannerPos}%">` : ''}
+              <div class="profile-hero-fade"></div>
+              ${hasBanner ? '<span class="banner-zoom-pill" aria-hidden="true">⤢</span>' : ''}
             </div>
-            <div class="profile-identity-actions">
-              <button type="button" class="btn-primary btn-ic" id="pers-toggle-edit">
-                ${editingProfile
-                  ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg><span>Закрыть редактор</span>'
-                  : '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"></path><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"></path></svg><span>Настроить профиль</span>'}
-              </button>
-              <button type="button" class="btn-secondary btn-ic" id="profile-shiki-btn" title="Импортировать аниме, мангу, манхву и маньхуа с Shikimori">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                <span>Shikimori</span>
-              </button>
-              <button type="button" class="btn-secondary btn-ic" id="profile-share-btn" title="Поделиться своими списками по ссылке">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
-                <span>Поделиться</span>
-              </button>
-              ${u ? `
-                <button class="btn-secondary" type="button" id="auth-sync-now" title="Синхронизировать с облаком">↻ Синхр.</button>
-                <button class="btn-secondary" type="button" id="auth-logout">Выйти</button>
-              ` : `
-                <button class="btn-secondary" type="button" data-auth-tab="login">Войти в аккаунт</button>
-              `}
+
+            <div class="profile-identity-row">
+              <div class="profile-avatar-xl" id="profile-avatar-xl">${renderAvatarInner(profile, u)}</div>
+              <div class="profile-identity-text">
+                <h3 id="auth-title">${esc(displayName)}</h3>
+                ${profile?.bio ? `<p class="profile-bio">${esc(profile.bio)}</p>` : ''}
+                <p class="profile-sync-line">${esc(syncText)}</p>
+              </div>
+              <div class="profile-identity-actions">
+                <button type="button" class="btn-primary btn-ic" id="pers-toggle-edit">
+                  ${editingProfile
+                    ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg><span>Закрыть редактор</span>'
+                    : '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"></path><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"></path></svg><span>Настроить профиль</span>'}
+                </button>
+                <button type="button" class="btn-secondary btn-ic" id="profile-shiki-btn" title="Импортировать аниме, мангу, манхву и маньхуа с Shikimori">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                  <span>Shikimori</span>
+                </button>
+                <button type="button" class="btn-secondary btn-ic" id="profile-share-btn" title="Поделиться своими списками по ссылке">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+                  <span>Поделиться</span>
+                </button>
+                ${u ? `
+                  <button class="btn-secondary" type="button" id="auth-sync-now" title="Синхронизировать с облаком">↻ Синхр.</button>
+                  <button class="btn-secondary" type="button" id="auth-logout">Выйти</button>
+                ` : `
+                  <button class="btn-secondary" type="button" data-auth-tab="login">Войти в аккаунт</button>
+                `}
+              </div>
             </div>
           </div>
 
