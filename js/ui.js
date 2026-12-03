@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=51';
+} from './constants.js?v=52';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=51';
-import { getListEntry } from './storage.js?v=51';
+} from './utils.js?v=52';
+import { getListEntry } from './storage.js?v=52';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -547,23 +547,39 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
 
   const isReg = tab === 'register';
   return `
-    <div class="auth-card-center">
-      <h3 id="auth-title">${isReg ? 'Регистрация' : 'Вход в аккаунт'}</h3>
-      <p class="auth-sub">Списки, оценки и персонализация профиля автоматически сохраняются в облаке на всех устройствах.</p>
+    <div class="auth-card-center auth-card-modern">
+      <div class="auth-hero-badge" aria-hidden="true">А</div>
+      <h3 id="auth-title">${isReg ? 'Создать аккаунт' : 'С возвращением'}</h3>
+      <p class="auth-sub">${isReg ? 'Списки, «Любимое», оценки и оформление профиля будут всегда с вами на любом устройстве.' : 'Войдите, чтобы синхронизировать списки, оценки и профиль в облаке.'}</p>
       <div class="auth-tabs" role="tablist">
         <button type="button" class="auth-tab ${!isReg ? 'active' : ''}" data-auth-tab="login">Вход</button>
         <button type="button" class="auth-tab ${isReg ? 'active' : ''}" data-auth-tab="register">Регистрация</button>
       </div>
       <div class="auth-error" id="auth-error" hidden></div>
       <form class="auth-form" id="auth-form">
-        ${isReg ? '<input type="text" id="auth-name" placeholder="Ваш никнейм" autocomplete="nickname">' : ''}
-        <input type="email" id="auth-email" placeholder="Электронная почта" required autocomplete="email">
-        <input type="password" id="auth-pass" placeholder="Пароль (минимум 6 символов)" required minlength="6" autocomplete="${isReg ? 'new-password' : 'current-password'}">
-        <button class="btn-primary" type="submit" id="auth-submit">${isReg ? 'Создать аккаунт' : 'Войти'}</button>
+        ${isReg ? `
+          <label class="auth-field">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M5 20a7 7 0 0 1 14 0"></path></svg>
+            <input type="text" id="auth-name" placeholder="Ваш никнейм" autocomplete="nickname">
+          </label>` : ''}
+        <label class="auth-field">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><polyline points="3 7 12 13 21 7"></polyline></svg>
+          <input type="email" id="auth-email" placeholder="Электронная почта" required autocomplete="email">
+        </label>
+        <label class="auth-field">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+          <input type="password" id="auth-pass" placeholder="Пароль (минимум 6 символов)" required minlength="6" autocomplete="${isReg ? 'new-password' : 'current-password'}">
+        </label>
+        <button class="btn-primary auth-submit-btn" type="submit" id="auth-submit">${isReg ? 'Создать аккаунт' : 'Войти'}</button>
       </form>
-      <div class="auth-divider">или</div>
-      <button class="btn-secondary" type="button" id="auth-google" style="width:100%">Войти через Google</button>
-      <button class="link-btn" type="button" data-auth-tab="profile" style="display:block;margin:14px auto 0">Открыть локальный профиль без входа →</button>
+      <div class="auth-divider"><span>или</span></div>
+      <button class="btn-secondary auth-google-btn" type="button" id="auth-google">
+        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+          <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.9-5.5 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.7-2.6C16.9 3.3 14.7 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12S6.7 21.6 12 21.6c6.9 0 9.2-4.8 9.2-7.3 0-.5-.1-.9-.1-1.3H12z"/>
+        </svg>
+        <span>Продолжить с Google</span>
+      </button>
+      <button class="link-btn auth-local-link" type="button" data-auth-tab="profile">Открыть локальный профиль без входа →</button>
     </div>
   `;
 }

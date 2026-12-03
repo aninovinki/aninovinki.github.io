@@ -1,8 +1,9 @@
-import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=51';
+import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=52';
 import {
   userList, mergeRemoteList, onListChange,
   userProfile, mergeRemoteProfile, onProfileChange,
-} from './storage.js?v=51';
+  resetLocalAccountData,
+} from './storage.js?v=52';
 
 const FB_VER = '11.0.2';
 const FB_BASE = `https://www.gstatic.com/firebasejs/${FB_VER}`;
@@ -113,8 +114,18 @@ function buildSafeCloudPayload() {
   return payload;
 }
 
+const LAST_UID_KEY = 'aninovinki_last_uid_v1';
+
 async function pullAndMergeCloud(uid, attempt = 0) {
   if (!fb || !uid) return;
+  // Если вошли под другим аккаунтом — очищаем локальные данные предыдущего, чтобы они не перенеслись
+  try {
+    const prevUid = localStorage.getItem(LAST_UID_KEY);
+    if (prevUid && prevUid !== uid) {
+      resetLocalAccountData();
+    }
+    localStorage.setItem(LAST_UID_KEY, uid);
+  } catch {}
   notifyStatus({ configured: true, user: currentUser, sync: 'syncing' });
   try {
     const ref = fb.fsMod.doc(fb.db, 'users', uid);
@@ -239,6 +250,9 @@ export async function loginWithGoogle() {
 export async function logoutAccount() {
   clearTimeout(saveTimer);
   currentUser = null;
+  resetLocalAccountData();
+  try { localStorage.removeItem(LAST_UID_KEY); } catch {}
+  if (listUpdatedListener) listUpdatedListener();
   notifyStatus({ configured: isFirebaseConfigured(), user: null, sync: 'idle' });
   if (!fb) return;
   await fb.authMod.signOut(fb.auth);

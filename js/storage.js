@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP } from './constants.js?v=51';
-import { safeImageUrl } from './utils.js?v=51';
+import { LIST_STATUS_MAP } from './constants.js?v=52';
+import { safeImageUrl } from './utils.js?v=52';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -351,6 +351,29 @@ export function mergeRemoteProfile(remote) {
     return true;
   }
   return false;
+}
+
+export function resetLocalAccountData() {
+  for (const k of Object.keys(userList)) delete userList[k];
+  writeJSON(LIST_KEY, {});
+  Object.assign(userProfile, {
+    nickname: '',
+    bio: '',
+    avatar: '',
+    banner: '',
+    bannerPos: 50,
+    avatarPosX: 50,
+    avatarPosY: 50,
+    accent: 'indigo',
+    density: 'grid',
+    profileCardSize: 'medium',
+    showBanner: true,
+    showStats: true,
+    showGenres: true,
+    showRecent: true,
+    updatedAt: 0,
+  });
+  writeJSON(PROFILE_KEY, userProfile);
 }
 
 // Надёжное локальное хранилище исходников фото и параметров кадрирования (IndexedDB + память),

@@ -1,31 +1,31 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=51';
-import { esc } from './utils.js?v=51';
+} from './constants.js?v=52';
+import { esc } from './utils.js?v=52';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=51';
+} from './storage.js?v=52';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=51';
+} from './api.js?v=52';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=51';
+} from './ui.js?v=52';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=51';
+} from './auth.js?v=52';
 
 // --- Состояние приложения ---
 const state = {
@@ -3438,9 +3438,13 @@ function showLightboxSlide(idx) {
   lbIndex = (idx + lbShots.length) % lbShots.length;
   const shot = lbShots[lbIndex];
   $lbImg.src = shot.originalUrl || shot.x332Url;
-  $lbCounter.textContent = lbShots.length > 1
-    ? `${lbIndex + 1} / ${lbShots.length} · ← / → для перелистывания`
-    : (shot.label || '1 / 1');
+  if (lbShots.length > 1) {
+    $lbCounter.hidden = false;
+    $lbCounter.textContent = `${lbIndex + 1} / ${lbShots.length}`;
+  } else {
+    $lbCounter.hidden = true;
+    $lbCounter.textContent = '';
+  }
   $lbPrev.hidden = lbShots.length <= 1;
   $lbNext.hidden = lbShots.length <= 1;
 
