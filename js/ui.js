@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=49';
+} from './constants.js?v=50';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=49';
-import { getListEntry } from './storage.js?v=49';
+} from './utils.js?v=50';
+import { getListEntry } from './storage.js?v=50';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -681,11 +681,11 @@ export function renderModalFull(d) {
               </div>
             </div>
 
-            <button type="button" class="fav-toggle-btn ${isFav ? 'is-fav' : ''}" id="m-fav-btn" aria-pressed="${isFav}" title="${isFav ? 'Убрать из «Любимого»' : 'Добавить в «Любимое»'}">
+            <button type="button" class="fav-toggle-btn ${isFav ? 'is-fav' : ''}" id="m-fav-btn" aria-pressed="${isFav}" title="Любимое">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="${isFav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
               </svg>
-              <span>${isFav ? 'В любимом' : 'Любимое'}</span>
+              <span>Любимое</span>
             </button>
 
             <div class="ep-stepper" id="m-ep-wrap" title="${isRead ? 'Сколько глав вы уже прочитали' : 'Сколько серий вы уже посмотрели'}" ${showEpControls ? '' : 'hidden'}>

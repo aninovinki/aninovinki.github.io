@@ -1,31 +1,31 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=49';
-import { esc } from './utils.js?v=49';
+} from './constants.js?v=50';
+import { esc } from './utils.js?v=50';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=49';
+} from './storage.js?v=50';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=49';
+} from './api.js?v=50';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=49';
+} from './ui.js?v=50';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=49';
+} from './auth.js?v=50';
 
 // --- Состояние приложения ---
 const state = {
@@ -815,7 +815,14 @@ function applyHashState() {
   }
 }
 
-window.addEventListener('hashchange', applyHashState);
+let skipNextHashApply = false;
+window.addEventListener('hashchange', () => {
+  if (skipNextHashApply) {
+    skipNextHashApply = false;
+    return;
+  }
+  applyHashState();
+});
 
 function getSectionEntries(media = state.media) {
   return Object.values(userList).filter(e => (e.mediaType || 'anime') === media);
@@ -2844,7 +2851,7 @@ function openQuickStatusPop(btn, key) {
   $quickStatusPop.innerHTML = `
     <button type="button" class="status-opt status-opt-fav ${curFav ? 'is-selected' : ''}" role="option" aria-selected="${curFav}" data-qpop-fav="1">
       <svg viewBox="0 0 24 24" width="14" height="14" fill="${curFav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
-      <span class="status-opt-label">${curFav ? 'Убрать из «Любимого»' : 'В «Любимое»'}</span>
+      <span class="status-opt-label">Любимое</span>
       <span class="status-opt-check" aria-hidden="true">✓</span>
     </button>
     <div class="qpop-sep" aria-hidden="true"></div>`
@@ -3137,7 +3144,11 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
   if (modalController) modalController.abort();
   modalController = new AbortController();
 
-  if ($modal.hidden) lastFocus = document.activeElement;
+  const wasHidden = $modal.hidden;
+  if (wasHidden) {
+    lastFocus = document.activeElement;
+    if (updateUrl) pushOverlayHistory('title');
+  }
   const mediaType = opts.mediaType || 'anime';
   const isRead = isReadMedia(mediaType);
   const isMalKey = source === 'shiki' || opts.byMalId;
@@ -3241,11 +3252,11 @@ function wireModalTracker(detail) {
       const isFav = Boolean(entry?.favorite);
       $favBtn.classList.toggle('is-fav', isFav);
       $favBtn.setAttribute('aria-pressed', String(isFav));
-      $favBtn.title = isFav ? 'Убрать из «Любимого»' : 'Добавить в «Любимое»';
+      $favBtn.title = 'Любимое';
       const svg = $favBtn.querySelector('svg');
       if (svg) svg.setAttribute('fill', isFav ? 'currentColor' : 'none');
       const sp = $favBtn.querySelector('span');
-      if (sp) sp.textContent = isFav ? 'В любимом' : 'Любимое';
+      if (sp) sp.textContent = 'Любимое';
     }
     $statusMenu.querySelectorAll('[data-status-val]').forEach(opt => {
       const val = opt.dataset.statusVal;
@@ -3334,7 +3345,8 @@ function wireModalTracker(detail) {
   });
 }
 
-function closeModal(updateUrl = true) {
+function closeModal(updateUrl = true, fromPop = false) {
+  if ($modal.hidden) return;
   stopBgSlideshow();
   stopSideRotation();
   closeCharacterModal();
@@ -3349,6 +3361,7 @@ function closeModal(updateUrl = true) {
   modalHistory = [];
   document.body.style.overflow = '';
   if (updateUrl) syncHash(null);
+  if (!fromPop) popOverlayHistory();
   lastFocus?.focus();
 }
 
@@ -3648,6 +3661,12 @@ window.addEventListener('popstate', () => {
   if (!$cropModal.hidden) return closeCropModal();
   if ($adminModal && !$adminModal.hidden) return closeAdminModal(true);
   if (!$authModal.hidden) return closeAuthModal(true);
+  if (!$modal.hidden) {
+    skipNextHashApply = true;
+    closeModal(true, true);
+    setTimeout(() => { skipNextHashApply = false; }, 120);
+    return;
+  }
   if ($fbModal && !$fbModal.hidden) return closeFeedbackModal();
   if ($shareModal && !$shareModal.hidden) return closeShareModal();
   if ($shikiModal && !$shikiModal.hidden) return closeShikiImportModal();
