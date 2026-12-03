@@ -1,30 +1,30 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=34';
-import { esc } from './utils.js?v=34';
+} from './constants.js?v=35';
+import { esc } from './utils.js?v=35';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=34';
+} from './storage.js?v=35';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=34';
+} from './api.js?v=35';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=34';
+} from './ui.js?v=35';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
-} from './auth.js?v=34';
+} from './auth.js?v=35';
 
 // --- Состояние приложения ---
 const state = {
@@ -118,6 +118,9 @@ const $drawerThemeBtn = document.getElementById('drawer-theme-btn');
 const $drawerThemeLabel = document.getElementById('drawer-theme-label');
 const $drawerSourceBadge = document.getElementById('drawer-source-badge');
 const $drawerFeedbackBtn = document.getElementById('drawer-feedback-btn');
+const $drawerRecsToggle = document.getElementById('drawer-recs-toggle');
+const $drawerRecsLabel = document.getElementById('drawer-recs-label');
+const $quickStatusPop = document.getElementById('quick-status-pop');
 const $footerFeedbackBtn = document.getElementById('footer-feedback-btn');
 const $ambientImgA = document.getElementById('ambient-img-a');
 const $ambientImgB = document.getElementById('ambient-img-b');
@@ -798,15 +801,44 @@ function getSectionEntries(media = state.media) {
   return Object.values(userList).filter(e => (e.mediaType || 'anime') === media);
 }
 
+// --- Переключатель вкладки персональных рекомендаций «Для вас» ---
+const RECS_ENABLED_KEY = 'aninovinki_recs_enabled_v1';
+let recsEnabled = (() => {
+  try { return localStorage.getItem(RECS_ENABLED_KEY) !== '0'; } catch { return true; }
+})();
+
+function renderRecsToggleUI() {
+  $drawerRecsToggle?.setAttribute('aria-checked', String(recsEnabled));
+  if ($drawerRecsLabel) {
+    $drawerRecsLabel.textContent = recsEnabled ? 'Рекомендации включены' : 'Рекомендации скрыты';
+  }
+}
+renderRecsToggleUI();
+
+$drawerRecsToggle?.addEventListener('click', () => {
+  recsEnabled = !recsEnabled;
+  try { localStorage.setItem(RECS_ENABLED_KEY, recsEnabled ? '1' : '0'); } catch {}
+  renderRecsToggleUI();
+  if (!recsEnabled && state.view === 'foryou') {
+    state.view = 'ongoing';
+    reloadCatalog();
+  } else {
+    renderTabs();
+  }
+  showToast(recsEnabled ? 'Вкладка «Для вас» включена' : 'Вкладка «Для вас» скрыта');
+});
+
 // --- Вкладки и подвкладки ---
 function renderTabs() {
   const views = getViewsForMedia(state.media);
   const totalSaved = getSectionEntries(state.media).length;
-  $tabs.innerHTML = Object.entries(views).map(([key, v]) => {
-    const selected = !state.search && state.view === key;
-    const badge = key === 'mylist' && totalSaved > 0 ? `<span class="tab-badge">${totalSaved}</span>` : '';
-    return `<button class="tab" role="tab" type="button" data-view="${key}" aria-selected="${selected}">${esc(v.label)}${badge}</button>`;
-  }).join('');
+  $tabs.innerHTML = Object.entries(views)
+    .filter(([key]) => key !== 'foryou' || recsEnabled)
+    .map(([key, v]) => {
+      const selected = !state.search && state.view === key;
+      const badge = key === 'mylist' && totalSaved > 0 ? `<span class="tab-badge">${totalSaved}</span>` : '';
+      return `<button class="tab" role="tab" type="button" data-view="${key}" aria-selected="${selected}">${esc(v.label)}${badge}</button>`;
+    }).join('');
   const activeTab = $tabs.querySelector('.tab[aria-selected="true"]');
   if (activeTab && typeof activeTab.scrollIntoView === 'function') {
     activeTab.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' });
@@ -832,10 +864,11 @@ function renderListSubtabs() {
 
 function updateHeading() {
   const views = getViewsForMedia(state.media);
-  if (!views[state.view]) state.view = 'ongoing';
+  if (!views[state.view] || (state.view === 'foryou' && !recsEnabled)) state.view = 'ongoing';
   const isMyList = state.view === 'mylist' && !state.search;
   const isSchedule = state.media === 'anime' && state.view === 'schedule' && !state.search;
-  const hideFilters = isMyList || isSchedule;
+  const isForYou = state.view === 'foryou' && !state.search;
+  const hideFilters = isMyList || isSchedule || isForYou;
 
   $filtersControls.style.display = hideFilters ? 'none' : '';
   if ($viewSwitcher) $viewSwitcher.hidden = isSchedule;
@@ -1041,9 +1074,126 @@ const infiniteObserver = typeof IntersectionObserver !== 'undefined'
   : null;
 if (infiniteObserver && $moreWrap) infiniteObserver.observe($moreWrap);
 
+// --- Персональные рекомендации «Для вас» на основе списков и любимых жанров ---
+async function renderForYouView() {
+  if (listController) listController.abort();
+  listController = new AbortController();
+  const { signal } = listController;
+  $moreWrap.hidden = true;
+  hideState();
+
+  const secEntries = getSectionEntries(state.media);
+  const basis = secEntries.length ? secEntries : Object.values(userList);
+  if (!basis.length) {
+    $grid.innerHTML = '';
+    showState(
+      'Пока мало данных для рекомендаций',
+      'Добавьте хотя бы 2–3 любимых тайтла в списки или загрузите коллекцию с Shikimori — и здесь появятся персональные рекомендации.',
+      `<button class="btn-primary" type="button" data-action="open-shiki-import">Импорт с Shikimori</button>
+       <button class="btn-secondary" type="button" data-action="go-top">Открыть Топ рейтинга</button>`
+    );
+    return;
+  }
+
+  // Взвешиваем любимые жанры (высокие оценки и «Смотрю/Просмотрено» имеют больший вес)
+  const weights = new Map();
+  for (const e of basis) {
+    if (e.listStatus === 'dropped') continue;
+    let w = 1;
+    if (e.userScore >= 8) w += 2.5;
+    else if (e.userScore >= 6) w += 1;
+    if (e.listStatus === 'completed' || e.listStatus === 'watching') w += 1;
+    for (const g of (e.genres || [])) {
+      const ru = (g?.ru || g || '').trim();
+      if (ru) weights.set(ru, (weights.get(ru) || 0) + w);
+    }
+  }
+
+  const isRead = isReadMedia(state.media);
+  const genreDict = isRead ? MANGA_GENRES : GENRES;
+  const rankedGenres = [...weights.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([ru]) => genreDict.find(g => g.ru.toLowerCase() === ru.toLowerCase()))
+    .filter(Boolean)
+    .slice(0, 2);
+
+  $grid.innerHTML = renderSkeletons(12);
+  try {
+    const reqs = rankedGenres.length
+      ? rankedGenres.map(g => fetchCatalogPage({
+          media: state.media,
+          source: state.source,
+          view: 'top',
+          page: 1,
+          search: '',
+          genre: state.source === 'shiki' ? g.id : g.al,
+          kind: '',
+          season: '',
+          minScore: '',
+          sort: 'popularity',
+        }, signal))
+      : [fetchCatalogPage({
+          media: state.media,
+          source: state.source,
+          view: 'top',
+          page: 1,
+          search: '',
+          genre: '',
+          kind: '',
+          season: '',
+          minScore: '',
+          sort: 'score',
+        }, signal)];
+
+    const pages = await Promise.all(reqs);
+    const seen = new Set(Object.keys(userList));
+    const picks = [];
+    for (const p of pages) {
+      for (const it of (p.items || [])) {
+        if (seen.has(it.key)) continue;
+        seen.add(it.key);
+        cardIndex.set(it.key, it);
+        picks.push(it);
+      }
+    }
+    picks.sort((a, b) => (b.score || 0) - (a.score || 0));
+    const finalList = picks.slice(0, 24);
+    if (rankedGenres.length) {
+      $headSub.textContent = `Подобрано по вашим любимым жанрам: ${rankedGenres.map(g => g.ru).join(', ')}`;
+    }
+    if (!finalList.length) {
+      $grid.innerHTML = '';
+      showState(
+        'Вы уже видели почти всё в любимых жанрах!',
+        'Попробуйте переключить источник каталога или заглянуть в новинки сезона.',
+        '<button class="btn-primary" type="button" data-action="go-ongoing">К новинкам</button>'
+      );
+      return;
+    }
+    const html = finalList.map(it => cardHTML(it, false)).join('');
+    if (pendingGridMotion) {
+      const m = pendingGridMotion;
+      pendingGridMotion = null;
+      await flipSwapGridHTML(html, m, signal);
+    } else {
+      $grid.innerHTML = html;
+    }
+    updateAmbientPool(finalList);
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+    $grid.innerHTML = '';
+    showState(
+      'Не удалось подобрать рекомендации',
+      err.message,
+      '<button class="btn-primary" type="button" data-action="retry">Повторить</button>'
+    );
+  }
+}
+
 async function loadPage(append = false) {
   if (state.view === 'mylist' && !state.search) return renderMyList();
   if (state.view === 'schedule' && !state.search) return renderScheduleView();
+  if (state.view === 'foryou' && !state.search) return renderForYouView();
   if (append && isLoadingPage) return;
 
   if (listController) listController.abort();
@@ -1300,11 +1450,24 @@ $stateActions.addEventListener('click', e => {
     setSource(target);
   }
   if (act === 'go-ongoing') { state.view = 'ongoing'; reloadCatalog(); }
+  if (act === 'go-top') { state.view = 'top'; reloadCatalog(); }
+  if (act === 'open-shiki-import') openShikiImportModal();
   if (act === 'search-all-catalog') { state.view = 'popular'; reloadCatalog(); }
   if (act === 'reset-all') resetAllFilters(state.view);
 });
 
 // --- Аккаунт, полноэкранный профиль и облачная синхронизация (Firebase) ---
+function formatSpentTime(totalMins) {
+  const m = Math.max(0, Math.round(totalMins || 0));
+  if (m === 0) return '0 ч';
+  if (m < 60) return `${m} мин`;
+  const totalHours = Math.round(m / 60);
+  if (totalHours < 24) return `${totalHours} ч`;
+  const days = Math.floor(totalHours / 24);
+  const hrs = totalHours % 24;
+  return hrs ? `${days} дн ${hrs} ч` : `${days} дн`;
+}
+
 function computeUserStats(mediaFilter = 'all') {
   const allEntries = Object.values(userList);
   const mediaCounts = { all: allEntries.length, anime: 0, manga: 0, manhwa: 0, manhua: 0 };
@@ -1317,6 +1480,7 @@ function computeUserStats(mediaFilter = 'all') {
     : allEntries.filter(e => (e.mediaType || 'anime') === mediaFilter);
   const count = entries.length;
   let eps = 0;
+  let totalMins = 0;
   let ratedSum = 0;
   let ratedCnt = 0;
   let watching = 0;
@@ -1325,7 +1489,18 @@ function computeUserStats(mediaFilter = 'all') {
   const genreCounts = new Map();
 
   for (const e of entries) {
+    const mt = e.mediaType || 'anime';
+    const isRead = isReadMedia(mt);
+    const watched = Number(e.watchedEp) || (e.listStatus === 'completed' && Number(e.episodes) ? Number(e.episodes) : 0);
     eps += Number(e.watchedEp) || 0;
+    if (watched > 0) {
+      if (isRead) {
+        totalMins += watched * 5; // ~5 минут на главу
+      } else {
+        const epDur = Number(e.duration) || (e.format === 'Фильм' ? 95 : 24);
+        totalMins += watched * epDur;
+      }
+    }
     if (e.userScore) { ratedSum += Number(e.userScore); ratedCnt += 1; }
     if (e.listStatus === 'watching') watching++;
     if (e.listStatus === 'completed') completed++;
@@ -1345,6 +1520,7 @@ function computeUserStats(mediaFilter = 'all') {
     completed,
     planned,
     eps,
+    timeText: formatSpentTime(totalMins),
     avg: ratedCnt ? (ratedSum / ratedCnt).toFixed(1) : 0,
     topGenres,
     all,
@@ -1669,12 +1845,14 @@ function updateAuthUI() {
 }
 
 function renderAuthModal() {
+  const prevScroll = $authModal.scrollTop;
   const stats = computeUserStats(profileFilter.media || 'all');
   if (authState.user) authTab = 'profile';
   const isFullProfile = Boolean(authState.user || authTab === 'profile');
   $authModal.classList.toggle('is-full-profile', isFullProfile);
 
   $authBody.innerHTML = renderAuthModalHTML(authState, authTab, stats, userProfile, editingProfile, profileFilter);
+  if (prevScroll > 0) $authModal.scrollTop = prevScroll;
 
   const $err = document.getElementById('auth-error');
   const showAuthErr = msg => {
@@ -2521,6 +2699,73 @@ $randomBtn.addEventListener('click', async () => {
   }
 });
 
+// --- Быстрый выбор статуса прямо с карточки («+ В список») ---
+let quickPopKey = null;
+
+function closeQuickStatusPop() {
+  if (!$quickStatusPop) return;
+  $quickStatusPop.hidden = true;
+  quickPopKey = null;
+}
+
+function openQuickStatusPop(btn, key) {
+  if (!$quickStatusPop) return;
+  if (!$quickStatusPop.hidden && quickPopKey === key) {
+    closeQuickStatusPop();
+    return;
+  }
+  const existing = getListEntry(key);
+  const item = cardIndex.get(key) || existing;
+  if (!item) return;
+  quickPopKey = key;
+  const curSt = existing?.listStatus || '';
+  const isRead = isReadMedia(item.mediaType || state.media);
+
+  $quickStatusPop.innerHTML = LIST_STATUSES.map(s => `
+    <button type="button" class="status-opt ${curSt === s.id ? 'is-selected' : ''}" role="option" aria-selected="${curSt === s.id}" data-qpop-val="${esc(s.id)}">
+      <span class="status-dot st-${esc(s.id)}" aria-hidden="true"></span>
+      <span class="status-opt-label">${esc(isRead ? s.readLabel : s.label)}</span>
+      <span class="status-opt-check" aria-hidden="true">✓</span>
+    </button>`).join('') + (curSt
+    ? '<button type="button" class="status-opt status-opt-clear" role="option" aria-selected="false" data-qpop-val=""><span class="status-opt-label">Убрать из списка</span></button>'
+    : '');
+
+  $quickStatusPop.hidden = false;
+  const rect = btn.getBoundingClientRect();
+  const popW = $quickStatusPop.offsetWidth || 195;
+  const popH = $quickStatusPop.offsetHeight || 220;
+  let left = rect.right - popW;
+  if (left < 10) left = Math.min(rect.left, window.innerWidth - popW - 10);
+  let top = rect.bottom + 6;
+  if (top + popH > window.innerHeight - 10) top = Math.max(10, rect.top - popH - 6);
+  $quickStatusPop.style.left = `${Math.round(left)}px`;
+  $quickStatusPop.style.top = `${Math.round(top)}px`;
+}
+
+$quickStatusPop?.addEventListener('click', e => {
+  const opt = e.target.closest('[data-qpop-val]');
+  if (!opt || !quickPopKey) return;
+  e.stopPropagation();
+  const key = quickPopKey;
+  const val = opt.dataset.qpopVal;
+  const item = cardIndex.get(key) || getListEntry(key);
+  closeQuickStatusPop();
+  if (!item) return;
+  const isRead = isReadMedia(item.mediaType || state.media);
+  const next = setListEntry(item, { listStatus: val });
+  refreshCardStatusUI(key);
+  showToast(next ? `«${item.title}» → ${getStatusLabel(next.listStatus, isRead)}` : `«${item.title}» убрано из списков`);
+});
+
+document.addEventListener('click', e => {
+  if (!$quickStatusPop || $quickStatusPop.hidden) return;
+  if (e.target.closest('#quick-status-pop') || e.target.closest('[data-quick-list]')) return;
+  closeQuickStatusPop();
+});
+window.addEventListener('scroll', () => {
+  if ($quickStatusPop && !$quickStatusPop.hidden) closeQuickStatusPop();
+}, { passive: true });
+
 // --- Клики по сетке и расписанию ---
 $grid.addEventListener('click', e => {
   const removeBtn = e.target.closest('[data-remove-list]');
@@ -2545,18 +2790,8 @@ $grid.addEventListener('click', e => {
   }
   const quickBtn = e.target.closest('[data-quick-list]');
   if (quickBtn) {
-    const key = quickBtn.dataset.quickList;
-    const existing = getListEntry(key);
-    const item = cardIndex.get(key) || existing;
-    if (!item) return;
-    if (!existing) {
-      setListEntry(item, { listStatus: 'planned' });
-      refreshCardStatusUI(key);
-      showToast(`«${item.title}» добавлено в «В планах»`);
-    } else {
-      modalHistory = [];
-      openModal(item.source, item.id, true, { mediaType: item.mediaType || state.media });
-    }
+    e.stopPropagation();
+    openQuickStatusPop(quickBtn, quickBtn.dataset.quickList);
     return;
   }
   const cardBtn = e.target.closest('.card-open');
@@ -2619,14 +2854,16 @@ function applyImageCrossfade($img, url) {
   pre.src = url;
 }
 
-function setAnimeBackdrop(url) {
+function setAnimeBackdrop(url, soft = false) {
+  $animeBgImg?.classList.toggle('is-soft-bg', Boolean(soft));
   applyImageCrossfade($animeBgImg, url);
 }
 
 function stepAnimeBackdrop(delta, resetTimer = true) {
   if (bgFrames.length <= 1) return;
   bgIdx = (bgIdx + delta + bgFrames.length) % bgFrames.length;
-  setAnimeBackdrop(bgFrames[bgIdx]);
+  const f = bgFrames[bgIdx];
+  setAnimeBackdrop(typeof f === 'string' ? f : f.url, Boolean(f?.soft));
   $bgDots.querySelectorAll('.bg-dot').forEach((d, i) => d.classList.toggle('active', i === bgIdx));
   if (resetTimer) startBgSlideshow();
 }
@@ -2634,33 +2871,23 @@ function stepAnimeBackdrop(delta, resetTimer = true) {
 function setupAnimeBackdrop(detail, preview) {
   stopBgSlideshow();
   const frames = [];
-  if (detail?.banner) frames.push(detail.banner);
-  if (detail?.screenshots?.length) {
-    for (const s of detail.screenshots.slice(0, 8)) {
-      const u = s.originalUrl;
-      if (u && !frames.includes(u)) frames.push(u);
-    }
+  // Если есть официальный широкоформатный HD-баннер (AniList / Kitsu) — показываем именно его без пиксельных 480p-кадров!
+  if (detail?.banner) {
+    frames.push({ url: detail.banner, soft: false });
+  } else if (detail?.posterLarge || preview?.poster) {
+    // Пока грузится HD-баннер (или если его нет у старых тайтлов) — мягкий кинематографичный фон из HD-обложки без пикселей
+    frames.push({ url: detail?.posterLarge || preview.poster, soft: true });
   }
-  if (!frames.length && (detail?.posterLarge || preview?.poster)) {
-    frames.push(detail?.posterLarge || preview.poster);
-  }
+
   bgFrames = frames;
   bgIdx = 0;
-  setAnimeBackdrop(bgFrames[0] || '');
+  const first = bgFrames[0];
+  setAnimeBackdrop(first ? first.url : '', Boolean(first?.soft));
 
-  const multi = bgFrames.length > 1;
-  $heroPrev.hidden = !multi;
-  $heroNext.hidden = !multi;
-  if (multi) {
-    $bgDots.innerHTML = bgFrames.map((_, i) =>
-      `<button type="button" class="bg-dot ${i === 0 ? 'active' : ''}" data-bg-idx="${i}" title="Кадр ${i + 1}" aria-label="Кадр ${i + 1}"></button>`
-    ).join('');
-    $bgDots.hidden = false;
-    startBgSlideshow();
-  } else {
-    $bgDots.innerHTML = '';
-    $bgDots.hidden = true;
-  }
+  $heroPrev.hidden = true;
+  $heroNext.hidden = true;
+  $bgDots.innerHTML = '';
+  $bgDots.hidden = true;
 }
 
 $heroPrev.addEventListener('click', () => stepAnimeBackdrop(-1, true));
@@ -3192,6 +3419,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.key === 'Escape') {
+    if ($quickStatusPop && !$quickStatusPop.hidden) return closeQuickStatusPop();
     if (!$cropModal.hidden) return closeCropModal();
     if ($shikiModal && !$shikiModal.hidden) return closeShikiImportModal();
     if ($shareModal && !$shareModal.hidden) return closeShareModal();

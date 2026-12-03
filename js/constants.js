@@ -116,7 +116,7 @@ export const LIST_STATUSES = [
   { id: 'watching',  label: 'Смотрю',      short: 'Смотрю',    readLabel: 'Читаю',     readShort: 'Читаю' },
   { id: 'planned',   label: 'В планах',    short: 'В планах',  readLabel: 'В планах',  readShort: 'В планах' },
   { id: 'completed', label: 'Просмотрено', short: 'Готово',    readLabel: 'Прочитано', readShort: 'Прочитано' },
-  { id: 'on_hold',   label: 'Отложено',    short: 'Пауза',     readLabel: 'Отложено',  readShort: 'Пауза' },
+  { id: 'on_hold',   label: 'Отложено',    short: 'Отложено',  readLabel: 'Отложено',  readShort: 'Отложено' },
   { id: 'dropped',   label: 'Брошено',     short: 'Брошено',   readLabel: 'Брошено',   readShort: 'Брошено' },
 ];
 
@@ -186,6 +186,10 @@ export const VIEWS = {
     shiki: { order: 'popularity' },
     al: { sort: ['TRENDING_DESC'] },
   },
+  foryou: {
+    label: 'Для вас',
+    sub: 'Персональные рекомендации на основе ваших любимых жанров и списков',
+  },
   mylist: {
     label: 'Мои списки',
     sub: 'Личная коллекция, прогресс серий, оценки и облачная синхронизация',
@@ -222,6 +226,10 @@ export const MANGA_VIEWS = {
     sub: 'Ожидаемые новинки манги',
     shiki: { status: 'anons', order: 'popularity' },
     al: { status: 'NOT_YET_RELEASED', sort: ['POPULARITY_DESC'] },
+  },
+  foryou: {
+    label: 'Для вас',
+    sub: 'Персональные рекомендации манги по вашим вкусам',
   },
   mylist: {
     label: 'Мои списки',
@@ -260,6 +268,10 @@ export const MANHWA_VIEWS = {
     shiki: { status: 'anons', order: 'popularity' },
     al: { status: 'NOT_YET_RELEASED', sort: ['POPULARITY_DESC'] },
   },
+  foryou: {
+    label: 'Для вас',
+    sub: 'Персональные рекомендации манхвы по вашим вкусам',
+  },
   mylist: {
     label: 'Мои списки',
     sub: 'Ваша коллекция корейской манхвы, прогресс глав и оценки',
@@ -296,6 +308,10 @@ export const MANHUA_VIEWS = {
     sub: 'Предстоящие релизы маньхуа',
     shiki: { status: 'anons', order: 'popularity' },
     al: { status: 'NOT_YET_RELEASED', sort: ['POPULARITY_DESC'] },
+  },
+  foryou: {
+    label: 'Для вас',
+    sub: 'Персональные рекомендации маньхуа по вашим вкусам',
   },
   mylist: {
     label: 'Мои списки',

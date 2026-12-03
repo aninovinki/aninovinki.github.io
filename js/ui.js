@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=34';
+} from './constants.js?v=35';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=34';
-import { getListEntry } from './storage.js?v=34';
+} from './utils.js?v=35';
+import { getListEntry } from './storage.js?v=35';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -89,7 +89,8 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
     <article class="card" data-card-key="${esc(item.key)}">
       <button class="list-quick-btn ${st ? `st-${esc(st)}` : ''}" type="button"
         data-quick-list="${esc(item.key)}"
-        title="${st ? `В списке: ${stLabelFull} (нажмите, чтобы открыть настройки)` : 'Быстро добавить в «В планах»'}">
+        aria-haspopup="listbox"
+        title="${st ? `В списке: ${stLabelFull} (нажмите, чтобы изменить статус)` : 'Выбрать статус и добавить в список'}">
         ${st ? esc(stLabelShort) : '+ В список'}
       </button>
       <button class="card-open" type="button" data-source="${esc(openSource)}" data-id="${esc(openId)}" data-media="${esc(mediaType)}" ${openByMal ? 'data-by-mal="1"' : ''} aria-label="Подробнее: ${esc(displayTitle)}">
@@ -443,6 +444,7 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
               <span class="stat-num">${stats.planned || 0}</span><span class="stat-lbl">В планах</span>
             </button>
             <div class="stat-cell"><span class="stat-num">${stats.eps || 0}</span><span class="stat-lbl">${esc(epLbl)}</span></div>
+            <div class="stat-cell"><span class="stat-num">${esc(stats.timeText || '0 ч')}</span><span class="stat-lbl">${esc(isReadTab ? 'Время чтения' : hasMixed ? 'Потрачено времени' : 'Время просмотра')}</span></div>
             <div class="stat-cell"><span class="stat-num">${stats.avg ? `★ ${stats.avg}` : '—'}</span><span class="stat-lbl">Средняя оценка</span></div>
           </div>
 

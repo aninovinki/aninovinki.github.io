@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP } from './constants.js?v=34';
-import { safeImageUrl } from './utils.js?v=34';
+import { LIST_STATUS_MAP } from './constants.js?v=35';
+import { safeImageUrl } from './utils.js?v=35';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -174,6 +174,7 @@ export function setListEntry(item, patch) {
     episodes: item.episodes || null,
     episodesAired: item.episodesAired || null,
     volumes: item.volumes || null,
+    duration: item.duration || null,
     seasonRu: item.seasonRu || '',
     genres: item.genres || [],
     listStatus: 'planned',
@@ -191,6 +192,7 @@ export function setListEntry(item, patch) {
   const next = {
     ...prev,
     mediaType: item.mediaType || prev.mediaType || 'anime',
+    duration: item.duration || prev.duration || null,
     malId: item.malId || prev.malId || null,
     shikiId: item.shikiId || prev.shikiId || null,
     alId: item.alId || prev.alId || null,

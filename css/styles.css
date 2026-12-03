@@ -70,9 +70,11 @@ body {
   flex-direction: column;
   background: transparent;
   color: var(--text);
+  opacity: 1;
   font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+svg { max-width: none; max-height: none; }
 
 /* Dynamic rotating atmospheric anime background */
 .ambient-bg {
@@ -2011,6 +2013,10 @@ main {
   opacity: 0;
   transition: opacity 0.45s ease;
 }
+.anime-backdrop img.is-soft-bg {
+  filter: blur(22px) saturate(1.22) brightness(0.76);
+  transform: scale(1.1);
+}
 .anime-backdrop img.loaded { opacity: 1; }
 .anime-backdrop img.switching { opacity: 0.25; }
 .anime-bg-vignette {
@@ -2910,10 +2916,9 @@ html[data-theme="light"] .profile-ambient-halo {
   height: 100%;
   object-fit: cover;
   display: block;
-  transition: transform 0.45s var(--ease);
 }
-.profile-hero-banner.has-img:hover .profile-banner-img {
-  transform: scale(1.02);
+.profile-hero-banner {
+  contain: layout paint;
 }
 .profile-hero-fade {
   position: absolute;
@@ -4621,13 +4626,114 @@ html.theme-fading .view-switcher {
   color: var(--text-muted);
 }
 
+/* Quick status popover on card «+ В список» & Drawer toggle switch */
+.quick-status-pop {
+  position: fixed;
+  z-index: 96;
+  width: 196px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: popIn 0.16s var(--ease);
+}
+.quick-status-pop[hidden] { display: none; }
+
+.drawer-switch-item {
+  justify-content: space-between;
+}
+.drawer-switch-item .drawer-item-text {
+  flex: 1;
+}
+.switch-pill {
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  transition: background-color 0.22s ease, border-color 0.22s ease;
+}
+.switch-knob {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transform: translateX(0);
+  transition: transform 0.24s var(--ease), background-color 0.22s ease;
+}
+.drawer-switch-item[aria-checked="true"] .switch-pill {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.drawer-switch-item[aria-checked="true"] .switch-knob {
+  background: #fff;
+  transform: translateX(16px);
+}
+
+/* Motion-design polish: tactile presses, smooth panel & modal entrances */
+.pill-btn:active,
+.icon-btn:active,
+.btn-primary:active,
+.btn-secondary:active,
+.tab:active,
+.media-btn:active,
+.size-chip:active,
+.view-btn:active {
+  transform: scale(0.96);
+}
+.card .poster {
+  transition: transform 0.36s var(--ease);
+}
+.card:hover .poster {
+  transform: scale(1.035);
+}
+@keyframes filterSlideDown {
+  from { opacity: 0; transform: translateY(-10px) scale(0.99); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.filters-panel:not([hidden]) {
+  animation: filterSlideDown 0.26s var(--ease);
+}
+@keyframes modalBackdropFade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.modal:not([hidden]) {
+  animation: modalBackdropFade 0.22s ease;
+}
+@keyframes sheetReveal {
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.full-sheet .sheet-main {
+  animation: sheetReveal 0.34s var(--ease);
+}
+.profile-hero-card {
+  animation: sheetReveal 0.3s var(--ease);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .drawer-backdrop,
   .drawer-panel,
   .drawer-sec,
   .search-box,
   .search-toggle-btn,
-  .ambient-layer {
+  .ambient-layer,
+  .card .poster {
     transition: none !important;
+  }
+  .filters-panel:not([hidden]),
+  .modal:not([hidden]),
+  .full-sheet .sheet-main,
+  .profile-hero-card {
+    animation: none !important;
   }
 }
