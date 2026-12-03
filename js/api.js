@@ -2,11 +2,11 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=56';
+} from './constants.js?v=57';
 import {
   formatDate, formatDescription, formatSeasonStr, normalizeUrl,
   expandSearchCandidates, fuzzyTitleScore,
-} from './utils.js?v=56';
+} from './utils.js?v=57';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -119,6 +119,17 @@ const SHIKI_DETAIL_Q = `
           score
           season
           status
+          airedOn { year month day }
+          poster { originalUrl main2xUrl mainUrl }
+        }
+        manga {
+          id
+          name
+          russian
+          kind
+          score
+          status
+          airedOn { year month day }
           poster { originalUrl main2xUrl mainUrl }
         }
       }
@@ -204,12 +215,14 @@ const AL_DETAIL_Q = `
           node {
             id
             type
+            countryOfOrigin
             title { romaji english native }
             format
             status
             averageScore
             season
             seasonYear
+            startDate { year month day }
             coverImage { large }
           }
         }
@@ -290,7 +303,7 @@ const SHIKI_MANGA_DETAIL_Q = `
           kind
           score
           status
-          airedOn { year }
+          airedOn { year month day }
           poster { originalUrl main2xUrl mainUrl }
         }
         anime {
@@ -301,6 +314,7 @@ const SHIKI_MANGA_DETAIL_Q = `
           score
           season
           status
+          airedOn { year month day }
           poster { originalUrl main2xUrl mainUrl }
         }
       }
@@ -370,7 +384,7 @@ const AL_MANGA_DETAIL_Q = `
             averageScore
             season
             seasonYear
-            startDate { year }
+            startDate { year month day }
             coverImage { large }
           }
         }
@@ -785,6 +799,92 @@ function isOfficialTrailerUrl(rawUrl) {
   }
 }
 
+function dateSortValue(dateObj, seasonStr = null, seasonObj = null, seasonYear = null) {
+  if (dateObj?.year) {
+    return Number(dateObj.year) * 10000 + (Number(dateObj.month) || 6) * 100 + (Number(dateObj.day) || 15);
+  }
+  const sMonth = { winter: 1, spring: 4, summer: 7, fall: 10 };
+  if (seasonStr && seasonStr.includes('_')) {
+    const [s, y] = seasonStr.split('_');
+    if (/^\d{4}$/.test(y)) return Number(y) * 10000 + (sMonth[s] || 6) * 100 + 1;
+  }
+  if (seasonYear) {
+    return Number(seasonYear) * 10000 + (sMonth[String(seasonObj || '').toLowerCase()] || 6) * 100 + 1;
+  }
+  return 99999999;
+}
+
+function mapShikiRelatedList(rawList = []) {
+  return (rawList || [])
+    .map(r => {
+      if (r.anime?.id) {
+        return {
+          source: 'shiki',
+          mediaType: 'anime',
+          id: String(r.anime.id),
+          relationKind: r.relationKind,
+          relationRu: r.relationText || RU_RELATION[r.relationKind] || 'Связанное',
+          title: r.anime.russian || r.anime.name || 'Без названия',
+          format: RU_FORMAT[r.anime.kind] || r.anime.kind || 'Аниме',
+          score: r.anime.score ? Number(r.anime.score) : null,
+          seasonRu: formatSeasonStr(r.anime.season) || (r.anime.airedOn?.year ? `${r.anime.airedOn.year} г.` : ''),
+          sortDate: dateSortValue(r.anime.airedOn, r.anime.season),
+          poster: r.anime.poster?.originalUrl || r.anime.poster?.main2xUrl || r.anime.poster?.mainUrl || PLACEHOLDER_SVG,
+        };
+      }
+      if (r.manga?.id) {
+        const mt = (r.manga.kind === 'light_novel' || r.manga.kind === 'novel') ? 'ranobe'
+          : r.manga.kind === 'manhwa' ? 'manhwa'
+          : r.manga.kind === 'manhua' ? 'manhua'
+          : 'manga';
+        return {
+          source: 'shiki',
+          mediaType: mt,
+          id: String(r.manga.id),
+          relationKind: r.relationKind,
+          relationRu: r.relationText || RU_RELATION[r.relationKind] || 'Связанное',
+          title: r.manga.russian || r.manga.name || 'Без названия',
+          format: RU_FORMAT[r.manga.kind] || r.manga.kind || 'Манга',
+          score: r.manga.score ? Number(r.manga.score) : null,
+          seasonRu: r.manga.airedOn?.year ? `${r.manga.airedOn.year} г.` : '',
+          sortDate: dateSortValue(r.manga.airedOn),
+          poster: r.manga.poster?.originalUrl || r.manga.poster?.main2xUrl || r.manga.poster?.mainUrl || PLACEHOLDER_SVG,
+        };
+      }
+      return null;
+    })
+    .filter(Boolean)
+    .sort((x, y) => x.sortDate - y.sortDate);
+}
+
+function mapAlRelatedList(edges = []) {
+  return (edges || [])
+    .filter(e => e.node?.id && (e.node.type === 'ANIME' || e.node.type === 'MANGA'))
+    .map(e => {
+      const isAnime = e.node.type === 'ANIME';
+      const isRanobe = !isAnime && e.node.format === 'NOVEL';
+      const isManhwa = !isAnime && !isRanobe && e.node.countryOfOrigin === 'KR';
+      const isManhua = !isAnime && !isRanobe && (e.node.countryOfOrigin === 'CN' || e.node.countryOfOrigin === 'TW');
+      const mt = isAnime ? 'anime' : (isRanobe ? 'ranobe' : isManhwa ? 'manhwa' : isManhua ? 'manhua' : 'manga');
+      return {
+        source: 'anilist',
+        mediaType: mt,
+        id: String(e.node.id),
+        relationKind: e.relationType,
+        relationRu: RU_RELATION[e.relationType] || 'Связанное',
+        title: e.node.title?.english || e.node.title?.romaji || e.node.title?.native || 'Без названия',
+        format: isRanobe ? 'Ранобэ' : isManhwa ? 'Манхва' : isManhua ? 'Маньхуа' : (RU_FORMAT[e.node.format] || e.node.format || ''),
+        score: e.node.averageScore ? Number((e.node.averageScore / 10).toFixed(1)) : null,
+        seasonRu: isAnime
+          ? (formatSeasonStr(null, e.node.season, e.node.seasonYear) || (e.node.startDate?.year ? `${e.node.startDate.year} г.` : ''))
+          : (e.node.startDate?.year ? `${e.node.startDate.year} г.` : ''),
+        sortDate: dateSortValue(e.node.startDate, null, e.node.season, e.node.seasonYear),
+        poster: e.node.coverImage?.large || PLACEHOLDER_SVG,
+      };
+    })
+    .sort((x, y) => x.sortDate - y.sortDate);
+}
+
 function normalizeShikiDetail(a) {
   const base = normalizeShikiCard(a);
   const videos = (a.videos || [])
@@ -799,22 +899,7 @@ function normalizeShikiDetail(a) {
       label: v.kind === 'pv' ? `Трейлер${v.name ? ` (${v.name})` : ''}` : (v.name || 'Видео'),
     }));
 
-  const relPriority = { prequel: 0, sequel: 1, parent_story: 2, full_story: 3, side_story: 4, spin_off: 5 };
-  const related = (a.related || [])
-    .filter(r => r.anime && r.anime.id)
-    .map(r => ({
-      source: 'shiki',
-      mediaType: 'anime',
-      id: String(r.anime.id),
-      relationKind: r.relationKind,
-      relationRu: r.relationText || RU_RELATION[r.relationKind] || 'Связанное',
-      title: r.anime.russian || r.anime.name || 'Без названия',
-      format: RU_FORMAT[r.anime.kind] || r.anime.kind || '',
-      score: r.anime.score ? Number(r.anime.score) : null,
-      seasonRu: formatSeasonStr(r.anime.season),
-      poster: r.anime.poster?.main2xUrl || r.anime.poster?.mainUrl || PLACEHOLDER_SVG,
-    }))
-    .sort((x, y) => (relPriority[x.relationKind] ?? 9) - (relPriority[y.relationKind] ?? 9));
+  const related = mapShikiRelatedList(a.related);
 
   const chars = (a.characterRoles || [])
     .filter(r => r.character?.id)
@@ -852,41 +937,7 @@ function normalizeShikiDetail(a) {
 
 function normalizeShikiMangaDetail(m) {
   const base = normalizeShikiMangaCard(m);
-  const relPriority = { prequel: 0, sequel: 1, parent_story: 2, full_story: 3, adaptation: 4, side_story: 5, spin_off: 6 };
-  const related = (m.related || [])
-    .map(r => {
-      if (r.manga?.id) {
-        return {
-          source: 'shiki',
-          mediaType: (r.manga.kind === 'light_novel' || r.manga.kind === 'novel') ? 'ranobe' : r.manga.kind === 'manhwa' ? 'manhwa' : r.manga.kind === 'manhua' ? 'manhua' : 'manga',
-          id: String(r.manga.id),
-          relationKind: r.relationKind,
-          relationRu: r.relationText || RU_RELATION[r.relationKind] || 'Связанное',
-          title: r.manga.russian || r.manga.name || 'Без названия',
-          format: RU_FORMAT[r.manga.kind] || r.manga.kind || 'Манга',
-          score: r.manga.score ? Number(r.manga.score) : null,
-          seasonRu: r.manga.airedOn?.year ? String(r.manga.airedOn.year) : '',
-          poster: r.manga.poster?.main2xUrl || r.manga.poster?.mainUrl || PLACEHOLDER_SVG,
-        };
-      }
-      if (r.anime?.id) {
-        return {
-          source: 'shiki',
-          mediaType: 'anime',
-          id: String(r.anime.id),
-          relationKind: r.relationKind,
-          relationRu: r.relationText || 'Аниме-адаптация',
-          title: r.anime.russian || r.anime.name || 'Без названия',
-          format: RU_FORMAT[r.anime.kind] || r.anime.kind || 'Аниме',
-          score: r.anime.score ? Number(r.anime.score) : null,
-          seasonRu: formatSeasonStr(r.anime.season),
-          poster: r.anime.poster?.main2xUrl || r.anime.poster?.mainUrl || PLACEHOLDER_SVG,
-        };
-      }
-      return null;
-    })
-    .filter(Boolean)
-    .sort((x, y) => (relPriority[x.relationKind] ?? 9) - (relPriority[y.relationKind] ?? 9));
+  const related = mapShikiRelatedList(m.related);
 
   const chars = (m.characterRoles || [])
     .filter(r => r.character?.id)
@@ -924,27 +975,7 @@ function normalizeShikiMangaDetail(m) {
 
 function normalizeAlMangaDetail(m) {
   const base = normalizeAlMangaCard(m);
-  const relPriority = { PREQUEL: 0, SEQUEL: 1, PARENT: 2, ADAPTATION: 3, SIDE_STORY: 4, SPIN_OFF: 5 };
-  const related = (m.relations?.edges || [])
-    .filter(e => e.node?.id && (e.node.type === 'MANGA' || e.node.type === 'ANIME'))
-    .map(e => {
-      const isAnime = e.node.type === 'ANIME';
-      const isManhwa = !isAnime && e.node.countryOfOrigin === 'KR';
-      const isManhua = !isAnime && (e.node.countryOfOrigin === 'CN' || e.node.countryOfOrigin === 'TW');
-      return {
-        source: 'anilist',
-        mediaType: isAnime ? 'anime' : (isManhwa ? 'manhwa' : isManhua ? 'manhua' : 'manga'),
-        id: String(e.node.id),
-        relationKind: e.relationType,
-        relationRu: e.relationType === 'ADAPTATION' ? 'Аниме-адаптация' : (RU_RELATION[e.relationType] || 'Связанное'),
-        title: e.node.title?.english || e.node.title?.romaji || e.node.title?.native || 'Без названия',
-        format: isManhwa ? 'Манхва' : isManhua ? 'Маньхуа' : (RU_FORMAT[e.node.format] || e.node.format || ''),
-        score: e.node.averageScore ? Number((e.node.averageScore / 10).toFixed(1)) : null,
-        seasonRu: isAnime ? formatSeasonStr(null, e.node.season, e.node.seasonYear) : (e.node.startDate?.year ? String(e.node.startDate.year) : ''),
-        poster: e.node.coverImage?.large || PLACEHOLDER_SVG,
-      };
-    })
-    .sort((x, y) => (relPriority[x.relationKind] ?? 9) - (relPriority[y.relationKind] ?? 9));
+  const related = mapAlRelatedList(m.relations?.edges);
 
   const chars = (m.characters?.edges || [])
     .filter(e => e.node?.id)
@@ -985,22 +1016,7 @@ function normalizeAlDetail(m) {
     ? [{ url: `https://www.youtube.com/watch?v=${encodeURIComponent(m.trailer.id)}`, label: 'Смотреть трейлер' }]
     : [];
 
-  const relPriority = { PREQUEL: 0, SEQUEL: 1, PARENT: 2, SIDE_STORY: 3, SPIN_OFF: 4 };
-  const related = (m.relations?.edges || [])
-    .filter(e => e.node?.type === 'ANIME')
-    .map(e => ({
-      source: 'anilist',
-      mediaType: 'anime',
-      id: String(e.node.id),
-      relationKind: e.relationType,
-      relationRu: RU_RELATION[e.relationType] || 'Связанное',
-      title: e.node.title?.english || e.node.title?.romaji || e.node.title?.native || 'Без названия',
-      format: RU_FORMAT[e.node.format] || e.node.format || '',
-      score: e.node.averageScore ? Number((e.node.averageScore / 10).toFixed(1)) : null,
-      seasonRu: formatSeasonStr(null, e.node.season, e.node.seasonYear),
-      poster: e.node.coverImage?.large || PLACEHOLDER_SVG,
-    }))
-    .sort((x, y) => (relPriority[x.relationKind] ?? 9) - (relPriority[y.relationKind] ?? 9));
+  const related = mapAlRelatedList(m.relations?.edges);
 
   const chars = (m.characters?.edges || [])
     .filter(e => e.node?.id)

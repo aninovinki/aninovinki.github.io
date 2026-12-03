@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=56';
-import { esc } from './utils.js?v=56';
+} from './constants.js?v=57';
+import { esc } from './utils.js?v=57';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote,
@@ -10,23 +10,23 @@ import {
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=56';
+} from './storage.js?v=57';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=56';
+} from './api.js?v=57';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=56';
+} from './ui.js?v=57';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=56';
+} from './auth.js?v=57';
 
 // --- Состояние приложения ---
 const state = {
@@ -2099,6 +2099,13 @@ function renderAuthModal() {
     showToast('Профиль сохранён!');
   });
 
+  // Быстрый возврат скрытых карточек и жанров в профиле
+  document.getElementById('prof-show-cards-now')?.addEventListener('click', () => {
+    setProfilePatch({ showRecent: true, showGenres: true });
+    renderAuthModal();
+    showToast('Карточки тайтлов снова отображаются в профиле');
+  });
+
   // Переключатель Аниме / Манга / Манхва / Маньхуа прямо в профиле
   $authBody.querySelectorAll('[data-profile-media]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -2122,6 +2129,7 @@ function renderAuthModal() {
   $authBody.querySelectorAll('[data-profile-status]').forEach(btn => {
     btn.addEventListener('click', () => {
       const st = btn.dataset.profileStatus;
+      if (userProfile.showRecent === false) setProfilePatch({ showRecent: true });
       profileFilter = profileFilter.status === st
         ? { ...profileFilter, genre: '', status: '', showAll: false }
         : { ...profileFilter, genre: '', status: st, showAll: false };

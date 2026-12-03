@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=56';
+} from './constants.js?v=57';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=56';
-import { getListEntry, getUserNote } from './storage.js?v=56';
+} from './utils.js?v=57';
+import { getListEntry, getUserNote } from './storage.js?v=57';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -508,6 +508,14 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
                     ${esc(g)} · ${cnt}
                   </button>`).join('')}
               </div>
+            </div>` : ''}
+
+          ${allItems.length && !showRecent && !activeGenre && !activeStatus ? `
+            <div class="local-storage-note" style="margin-top:4px">
+              <div class="local-storage-note-text">
+                Блок «Карточки тайтлов» сейчас скрыт в настройках видимости профиля (все ваши <strong>${allItems.length}</strong> тайтлов на месте).
+              </div>
+              <button type="button" class="btn-primary" id="prof-show-cards-now">Показать тайтлы</button>
             </div>` : ''}
 
           ${allItems.length ? `
