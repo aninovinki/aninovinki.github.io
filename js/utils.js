@@ -1,4 +1,4 @@
-import { RU_SEASON } from './constants.js?v=38';
+import { RU_SEASON } from './constants.js?v=39';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

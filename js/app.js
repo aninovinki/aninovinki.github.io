@@ -1,30 +1,30 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=38';
-import { esc } from './utils.js?v=38';
+} from './constants.js?v=39';
+import { esc } from './utils.js?v=39';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=38';
+} from './storage.js?v=39';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=38';
+} from './api.js?v=39';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=38';
+} from './ui.js?v=39';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
-} from './auth.js?v=38';
+} from './auth.js?v=39';
 
 // --- Состояние приложения ---
 const state = {
@@ -3578,15 +3578,11 @@ document.addEventListener('keydown', e => {
   if (isSlashKey && !isAnyModalOpen() && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
     e.preventDefault();
     e.stopPropagation();
-    const hadVal = $q.value;
-    setSearchOpen(true, { focus: true });
-    // Защита от попадания символа "/" или "." внутрь поля при быстром фокусе
-    setTimeout(() => {
-      if (!hadVal && ($q.value === '/' || $q.value === '.')) {
-        $q.value = '';
-        syncSearchUI();
-      }
-    }, 0);
+    setSearchOpen(true, { focus: false });
+    requestAnimationFrame(() => {
+      $q.focus();
+      $q.select();
+    });
   }
 });
 
