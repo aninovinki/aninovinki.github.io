@@ -2,11 +2,11 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=54';
+} from './constants.js?v=55';
 import {
   formatDate, formatDescription, formatSeasonStr, normalizeUrl,
   expandSearchCandidates, fuzzyTitleScore,
-} from './utils.js?v=54';
+} from './utils.js?v=55';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -105,6 +105,7 @@ const SHIKI_DETAIL_Q = `
       poster { originalUrl main2xUrl mainUrl }
       genres { id russian }
       studios { name }
+      personRoles { rolesEn person { russian name } }
       screenshots { x332Url originalUrl }
       videos { url name kind }
       related {
@@ -193,6 +194,9 @@ const AL_DETAIL_Q = `
       startDate { year month day }
       nextAiringEpisode { airingAt episode }
       studios(isMain: true) { nodes { name } }
+      staff(sort: RELEVANCE, perPage: 10) {
+        edges { role node { name { full } } }
+      }
       trailer { id site }
       relations {
         edges {
@@ -275,6 +279,7 @@ const SHIKI_MANGA_DETAIL_Q = `
       poster { originalUrl main2xUrl mainUrl }
       genres { id russian }
       publishers { name }
+      personRoles { rolesEn person { russian name } }
       related {
         relationKind
         relationText
@@ -349,6 +354,9 @@ const AL_MANGA_DETAIL_Q = `
       genres
       siteUrl
       startDate { year month day }
+      staff(sort: RELEVANCE, perPage: 10) {
+        edges { role node { name { full } } }
+      }
       relations {
         edges {
           relationType
@@ -730,6 +738,40 @@ function normalizeAlMangaCard(m) {
   };
 }
 
+function extractShikiCreators(personRoles = []) {
+  const authors = [];
+  const directors = [];
+  for (const r of personRoles || []) {
+    const name = r?.person?.russian || r?.person?.name;
+    if (!name) continue;
+    const roles = (r.rolesEn || []).map(x => String(x).toLowerCase());
+    if (roles.some(x => x.includes('original creator') || x.includes('story') || x === 'art' || x.includes('author'))) {
+      if (!authors.includes(name)) authors.push(name);
+    }
+    if (roles.some(x => x === 'director' || x === 'chief director')) {
+      if (!directors.includes(name)) directors.push(name);
+    }
+  }
+  return { authors: authors.slice(0, 3), directors: directors.slice(0, 2) };
+}
+
+function extractAlCreators(edges = []) {
+  const authors = [];
+  const directors = [];
+  for (const e of edges || []) {
+    const name = e?.node?.name?.full;
+    if (!name) continue;
+    const role = String(e.role || '').toLowerCase();
+    if (role.includes('original creator') || role.includes('story') || role === 'art' || role.includes('author')) {
+      if (!authors.includes(name)) authors.push(name);
+    }
+    if (role === 'director' || role === 'chief director') {
+      if (!directors.includes(name)) directors.push(name);
+    }
+  }
+  return { authors: authors.slice(0, 3), directors: directors.slice(0, 2) };
+}
+
 function isOfficialTrailerUrl(rawUrl) {
   const u = normalizeUrl(rawUrl);
   if (!u) return false;
@@ -796,6 +838,7 @@ function normalizeShikiDetail(a) {
     airedRu: formatDate(a.airedOn),
     ratingRu: RU_RATING[a.rating] || null,
     studios: (a.studios || []).map(s => s.name),
+    ...extractShikiCreators(a.personRoles),
     genres: (a.genres || []).map(g => ({ id: g.id, ru: g.russian })),
     descriptionHtml: formatDescription(a.description),
     externalUrl: normalizeUrl(a.url) || `https://shikimori.io/animes/${encodeURIComponent(a.id)}`,
@@ -867,6 +910,7 @@ function normalizeShikiMangaDetail(m) {
     airedRu: formatDate(m.airedOn),
     ratingRu: null,
     studios: (m.publishers || []).map(p => p.name),
+    ...extractShikiCreators(m.personRoles),
     genres: (m.genres || []).map(g => ({ id: g.id, ru: g.russian })),
     descriptionHtml: formatDescription(m.description),
     externalUrl: normalizeUrl(m.url) || `https://shikimori.io/mangas/${encodeURIComponent(m.id)}`,
@@ -923,6 +967,7 @@ function normalizeAlMangaDetail(m) {
     airedRu: formatDate(m.startDate),
     ratingRu: null,
     studios: [],
+    ...extractAlCreators(m.staff?.edges),
     genres: (m.genres || []).map(g => ({ id: g, ru: AL_GENRE_RU[g] || g })),
     descriptionHtml: formatDescription(m.description),
     externalUrl: normalizeUrl(m.siteUrl) || `https://anilist.co/manga/${encodeURIComponent(m.id)}`,
@@ -978,6 +1023,7 @@ function normalizeAlDetail(m) {
     airedRu: formatDate(m.startDate),
     ratingRu: null,
     studios: (m.studios?.nodes || []).map(s => s.name),
+    ...extractAlCreators(m.staff?.edges),
     genres: (m.genres || []).map(g => ({ id: g, ru: AL_GENRE_RU[g] || g })),
     descriptionHtml: formatDescription(m.description),
     externalUrl: normalizeUrl(m.siteUrl) || `https://anilist.co/anime/${encodeURIComponent(m.id)}`,

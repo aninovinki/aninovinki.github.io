@@ -1,31 +1,31 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=54';
-import { esc } from './utils.js?v=54';
+} from './constants.js?v=55';
+import { esc } from './utils.js?v=55';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=54';
+} from './storage.js?v=55';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=54';
+} from './api.js?v=55';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=54';
+} from './ui.js?v=55';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=54';
+} from './auth.js?v=55';
 
 // --- Состояние приложения ---
 const state = {
@@ -4138,6 +4138,7 @@ function hideHoverPreview() {
   clearTimeout(hpTimer);
   hpTimer = null;
   if (hpCtrl) { hpCtrl.abort(); hpCtrl = null; }
+  if (hpActiveCard) hpActiveCard.classList.remove('is-hp-target');
   hpActiveCard = null;
   if (!$hoverPreview) return;
   $hoverPreview.classList.remove('is-show');
@@ -4158,16 +4159,25 @@ function renderHoverPreviewHTML(base, detail) {
   const title = d.title || base.title || '';
   const poster = d.posterLarge || d.poster || base.poster || '';
   const isRead = isReadMedia(d.mediaType || base.mediaType || state.media);
-  const studioLabel = isRead ? 'Издатель / Автор' : 'Студия';
+  const studioLabel = isRead ? 'Издатель' : 'Студия';
   const studios = (detail?.studios || []).filter(Boolean).slice(0, 2).join(', ');
+  const authors = (detail?.authors || []).filter(Boolean).slice(0, 2).join(', ');
+  const directors = (detail?.directors || []).filter(Boolean).slice(0, 2).join(', ');
   const genres = (detail?.genres || base.genres || []).map(g => g?.ru || g).filter(Boolean).slice(0, 5);
   const desc = stripPlainDesc(detail?.descriptionHtml || '');
   const metaParts = [
-    d.seasonRu || '',
+    d.seasonRu || d.airedRu || '',
     d.format || '',
     d.statusRu || '',
     d.episodes ? (isRead ? `${d.episodes} гл.` : `${d.episodes} эп.`) : '',
+    detail?.ratingRu ? detail.ratingRu.split(' ')[0] : '',
   ].filter(Boolean);
+
+  const infoLines = [
+    studios ? `<div class="hp-studio"><span>${studioLabel}:</span> <strong>${esc(studios)}</strong></div>` : '',
+    authors ? `<div class="hp-studio"><span>${isRead ? 'Автор' : 'Автор оригинала'}:</span> <strong>${esc(authors)}</strong></div>` : '',
+    !isRead && directors ? `<div class="hp-studio"><span>Режиссёр:</span> <strong>${esc(directors)}</strong></div>` : '',
+  ].filter(Boolean).join('');
 
   return `
     <div class="hp-top">
@@ -4176,8 +4186,7 @@ function renderHoverPreviewHTML(base, detail) {
         <div class="hp-title">${esc(title)}</div>
         ${d.score ? `<span class="hp-score">★ ${Number(d.score).toFixed(1)}</span>` : ''}
         ${metaParts.length ? `<div class="hp-meta">${esc(metaParts.join(' · '))}</div>` : ''}
-        ${studios ? `<div class="hp-studio"><span>${studioLabel}:</span> <strong>${esc(studios)}</strong></div>`
-          : (!detail ? `<div class="hp-studio hp-muted">Загрузка студии и описания…</div>` : '')}
+        ${infoLines || (!detail ? `<div class="hp-studio hp-muted">Загрузка подробностей…</div>` : '')}
       </div>
     </div>
     ${genres.length ? `<div class="hp-genres">${genres.map(g => `<span>${esc(g)}</span>`).join('')}</div>` : ''}
@@ -4228,6 +4237,7 @@ $grid?.addEventListener('pointerover', e => {
 
     $hoverPreview.innerHTML = renderHoverPreviewHTML(base, cached);
     $hoverPreview.hidden = false;
+    card.classList.add('is-hp-target');
     positionHoverPreview(card);
     requestAnimationFrame(() => $hoverPreview.classList.add('is-show'));
 

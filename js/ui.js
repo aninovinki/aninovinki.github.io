@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=54';
+} from './constants.js?v=55';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=54';
-import { getListEntry } from './storage.js?v=54';
+} from './utils.js?v=55';
+import { getListEntry } from './storage.js?v=55';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -664,6 +664,7 @@ export function renderModalFull(d) {
     ['Главы', epValue !== '—' ? epValue : null],
     ['Тома', d.volumes || null],
     ['Начало выхода', d.airedRu],
+    ['Автор', d.authors?.length ? d.authors.join(', ') : null],
     ['Издатель', d.studios?.length ? d.studios.join(', ') : null],
   ].filter(([, v]) => v) : [
     ['Оценка', d.score ? `★ ${d.score.toFixed(1)} / 10` : null],
@@ -674,6 +675,8 @@ export function renderModalFull(d) {
     ['Премьера', d.airedRu],
     ['Сезон', d.seasonRu],
     ['Студия', d.studios.length ? d.studios.join(', ') : null],
+    ['Автор оригинала', d.authors?.length ? d.authors.join(', ') : null],
+    ['Режиссёр', d.directors?.length ? d.directors.join(', ') : null],
     ['Возраст', d.ratingRu],
   ].filter(([, v]) => v);
 
