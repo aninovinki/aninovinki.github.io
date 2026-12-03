@@ -1,31 +1,31 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=52';
-import { esc } from './utils.js?v=52';
+} from './constants.js?v=53';
+import { esc } from './utils.js?v=53';
 import {
-  userList, getListEntry, setListEntry,
+  userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=52';
+} from './storage.js?v=53';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=52';
+} from './api.js?v=53';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=52';
+} from './ui.js?v=53';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=52';
+} from './auth.js?v=53';
 
 // --- Состояние приложения ---
 const state = {
@@ -2052,6 +2052,20 @@ function renderAuthModal() {
   });
 
   // Сохранение ника и статуса (после сохранения редактор сразу сворачивается!)
+  document.getElementById('pers-reset-account')?.addEventListener('click', async () => {
+    if (!confirm('Очистить профиль (ник, аватар, баннер) и все списки на этом аккаунте?')) return;
+    resetLocalAccountData();
+    await clearCropMeta('avatar');
+    await clearCropMeta('banner');
+    persistList(true);
+    setProfilePatch({ updatedAt: Date.now() });
+    editingProfile = false;
+    updateAuthUI();
+    renderTabs();
+    if (state.view === 'mylist' && !state.search) renderMyList();
+    showToast('Профиль и списки этого аккаунта очищены');
+  });
+
   document.getElementById('pers-save')?.addEventListener('click', () => {
     const nick = document.getElementById('pers-nick')?.value.trim() || '';
     const bio = document.getElementById('pers-bio')?.value.trim() || '';

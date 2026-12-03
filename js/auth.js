@@ -1,9 +1,9 @@
-import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=52';
+import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=53';
 import {
   userList, mergeRemoteList, onListChange,
   userProfile, mergeRemoteProfile, onProfileChange,
   resetLocalAccountData,
-} from './storage.js?v=52';
+} from './storage.js?v=53';
 
 const FB_VER = '11.0.2';
 const FB_BASE = `https://www.gstatic.com/firebasejs/${FB_VER}`;
@@ -133,18 +133,16 @@ async function pullAndMergeCloud(uid, attempt = 0) {
     if (!currentUser || currentUser.uid !== uid) return;
     if (snap.exists()) {
       const data = snap.data();
-      let changed = false;
-      if (data?.items) {
-        mergeRemoteList(data.items);
-        changed = true;
-      }
-      if (data?.profile) {
-        if (mergeRemoteProfile(data.profile)) changed = true;
-      }
+      // При входе в аккаунт с облачными данными заменяем локальные, чтобы чужой профиль никогда не смешивался
+      resetLocalAccountData();
+      let changed = true;
+      if (data?.items) mergeRemoteList(data.items);
+      if (data?.profile) mergeRemoteProfile(data.profile);
       if (changed && listUpdatedListener) listUpdatedListener();
+    } else {
+      // Новый чистый аккаунт — сохраняем пустой профиль, если до этого был другой аккаунт
+      await pushCloudNow(uid);
     }
-    // Отправляем объединённый список и персонализацию обратно в облако
-    await pushCloudNow(uid);
   } catch (err) {
     if (!currentUser || currentUser.uid !== uid) return;
     console.warn('[AniNovinki Cloud pull]', err?.code, err?.message);

@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=52';
+} from './constants.js?v=53';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=52';
-import { getListEntry } from './storage.js?v=52';
+} from './utils.js?v=53';
+import { getListEntry } from './storage.js?v=53';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -316,9 +316,12 @@ function renderProfileEditDrawer(profile, user) {
         </div>
       </div>
 
-      <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
-        <button type="button" class="btn-secondary" id="pers-cancel-2">Отмена</button>
-        <button type="button" class="btn-primary" id="pers-save">Сохранить изменения</button>
+      <div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;align-items:center">
+        <button type="button" class="remove-list-btn" id="pers-reset-account" style="margin-left:0">Сбросить профиль и списки</button>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button type="button" class="btn-secondary" id="pers-cancel-2">Отмена</button>
+          <button type="button" class="btn-primary" id="pers-save">Сохранить изменения</button>
+        </div>
       </div>
     </div>`;
 }
