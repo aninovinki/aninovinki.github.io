@@ -1,30 +1,30 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=37';
-import { esc } from './utils.js?v=37';
+} from './constants.js?v=38';
+import { esc } from './utils.js?v=38';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=37';
+} from './storage.js?v=38';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=37';
+} from './api.js?v=38';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=37';
+} from './ui.js?v=38';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
-} from './auth.js?v=37';
+} from './auth.js?v=38';
 
 // --- Состояние приложения ---
 const state = {
@@ -64,6 +64,7 @@ let sideTurn = 0;
 let sideTimer = null;
 let sideHovered = false;
 let authState = { configured: false, user: null, sync: 'local' };
+let authResolved = false;
 let authTab = 'login';
 let editingProfile = false;
 let profileFilter = { media: 'all', genre: '', status: '' };
@@ -1910,10 +1911,13 @@ function updateAuthUI() {
       : 'Профиль и облачная синхронизация списков';
   } else {
     $accAvatar.innerHTML = DEFAULT_USER_SVG;
-    $accLabel.textContent = 'Войти';
-    $mylistSyncLabel.textContent = 'Войти для синхронизации';
+    // Пока Firebase не ответил — не показываем «Войти», чтобы не было мигания при перезагрузке
+    $accountBtn.classList.toggle('is-auth-pending', !authResolved);
+    $accLabel.textContent = authResolved ? 'Войти' : '';
+    $mylistSyncLabel.textContent = authResolved ? 'Войти для синхронизации' : 'Проверка входа…';
     $mylistAccountBtn.title = 'Войти для синхронизации списков между устройствами';
   }
+  if (u) $accountBtn.classList.remove('is-auth-pending');
   if (!$authModal.hidden) renderAuthModal();
 }
 
@@ -2223,6 +2227,7 @@ document.getElementById('auth-close').addEventListener('click', closeAuthModal);
 $authModal.addEventListener('click', e => { if (e.target === $authModal) closeAuthModal(); });
 
 onAuthStatusChange(next => {
+  authResolved = true;
   authState = next;
   saveSessionHint(next);
   updateAuthUI();
@@ -2231,8 +2236,14 @@ onAuthStatusChange(next => {
 const sessionHint = readSessionHint();
 if (sessionHint) {
   authState = { configured: true, user: sessionHint, sync: 'syncing' };
-  updateAuthUI();
 }
+updateAuthUI();
+// Страховка: если сервис входа недоступен (блокировщик, нет сети) — через 6 с показываем «Войти»
+setTimeout(() => {
+  if (authResolved) return;
+  authResolved = true;
+  if (!sessionHint) updateAuthUI();
+}, 6000);
 onCloudListSynced(() => {
   updateAuthUI();
   renderTabs();

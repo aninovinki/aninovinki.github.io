@@ -4853,3 +4853,16 @@ html[data-theme="light"] .full-sheet .title-meta-pill.is-accent {
     animation: none !important;
   }
 }
+
+/* Account button while session restores (no «Войти» flash on reload) */
+#account-btn.is-auth-pending .btn-label:empty::before {
+  content: "";
+  display: inline-block;
+  width: 46px;
+  height: 9px;
+  border-radius: 5px;
+  vertical-align: middle;
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-hover) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.25s infinite linear;
+}
