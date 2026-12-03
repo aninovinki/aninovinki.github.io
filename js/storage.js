@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP } from './constants.js?v=29';
-import { safeImageUrl } from './utils.js?v=29';
+import { LIST_STATUS_MAP } from './constants.js?v=30';
+import { safeImageUrl } from './utils.js?v=30';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -289,7 +289,12 @@ export function saveTheme(theme) {
 }
 
 export function getSavedSource() {
-  try { return localStorage.getItem(SRC_KEY) === 'anilist' ? 'anilist' : 'shiki'; } catch { return 'shiki'; }
+  try {
+    const s = localStorage.getItem(SRC_KEY);
+    return (s === 'anilist' || s === 'jikan') ? s : 'shiki';
+  } catch {
+    return 'shiki';
+  }
 }
 export function saveSource(src) {
   try { localStorage.setItem(SRC_KEY, src); } catch {}

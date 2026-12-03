@@ -1,28 +1,28 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=29';
-import { esc } from './utils.js?v=29';
+} from './constants.js?v=30';
+import { esc } from './utils.js?v=30';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=29';
+} from './storage.js?v=30';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=29';
+} from './api.js?v=30';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=29';
+} from './ui.js?v=30';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=29';
+} from './auth.js?v=30';
 
 // --- Состояние приложения ---
 const state = {
@@ -89,6 +89,10 @@ const $starsRow = document.getElementById('stars-row');
 const $starValueLabel = document.getElementById('star-value-label');
 const $fSort = document.getElementById('f-sort');
 const $fReset = document.getElementById('f-reset');
+const $topbar = document.getElementById('topbar');
+const $searchWrap = document.getElementById('search-wrap');
+const $searchToggle = document.getElementById('search-toggle');
+const $searchClose = document.getElementById('search-close');
 const $q = document.getElementById('q');
 const $qClear = document.getElementById('search-clear');
 const $qKbd = document.getElementById('search-kbd');
@@ -101,10 +105,16 @@ const $more = document.getElementById('more');
 const $notice = document.getElementById('notice-bar');
 const $noticeText = document.getElementById('notice-text');
 const $noticeAction = document.getElementById('notice-action');
-const $sourceToggle = document.getElementById('source-toggle');
-const $sourceDot = document.getElementById('source-dot');
-const $sourceLabel = document.getElementById('source-label');
 const $themeToggle = document.getElementById('theme-toggle');
+const $menuToggle = document.getElementById('menu-toggle');
+const $sideDrawer = document.getElementById('side-drawer');
+const $drawerBackdrop = document.getElementById('drawer-backdrop');
+const $drawerClose = document.getElementById('drawer-close');
+const $drawerRandomBtn = document.getElementById('drawer-random-btn');
+const $drawerHistoryBtn = document.getElementById('drawer-history-btn');
+const $drawerThemeBtn = document.getElementById('drawer-theme-btn');
+const $drawerThemeLabel = document.getElementById('drawer-theme-label');
+const $drawerSourceBadge = document.getElementById('drawer-source-badge');
 const $randomBtn = document.getElementById('random-btn');
 const $randomHistoryBtn = document.getElementById('random-history-btn');
 const $historyModal = document.getElementById('random-history-modal');
@@ -171,13 +181,15 @@ function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   $themeToggle.title = theme === 'dark' ? 'Переключить на светлую тему' : 'Переключить на тёмную тему';
   $themeToggle.setAttribute('aria-label', $themeToggle.title);
+  if ($drawerThemeLabel) $drawerThemeLabel.textContent = theme === 'dark' ? 'Тёмная тема' : 'Светлая тема';
   saveTheme(theme);
 }
-function switchThemeAnimated() {
+function switchThemeAnimated(originEl = $themeToggle) {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  const rect = $themeToggle.getBoundingClientRect();
-  const cx = Math.round(rect.left + rect.width / 2);
-  const cy = Math.round(rect.top + rect.height / 2);
+  const target = originEl && originEl.getBoundingClientRect().width > 0 ? originEl : $themeToggle;
+  const rect = target.getBoundingClientRect();
+  const cx = rect.width > 0 ? Math.round(rect.left + rect.width / 2) : Math.round(window.innerWidth - 36);
+  const cy = rect.height > 0 ? Math.round(rect.top + rect.height / 2) : 28;
   const maxR = Math.ceil(Math.hypot(
     Math.max(cx, window.innerWidth - cx),
     Math.max(cy, window.innerHeight - cy)
@@ -233,7 +245,88 @@ $viewSwitcher?.addEventListener('click', e => {
   setProfilePatch({ density: layout });
   applyDensity(layout);
 });
-$themeToggle.addEventListener('click', switchThemeAnimated);
+$themeToggle.addEventListener('click', () => switchThemeAnimated($themeToggle));
+
+// --- Выдвижная боковая панель (меню, источники и атрибуция) ---
+let drawerCloseTimer = null;
+function openSideDrawer() {
+  if (!$sideDrawer) return;
+  clearTimeout(drawerCloseTimer);
+  $sideDrawer.hidden = false;
+  requestAnimationFrame(() => $sideDrawer.classList.add('is-open'));
+  $menuToggle?.setAttribute('aria-expanded', 'true');
+  document.body.style.overflow = 'hidden';
+}
+function closeSideDrawer() {
+  if (!$sideDrawer || $sideDrawer.hidden) return;
+  $sideDrawer.classList.remove('is-open');
+  $menuToggle?.setAttribute('aria-expanded', 'false');
+  clearTimeout(drawerCloseTimer);
+  drawerCloseTimer = setTimeout(() => {
+    $sideDrawer.hidden = true;
+    if ($modal.hidden && $authModal.hidden && $historyModal.hidden && $cropModal.hidden) {
+      document.body.style.overflow = '';
+    }
+  }, 340);
+}
+
+$menuToggle?.addEventListener('click', () => {
+  if ($sideDrawer.hidden || !$sideDrawer.classList.contains('is-open')) openSideDrawer();
+  else closeSideDrawer();
+});
+$drawerClose?.addEventListener('click', closeSideDrawer);
+$drawerBackdrop?.addEventListener('click', closeSideDrawer);
+$drawerRandomBtn?.addEventListener('click', () => {
+  closeSideDrawer();
+  setTimeout(() => $randomBtn?.click(), 120);
+});
+$drawerHistoryBtn?.addEventListener('click', () => {
+  closeSideDrawer();
+  setTimeout(() => openHistoryModal(), 120);
+});
+$drawerThemeBtn?.addEventListener('click', () => {
+  switchThemeAnimated($drawerThemeBtn);
+});
+$sideDrawer?.addEventListener('click', e => {
+  const srcBtn = e.target.closest('[data-set-source]');
+  if (!srcBtn) return;
+  const nextSrc = srcBtn.dataset.setSource;
+  if (nextSrc && nextSrc !== state.source) {
+    setSource(nextSrc);
+    const label = nextSrc === 'shiki' ? 'Shikimori RU' : nextSrc === 'jikan' ? 'Jikan / MAL' : 'AniList EN';
+    showToast(`Источник: ${label}`);
+  }
+  closeSideDrawer();
+});
+
+// --- Анимированный поиск (иконка -> плавное раскрытие) ---
+let searchOpen = false;
+function setSearchOpen(open, { focus = true } = {}) {
+  searchOpen = Boolean(open);
+  $searchWrap?.classList.toggle('is-open', searchOpen);
+  $topbar?.classList.toggle('is-search-open', searchOpen);
+  $searchToggle?.setAttribute('aria-expanded', String(searchOpen));
+  $q.tabIndex = searchOpen ? 0 : -1;
+  if (searchOpen && focus) {
+    requestAnimationFrame(() => $q.focus());
+  }
+}
+$searchToggle?.addEventListener('click', () => setSearchOpen(true, { focus: true }));
+$searchClose?.addEventListener('click', () => {
+  if ($q.value || state.search) {
+    $q.value = '';
+    state.search = '';
+    syncSearchUI();
+    reloadCatalog();
+  }
+  setSearchOpen(false, { focus: false });
+});
+document.addEventListener('click', e => {
+  if (!searchOpen) return;
+  if ($q.value.trim().length > 0) return;
+  if (e.target.closest('#search-wrap')) return;
+  setSearchOpen(false, { focus: false });
+});
 
 // --- Звёздный выбор оценки (точный диапазон: 1★ = 1.0–1.9, ..., 9★ = 9.0–10) ---
 function initStarPicker() {
@@ -521,27 +614,39 @@ $mediaSwitcher?.addEventListener('click', e => {
 function populateGenres() {
   const isRead = isReadMedia(state.media);
   const baseList = isRead ? MANGA_GENRES : GENRES;
+  const useNumericId = state.source === 'shiki' || state.source === 'jikan';
   const list = state.source === 'shiki' ? baseList : baseList.filter(g => !g.shikiOnly);
   const current = state.genre;
   const options = list.map(g =>
-    `<option value="${esc(state.source === 'shiki' ? g.id : g.al)}">${esc(g.ru)}</option>`
+    `<option value="${esc(useNumericId ? g.id : g.al)}">${esc(g.ru)}</option>`
   );
   if (customGenre && customGenre.source === state.source && customGenre.media === state.media
       && current === customGenre.id
-      && !list.some(g => (state.source === 'shiki' ? g.id : g.al) === customGenre.id)) {
+      && !list.some(g => (useNumericId ? g.id : g.al) === customGenre.id)) {
     options.push(`<option value="${esc(customGenre.id)}">${esc(customGenre.ru)}</option>`);
   }
   $fGenre.innerHTML = '<option value="">Все жанры</option>' + options.join('');
   $fGenre.value = current;
 }
 
+const SOURCE_META = {
+  shiki:   { badge: 'Shikimori RU', name: 'Shikimori RU' },
+  anilist: { badge: 'AniList EN',   name: 'AniList EN' },
+  jikan:   { badge: 'Jikan / MAL',  name: 'Jikan / MyAnimeList' },
+};
+
 function renderSourceUI() {
   const isShiki = state.source === 'shiki';
-  $sourceLabel.textContent = isShiki ? 'Shikimori RU' : 'AniList EN';
-  $sourceDot.classList.toggle('alt', !isShiki);
+  const meta = SOURCE_META[state.source] || SOURCE_META.shiki;
+  if ($drawerSourceBadge) $drawerSourceBadge.textContent = meta.badge;
+  $sideDrawer?.querySelectorAll('[data-set-source]').forEach(btn => {
+    btn.setAttribute('aria-checked', String(btn.dataset.setSource === state.source));
+  });
   if (!isShiki && state.view !== 'mylist') {
     $notice.hidden = false;
-    $noticeText.textContent = 'Активен резервный источник AniList: интерфейс и жанры на русском, но описания тайтлов приходят на английском.';
+    $noticeText.textContent = state.source === 'jikan'
+      ? 'Активен резервный источник Jikan / MyAnimeList: интерфейс и жанры на русском, описания приходят на английском.'
+      : 'Активен резервный источник AniList: интерфейс и жанры на русском, но описания тайтлов приходят на английском.';
     $noticeAction.textContent = 'Вернуть Shikimori RU';
   } else {
     $notice.hidden = true;
@@ -550,8 +655,8 @@ function renderSourceUI() {
 }
 
 function setSource(src) {
-  state.source = src;
-  saveSource(src);
+  state.source = SOURCE_META[src] ? src : 'shiki';
+  saveSource(state.source);
   state.genre = '';
   $fGenre.value = '';
   renderSourceUI();
@@ -560,17 +665,16 @@ function setSource(src) {
   } else {
     reloadCatalog();
   }
-  // Если сейчас открыта страница тайтла — переключаем и её версию (RU <-> EN)!
+  // Если сейчас открыта страница тайтла — переключаем и её версию!
   if (!$modal.hidden && activeDetail) {
-    const targetId = src === 'shiki'
+    const targetId = (state.source === 'shiki' || state.source === 'jikan')
       ? (activeDetail.shikiId || activeDetail.malId)
       : (activeDetail.alId || activeDetail.malId || activeDetail.shikiId);
-    const byMalId = Boolean(src === 'anilist' && !activeDetail.alId && targetId);
-    if (targetId) openModal(src, targetId, true, { byMalId, mediaType: activeDetail.mediaType || 'anime' });
+    const byMalId = Boolean(state.source === 'anilist' && !activeDetail.alId && targetId);
+    if (targetId) openModal(state.source, targetId, true, { byMalId, mediaType: activeDetail.mediaType || 'anime' });
   }
 }
 
-$sourceToggle.addEventListener('click', () => setSource(state.source === 'shiki' ? 'anilist' : 'shiki'));
 $noticeAction.addEventListener('click', () => setSource('shiki'));
 
 // --- URL хэш-роутинг (можно делиться ссылками!) ---
@@ -619,6 +723,7 @@ function applyHashState() {
   renderMediaUI();
   $q.value = state.search;
   syncSearchUI();
+  if (state.search) setSearchOpen(true, { focus: false });
   $fKind.value = state.kind;
   $fSeason.value = state.season;
   renderStarPicker();
@@ -631,16 +736,17 @@ function applyHashState() {
   reloadCatalog(false);
   suppressHashSync = false;
 
+  const validSources = ['shiki', 'anilist', 'jikan'];
   if (animeParam && animeParam.includes(':')) {
     const parts = animeParam.split(':');
     if (parts.length === 3) {
       const [src, mt, id] = parts;
-      if ((src === 'shiki' || src === 'anilist') && id) {
+      if (validSources.includes(src) && id) {
         openModal(src, id, false, { mediaType: mt });
       }
     } else {
       const [src, id] = parts;
-      if ((src === 'shiki' || src === 'anilist') && id) {
+      if (validSources.includes(src) && id) {
         openModal(src, id, false, { mediaType: 'anime' });
       }
     }
@@ -826,7 +932,7 @@ let isLoadingPage = false;
 
 function maybeTriggerInfiniteScroll() {
   if (isLoadingPage || !state.hasNext || $moreWrap.hidden) return;
-  if (!$modal.hidden || !$authModal.hidden || !$cropModal.hidden || !$historyModal.hidden) return;
+  if (!$modal.hidden || !$authModal.hidden || !$cropModal.hidden || !$historyModal.hidden || ($sideDrawer && !$sideDrawer.hidden)) return;
   if (state.view === 'mylist' && !state.search) return;
   if (state.view === 'schedule' && !state.search) return;
   const distToBottom = document.documentElement.scrollHeight - (window.scrollY + window.innerHeight);
@@ -925,12 +1031,15 @@ async function loadPage(append = false) {
     if (err.name === 'AbortError') return;
     if (!append) $grid.innerHTML = '';
     $moreWrap.hidden = true;
-    const altName = state.source === 'shiki' ? 'AniList (резерв)' : 'Shikimori RU';
+    const altBtns = [
+      state.source !== 'shiki' ? '<button class="btn-secondary" type="button" data-action="switch-source" data-target-source="shiki">Shikimori RU</button>' : '',
+      state.source !== 'anilist' ? '<button class="btn-secondary" type="button" data-action="switch-source" data-target-source="anilist">AniList (резерв)</button>' : '',
+      state.source !== 'jikan' ? '<button class="btn-secondary" type="button" data-action="switch-source" data-target-source="jikan">Jikan / MAL</button>' : '',
+    ].filter(Boolean).join('');
     showState(
       'Не удалось загрузить каталог',
-      `${err.message} При сбое сети можно переключиться на ${altName}.`,
-      `<button class="btn-primary" type="button" data-action="retry">Повторить</button>
-       <button class="btn-secondary" type="button" data-action="switch-source">Переключить на ${altName}</button>`
+      `${err.message} При сбое сети можно переключиться на резервный источник.`,
+      `<button class="btn-primary" type="button" data-action="retry">Повторить</button>${altBtns}`
     );
   } finally {
     isLoadingPage = false;
@@ -1088,7 +1197,10 @@ $stateActions.addEventListener('click', e => {
   if (!btn) return;
   const act = btn.dataset.action;
   if (act === 'retry') loadPage(state.page > 1);
-  if (act === 'switch-source') setSource(state.source === 'shiki' ? 'anilist' : 'shiki');
+  if (act === 'switch-source') {
+    const target = btn.dataset.targetSource || (state.source === 'shiki' ? 'anilist' : 'shiki');
+    setSource(target);
+  }
   if (act === 'go-ongoing') { state.view = 'ongoing'; reloadCatalog(); }
   if (act === 'search-all-catalog') { state.view = 'popular'; reloadCatalog(); }
   if (act === 'reset-all') resetAllFilters(state.view);
@@ -1655,7 +1767,7 @@ function renderAuthModal() {
       const entry = getListEntry(btn.dataset.profileOpen);
       if (!entry) return;
       closeAuthModal();
-      const targetId = state.source === 'shiki'
+      const targetId = (state.source === 'shiki' || state.source === 'jikan')
         ? (entry.shikiId || entry.malId || entry.id)
         : (entry.alId || entry.malId || entry.id);
       const byMalId = Boolean(state.source === 'anilist' && !entry.alId && (entry.malId || entry.shikiId));
@@ -2364,9 +2476,10 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
   if ($modal.hidden) lastFocus = document.activeElement;
   const mediaType = opts.mediaType || 'anime';
   const isRead = isReadMedia(mediaType);
+  const isMalKey = source === 'shiki' || source === 'jikan' || opts.byMalId;
   const previewKey = isRead
-    ? ((source === 'shiki' || opts.byMalId) ? `manga:${id}` : `al-manga:${id}`)
-    : ((source === 'shiki' || opts.byMalId) ? `mal:${id}` : `${source}:${id}`);
+    ? (isMalKey ? `manga:${id}` : `al-manga:${id}`)
+    : (isMalKey ? `mal:${id}` : `${source}:${id}`);
   const preview = cardIndex.get(previewKey) || getListEntry(previewKey) || null;
   activeDetail = null;
 
@@ -2414,7 +2527,10 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
 }
 
 function wireModalTracker(detail) {
-  const $statusSel = document.getElementById('m-list-status');
+  const $dropdown = document.getElementById('m-list-dropdown');
+  const $statusBtn = document.getElementById('m-list-status');
+  const $statusLabel = document.getElementById('m-list-status-label');
+  const $statusMenu = document.getElementById('m-list-menu');
   const $epWrap = document.getElementById('m-ep-wrap');
   const $epInput = document.getElementById('m-ep-input');
   const $epDec = document.getElementById('m-ep-dec');
@@ -2422,38 +2538,81 @@ function wireModalTracker(detail) {
   const $scoreSel = document.getElementById('m-user-score');
   const $removeBtn = document.getElementById('m-remove-list');
   const $hint = document.getElementById('m-tracker-hint');
-  if (!$statusSel) return;
+  if (!$statusBtn || !$statusMenu) return;
 
   const isAnnounced = detail.status === 'anons' || detail.status === 'NOT_YET_RELEASED';
+  const isRead = isReadMedia(detail.mediaType);
   const parseEp = v => Math.max(0, parseInt(String(v).replace(/\D+/g, ''), 10) || 0);
+
+  const setMenuOpen = open => {
+    $statusMenu.hidden = !open;
+    $dropdown?.classList.toggle('is-open', open);
+    $statusBtn.setAttribute('aria-expanded', String(open));
+  };
 
   const syncTrackerUI = (entry, inPlaceOnly = false) => {
     const inList = Boolean(entry);
+    const st = entry?.listStatus || '';
     const showEp = Boolean(inList && !isAnnounced);
     $epWrap.hidden = !showEp;
     $scoreSel.hidden = !inList;
     $removeBtn.hidden = !inList;
     if ($hint) $hint.hidden = !showEp;
+
+    $statusBtn.className = `status-trigger ${st ? `st-${st}` : ''}`;
+    const dot = $statusBtn.querySelector('.status-dot');
+    if (dot) dot.className = `status-dot ${st ? `st-${st}` : ''}`;
+    if ($statusLabel) $statusLabel.textContent = st ? getStatusLabel(st, isRead, false) : '+ Добавить в список';
+    $statusMenu.querySelectorAll('[data-status-val]').forEach(opt => {
+      const val = opt.dataset.statusVal;
+      if (val === '') {
+        opt.hidden = !inList;
+      } else {
+        const selected = val === st;
+        opt.classList.toggle('is-selected', selected);
+        opt.setAttribute('aria-selected', String(selected));
+      }
+    });
+
     if (entry) {
-      $statusSel.value = entry.listStatus;
       $epInput.value = entry.watchedEp || 0;
       $scoreSel.value = String(entry.userScore || 0);
     } else {
-      $statusSel.value = '';
       $epInput.value = 0;
       $scoreSel.value = '0';
     }
     refreshCardStatusUI(detail.key, { inPlaceOnly });
   };
 
-  const isRead = isReadMedia(detail.mediaType);
-  $statusSel.addEventListener('change', () => {
-    const next = setListEntry(detail, { listStatus: $statusSel.value });
+  $statusBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    setMenuOpen($statusMenu.hidden);
+  });
+
+  $statusMenu.addEventListener('click', e => {
+    const opt = e.target.closest('[data-status-val]');
+    if (!opt) return;
+    e.stopPropagation();
+    const val = opt.dataset.statusVal;
+    setMenuOpen(false);
+    const next = setListEntry(detail, { listStatus: val });
     syncTrackerUI(next, false);
     showToast(next ? `Статус: ${getStatusLabel(next.listStatus, isRead)}` : 'Убрано из списков');
   });
 
+  const onOutsideClick = e => {
+    if (!$dropdown?.isConnected) {
+      document.removeEventListener('click', onOutsideClick);
+      return;
+    }
+    if (!$statusMenu.hidden && !$dropdown.contains(e.target)) {
+      setMenuOpen(false);
+    }
+  };
+  document.addEventListener('click', onOutsideClick);
+
   $removeBtn.addEventListener('click', () => {
+    setMenuOpen(false);
     setListEntry(detail, { listStatus: '' });
     syncTrackerUI(null, false);
     showToast('Убрано из списков');
@@ -2680,10 +2839,21 @@ document.addEventListener('keydown', e => {
     if (!$authModal.hidden) return closeAuthModal();
     if (!$charModal.hidden) return closeCharacterModal();
     if (!$modal.hidden) return closeModal(true);
+    if ($sideDrawer && !$sideDrawer.hidden) return closeSideDrawer();
+    if (searchOpen) {
+      if ($q.value || state.search) {
+        $q.value = '';
+        state.search = '';
+        syncSearchUI();
+        reloadCatalog();
+      }
+      setSearchOpen(false, { focus: false });
+      return;
+    }
   }
-  if (e.key === '/' && $modal.hidden && $authModal.hidden && $cropModal.hidden && $historyModal.hidden && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+  if (e.key === '/' && $modal.hidden && $authModal.hidden && $cropModal.hidden && $historyModal.hidden && (!$sideDrawer || $sideDrawer.hidden) && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
     e.preventDefault();
-    $q.focus();
+    setSearchOpen(true, { focus: true });
   }
 });
 

@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=29';
+} from './constants.js?v=30';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=29';
-import { getListEntry } from './storage.js?v=29';
+} from './utils.js?v=30';
+import { getListEntry } from './storage.js?v=30';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -27,14 +27,16 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
   const stLabelShort = st ? getStatusLabel(st, isRead, true) : '';
 
   const displayTitle = showListControls
-    ? (activeSource === 'anilist'
+    ? ((activeSource === 'anilist' || activeSource === 'jikan')
       ? (item.titleEn || item.origTitle || item.title)
       : (item.titleRu || item.title))
     : item.title;
 
   const openSource = showListControls ? activeSource : item.source;
   const openId = showListControls
-    ? (activeSource === 'shiki' ? (item.shikiId || item.malId || item.id) : (item.alId || item.malId || item.id))
+    ? (activeSource === 'shiki' || activeSource === 'jikan'
+      ? (item.shikiId || item.malId || item.id)
+      : (item.alId || item.malId || item.id))
     : item.id;
   const openByMal = Boolean(showListControls && activeSource === 'anilist' && !item.alId && (item.malId || item.shikiId));
 
@@ -588,10 +590,28 @@ export function renderModalFull(d) {
 
         <div class="tracker-box" id="tracker-box">
           <div class="tracker-row">
-            <select id="m-list-status" aria-label="Статус в вашем списке">
-              <option value="">+ Добавить в список</option>
-              ${LIST_STATUSES.map(s => `<option value="${s.id}" ${listStatus === s.id ? 'selected' : ''}>${esc(isRead ? s.readLabel : s.label)}</option>`).join('')}
-            </select>
+            <div class="status-dropdown" id="m-list-dropdown">
+              <button type="button" class="status-trigger ${listStatus ? `st-${esc(listStatus)}` : ''}" id="m-list-status" aria-haspopup="listbox" aria-expanded="false" aria-controls="m-list-menu">
+                <span class="status-trigger-main">
+                  <span class="status-dot ${listStatus ? `st-${esc(listStatus)}` : ''}" aria-hidden="true"></span>
+                  <span class="status-trigger-label" id="m-list-status-label">${listStatus ? esc(getStatusLabel(listStatus, isRead, false)) : '+ Добавить в список'}</span>
+                </span>
+                <svg class="status-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6"></path>
+                </svg>
+              </button>
+              <div class="status-menu" id="m-list-menu" role="listbox" aria-label="Статус в вашем списке" hidden>
+                ${LIST_STATUSES.map(s => `
+                  <button type="button" class="status-opt ${listStatus === s.id ? 'is-selected' : ''}" role="option" aria-selected="${listStatus === s.id}" data-status-val="${esc(s.id)}">
+                    <span class="status-dot st-${esc(s.id)}" aria-hidden="true"></span>
+                    <span class="status-opt-label">${esc(isRead ? s.readLabel : s.label)}</span>
+                    <span class="status-opt-check" aria-hidden="true">✓</span>
+                  </button>`).join('')}
+                <button type="button" class="status-opt status-opt-clear" role="option" aria-selected="false" data-status-val="" ${listStatus ? '' : 'hidden'}>
+                  <span class="status-opt-label">Убрать из списка</span>
+                </button>
+              </div>
+            </div>
 
             <div class="ep-stepper" id="m-ep-wrap" title="${isRead ? 'Сколько глав вы уже прочитали' : 'Сколько серий вы уже посмотрели'}" ${showEpControls ? '' : 'hidden'}>
               <span>${isRead ? 'Главы:' : 'Серии:'}</span>

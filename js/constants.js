@@ -1,5 +1,6 @@
 export const SHIKI_API = 'https://shikimori.io/api/graphql';
 export const ANILIST_API = 'https://graphql.anilist.co';
+export const JIKAN_API = 'https://api.jikan.moe/v4';
 export const PER_PAGE = 24;
 export const CACHE_TTL = 1000 * 60 * 10; // 10 минут
 

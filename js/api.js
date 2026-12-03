@@ -1,9 +1,9 @@
 import {
-  SHIKI_API, ANILIST_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
+  SHIKI_API, ANILIST_API, JIKAN_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=29';
-import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=29';
+} from './constants.js?v=30';
+import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=30';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -43,7 +43,7 @@ const SHIKI_LIST_Q = `
       episodesAired
       season
       nextEpisodeAt
-      poster { mainUrl }
+      poster { main2xUrl originalUrl mainUrl }
       genres { id russian }
     }
   }`;
@@ -67,7 +67,7 @@ const SHIKI_DETAIL_Q = `
       rating
       url
       description
-      poster { mainUrl originalUrl }
+      poster { originalUrl main2xUrl mainUrl }
       genres { id russian }
       studios { name }
       screenshots { x332Url originalUrl }
@@ -83,12 +83,12 @@ const SHIKI_DETAIL_Q = `
           score
           season
           status
-          poster { mainUrl }
+          poster { main2xUrl mainUrl }
         }
       }
       characterRoles {
         rolesEn
-        character { id name russian poster { mainUrl } }
+        character { id name russian poster { originalUrl main2xUrl mainUrl } }
       }
     }
   }`;
@@ -106,7 +106,7 @@ const SHIKI_BY_IDS_Q = `
       episodesAired
       season
       nextEpisodeAt
-      poster { mainUrl }
+      poster { main2xUrl originalUrl mainUrl }
       genres { id russian }
     }
   }`;
@@ -124,7 +124,7 @@ const AL_LIST_Q = `
         id
         idMal
         title { romaji english native }
-        coverImage { large }
+        coverImage { extraLarge large }
         averageScore
         episodes
         status
@@ -199,7 +199,7 @@ const SHIKI_MANGA_LIST_Q = `
       volumes
       chapters
       airedOn { year }
-      poster { mainUrl }
+      poster { main2xUrl originalUrl mainUrl }
       genres { id russian }
     }
   }`;
@@ -216,7 +216,7 @@ const SHIKI_MANGA_BY_IDS_Q = `
       volumes
       chapters
       airedOn { year }
-      poster { mainUrl }
+      poster { main2xUrl originalUrl mainUrl }
       genres { id russian }
     }
   }`;
@@ -237,7 +237,7 @@ const SHIKI_MANGA_DETAIL_Q = `
       airedOn { year month day }
       url
       description
-      poster { mainUrl originalUrl }
+      poster { originalUrl main2xUrl mainUrl }
       genres { id russian }
       publishers { name }
       related {
@@ -251,7 +251,7 @@ const SHIKI_MANGA_DETAIL_Q = `
           score
           status
           airedOn { year }
-          poster { mainUrl }
+          poster { main2xUrl mainUrl }
         }
         anime {
           id
@@ -261,12 +261,12 @@ const SHIKI_MANGA_DETAIL_Q = `
           score
           season
           status
-          poster { mainUrl }
+          poster { main2xUrl mainUrl }
         }
       }
       characterRoles {
         rolesEn
-        character { id name russian poster { mainUrl } }
+        character { id name russian poster { originalUrl main2xUrl mainUrl } }
       }
     }
   }`;
@@ -284,7 +284,7 @@ const AL_MANGA_LIST_Q = `
         idMal
         countryOfOrigin
         title { romaji english native }
-        coverImage { large }
+        coverImage { extraLarge large }
         averageScore
         chapters
         volumes
@@ -350,7 +350,7 @@ const SHIKI_CHAR_Q = `
       japanese
       description
       url
-      poster { mainUrl originalUrl }
+      poster { originalUrl main2xUrl mainUrl }
     }
   }`;
 
@@ -384,6 +384,154 @@ async function gqlFetch(url, query, variables, signal, attempt = 0) {
   return json.data;
 }
 
+async function jikanFetch(path, signal, attempt = 0) {
+  const res = await fetch(`${JIKAN_API}${path}`, {
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+  if (res.status === 429 && attempt < 2) {
+    await new Promise(r => setTimeout(r, 950 * (attempt + 1)));
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    return jikanFetch(path, signal, attempt + 1);
+  }
+  if (res.status === 429) throw new Error('Слишком много запросов к Jikan API. Подождите пару секунд.');
+  if (!res.ok) throw new Error(`Jikan API ответил ошибкой (${res.status}).`);
+  return res.json();
+}
+
+const JIKAN_STATUS_MAP = {
+  'Currently Airing': 'ongoing',
+  'Finished Airing': 'released',
+  'Not yet aired': 'anons',
+  'Publishing': 'ongoing',
+  'Finished': 'released',
+  'On Hiatus': 'paused',
+  'Discontinued': 'discontinued',
+};
+
+function jikanPoster(images) {
+  return images?.webp?.large_image_url || images?.jpg?.large_image_url
+    || images?.webp?.image_url || images?.jpg?.image_url || PLACEHOLDER_SVG;
+}
+
+function normalizeJikanCard(raw, media = 'anime') {
+  const id = String(raw.mal_id);
+  const isRead = isReadMedia(media);
+  const rawType = String(raw.type || '').toLowerCase();
+  const detectedMt = isRead
+    ? (rawType === 'manhwa' ? 'manhwa' : rawType === 'manhua' ? 'manhua' : media)
+    : 'anime';
+  const titleEn = raw.title_english || raw.title || 'Untitled';
+  const stCode = JIKAN_STATUS_MAP[raw.status] || 'released';
+  const formatMap = {
+    tv: 'ТВ-сериал', movie: 'Фильм', ova: 'OVA', ona: 'ONA', special: 'Спешл',
+    manga: 'Манга', manhwa: 'Манхва', manhua: 'Маньхуа', 'one-shot': 'Ваншот', 'light novel': 'Ранобэ', novel: 'Новелла',
+  };
+  return {
+    key: isRead ? `manga:${id}` : `mal:${id}`,
+    mediaType: detectedMt,
+    malId: id,
+    shikiId: id,
+    alId: null,
+    source: 'jikan',
+    id,
+    title: titleEn,
+    titleRu: '',
+    titleEn,
+    origTitle: raw.title && raw.title !== titleEn ? raw.title : (raw.title_japanese || ''),
+    poster: jikanPoster(raw.images),
+    score: raw.score ? Number(raw.score) : null,
+    format: formatMap[rawType] || raw.type || (isRead ? 'Манга' : 'Аниме'),
+    status: stCode,
+    statusRu: RU_STATUS[stCode] || raw.status || '',
+    episodes: isRead ? (raw.chapters || null) : (raw.episodes || null),
+    episodesAired: null,
+    volumes: isRead ? (raw.volumes || null) : null,
+    seasonRu: isRead
+      ? (raw.published?.prop?.from?.year ? String(raw.published.prop.from.year) : '')
+      : formatSeasonStr(null, raw.season, raw.year || raw.aired?.prop?.from?.year),
+    nextEpisodeAt: null,
+    genres: (raw.genres || []).map(g => ({ id: String(g.mal_id), ru: AL_GENRE_RU[g.name] || g.name })).slice(0, 4),
+  };
+}
+
+function normalizeJikanDetail(raw, charsRaw = [], media = 'anime') {
+  const base = normalizeJikanCard(raw, media);
+  const isRead = isReadMedia(base.mediaType);
+  const fromDate = isRead ? raw.published?.prop?.from : raw.aired?.prop?.from;
+  const videos = raw.trailer?.youtube_id
+    ? [{ url: `https://www.youtube.com/watch?v=${encodeURIComponent(raw.trailer.youtube_id)}`, label: 'Смотреть трейлер' }]
+    : [];
+  const chars = (charsRaw || []).slice(0, 24).map(c => ({
+    source: 'jikan',
+    id: String(c.character?.mal_id || ''),
+    name: c.character?.name || 'Персонаж',
+    roleRaw: c.role === 'Main' ? 'Main' : 'Supporting',
+    roleRu: c.role === 'Main' ? 'Главный герой' : 'Второстепенный',
+    image: jikanPoster(c.character?.images),
+    cv: c.voice_actors?.find(v => v.language === 'Japanese')?.person?.name || '',
+  })).filter(c => c.id);
+  return {
+    ...base,
+    posterLarge: jikanPoster(raw.images),
+    banner: '',
+    altTitles: [raw.title, raw.title_japanese].filter((t, i, arr) => t && t !== base.title && arr.indexOf(t) === i),
+    duration: null,
+    airedRu: fromDate?.year ? formatDate({ year: fromDate.year, month: fromDate.month, day: fromDate.day }) : null,
+    ratingRu: raw.rating || null,
+    studios: isRead
+      ? (raw.serializations || []).map(s => s.name)
+      : (raw.studios || []).map(s => s.name),
+    descriptionHtml: formatDescription(raw.synopsis || ''),
+    externalUrl: normalizeUrl(raw.url) || `https://myanimelist.net/${isRead ? 'manga' : 'anime'}/${encodeURIComponent(raw.mal_id)}`,
+    externalLabel: 'Открыть на MyAnimeList ↗',
+    videos,
+    related: [],
+    screenshots: [],
+    characters: chars,
+  };
+}
+
+function buildJikanQuery(params) {
+  const media = params.media || 'anime';
+  const isRead = isReadMedia(media);
+  const q = new URLSearchParams();
+  q.set('page', String(params.page || 1));
+  q.set('limit', String(Math.min(25, PER_PAGE)));
+  q.set('sfw', 'true');
+  if (params.search) {
+    q.set('q', params.search);
+  } else {
+    if (params.view === 'ongoing') { q.set('status', isRead ? 'publishing' : 'airing'); q.set('order_by', 'members'); q.set('sort', 'desc'); }
+    else if (params.view === 'anons') { q.set('status', 'upcoming'); q.set('order_by', 'members'); q.set('sort', 'desc'); }
+    else if (params.view === 'released') { q.set('status', 'complete'); q.set('order_by', 'members'); q.set('sort', 'desc'); }
+    else if (params.view === 'top') { q.set('order_by', 'score'); q.set('sort', 'desc'); }
+    else { q.set('order_by', 'members'); q.set('sort', 'desc'); }
+  }
+  if (isRead) {
+    if (media === 'manhwa') q.set('type', 'manhwa');
+    else if (media === 'manhua') q.set('type', 'manhua');
+    else if (params.kind === 'one_shot') q.set('type', 'oneshot');
+    else if (params.kind === 'light_novel') q.set('type', 'lightnovel');
+    else q.set('type', 'manga');
+  } else if (params.kind) {
+    q.set('type', params.kind);
+  }
+  if (params.genre && /^\d+$/.test(String(params.genre))) {
+    q.set('genres', String(params.genre));
+  }
+  if (params.minScore) {
+    const n = Number(params.minScore);
+    if (n >= 1 && n <= 8) { q.set('min_score', String(n)); q.set('max_score', String(n + 0.99)); }
+    else if (n >= 9) { q.set('min_score', '9'); }
+  }
+  if (params.sort && params.sort !== 'default') {
+    q.set('order_by', params.sort === 'score' ? 'score' : params.sort === 'newest' ? 'start_date' : 'members');
+    q.set('sort', 'desc');
+  }
+  return `/${isRead ? 'manga' : 'anime'}?${q.toString()}`;
+}
+
 function normalizeShikiCard(a) {
   const id = String(a.id);
   const titleRu = a.russian || a.name || 'Без названия';
@@ -400,7 +548,7 @@ function normalizeShikiCard(a) {
     titleRu,
     titleEn,
     origTitle: a.name && a.russian && a.name !== a.russian ? a.name : '',
-    poster: a.poster?.mainUrl || PLACEHOLDER_SVG,
+    poster: a.poster?.main2xUrl || a.poster?.originalUrl || a.poster?.mainUrl || PLACEHOLDER_SVG,
     score: a.score ? Number(a.score) : null,
     format: RU_FORMAT[a.kind] || a.kind || '',
     status: a.status,
@@ -430,7 +578,7 @@ function normalizeShikiMangaCard(m) {
     titleRu,
     titleEn,
     origTitle: m.name && m.russian && m.name !== m.russian ? m.name : '',
-    poster: m.poster?.mainUrl || PLACEHOLDER_SVG,
+    poster: m.poster?.main2xUrl || m.poster?.originalUrl || m.poster?.mainUrl || PLACEHOLDER_SVG,
     score: m.score ? Number(m.score) : null,
     format: RU_FORMAT[m.kind] || m.kind || 'Манга',
     status: m.status,
@@ -464,7 +612,7 @@ function normalizeAlCard(m) {
     titleRu: '',
     titleEn,
     origTitle: m.title.romaji && m.title.english && m.title.romaji !== m.title.english ? m.title.romaji : '',
-    poster: m.coverImage?.large || PLACEHOLDER_SVG,
+    poster: m.coverImage?.extraLarge || m.coverImage?.large || PLACEHOLDER_SVG,
     score,
     format: RU_FORMAT[m.format] || m.format || '',
     status: m.status,
@@ -497,7 +645,7 @@ function normalizeAlMangaCard(m) {
     titleRu: '',
     titleEn,
     origTitle: m.title.romaji && m.title.english && m.title.romaji !== m.title.english ? m.title.romaji : '',
-    poster: m.coverImage?.large || PLACEHOLDER_SVG,
+    poster: m.coverImage?.extraLarge || m.coverImage?.large || PLACEHOLDER_SVG,
     score,
     format: formatRu,
     status: m.status,
@@ -538,7 +686,7 @@ function normalizeShikiDetail(a) {
       format: RU_FORMAT[r.anime.kind] || r.anime.kind || '',
       score: r.anime.score ? Number(r.anime.score) : null,
       seasonRu: formatSeasonStr(r.anime.season),
-      poster: r.anime.poster?.mainUrl || PLACEHOLDER_SVG,
+      poster: r.anime.poster?.main2xUrl || r.anime.poster?.mainUrl || PLACEHOLDER_SVG,
     }))
     .sort((x, y) => (relPriority[x.relationKind] ?? 9) - (relPriority[y.relationKind] ?? 9));
 
@@ -550,7 +698,7 @@ function normalizeShikiDetail(a) {
       name: r.character?.russian || r.character?.name || 'Персонаж',
       roleRaw: r.rolesEn?.[0] || 'Supporting',
       roleRu: RU_ROLE[r.rolesEn?.[0]] || 'Второстепенный',
-      image: r.character?.poster?.mainUrl || PLACEHOLDER_SVG,
+      image: r.character?.poster?.originalUrl || r.character?.poster?.main2xUrl || r.character?.poster?.mainUrl || PLACEHOLDER_SVG,
       cv: '',
     }))
     .sort((x, y) => (x.roleRaw === 'Main' ? 0 : 1) - (y.roleRaw === 'Main' ? 0 : 1));
@@ -591,7 +739,7 @@ function normalizeShikiMangaDetail(m) {
           format: RU_FORMAT[r.manga.kind] || r.manga.kind || 'Манга',
           score: r.manga.score ? Number(r.manga.score) : null,
           seasonRu: r.manga.airedOn?.year ? String(r.manga.airedOn.year) : '',
-          poster: r.manga.poster?.mainUrl || PLACEHOLDER_SVG,
+          poster: r.manga.poster?.main2xUrl || r.manga.poster?.mainUrl || PLACEHOLDER_SVG,
         };
       }
       if (r.anime?.id) {
@@ -605,7 +753,7 @@ function normalizeShikiMangaDetail(m) {
           format: RU_FORMAT[r.anime.kind] || r.anime.kind || 'Аниме',
           score: r.anime.score ? Number(r.anime.score) : null,
           seasonRu: formatSeasonStr(r.anime.season),
-          poster: r.anime.poster?.mainUrl || PLACEHOLDER_SVG,
+          poster: r.anime.poster?.main2xUrl || r.anime.poster?.mainUrl || PLACEHOLDER_SVG,
         };
       }
       return null;
@@ -621,7 +769,7 @@ function normalizeShikiMangaDetail(m) {
       name: r.character?.russian || r.character?.name || 'Персонаж',
       roleRaw: r.rolesEn?.[0] || 'Supporting',
       roleRu: RU_ROLE[r.rolesEn?.[0]] || 'Второстепенный',
-      image: r.character?.poster?.mainUrl || PLACEHOLDER_SVG,
+      image: r.character?.poster?.originalUrl || r.character?.poster?.main2xUrl || r.character?.poster?.mainUrl || PLACEHOLDER_SVG,
       cv: '',
     }))
     .sort((x, y) => (x.roleRaw === 'Main' ? 0 : 1) - (y.roleRaw === 'Main' ? 0 : 1));
@@ -888,6 +1036,12 @@ export async function fetchCatalogPage(params, signal) {
         : (data.animes || []).map(normalizeShikiCard);
       result = { items, hasNext: items.length === PER_PAGE };
     }
+  } else if (params.source === 'jikan') {
+    const data = await jikanFetch(buildJikanQuery({ ...params, media }), signal);
+    result = {
+      items: (data.data || []).map(x => normalizeJikanCard(x, media)),
+      hasNext: Boolean(data.pagination?.has_next_page),
+    };
   } else {
     const vars = buildAlVars({ ...params, media }, PER_PAGE);
     if (scoreNum) {
@@ -921,6 +1075,9 @@ export async function fetchSchedule(source, signal) {
       page: 1, limit: 50, status: 'ongoing', order: 'popularity',
     }, signal);
     items = (data.animes || []).map(normalizeShikiCard);
+  } else if (source === 'jikan') {
+    const data = await jikanFetch('/schedules?sfw=true&limit=25', signal);
+    items = (data.data || []).map(x => normalizeJikanCard(x, 'anime'));
   } else {
     const data = await gqlFetch(ANILIST_API, AL_LIST_Q, {
       page: 1, perPage: 50, status: 'RELEASING', sort: ['POPULARITY_DESC'],
@@ -957,6 +1114,12 @@ export async function fetchRandomAnime(params, signal) {
     const list = isRead
       ? (data.mangas || []).map(normalizeShikiMangaCard)
       : (data.animes || []).map(normalizeShikiCard);
+    if (!list.length) throw new Error(emptyMsg);
+    return list[Math.floor(Math.random() * list.length)];
+  } else if (params.source === 'jikan') {
+    const randomPage = Math.floor(Math.random() * 5) + 1;
+    const data = await jikanFetch(buildJikanQuery({ ...params, media, page: randomPage, view: 'popular', sort: 'default' }), signal);
+    const list = (data.data || []).map(x => normalizeJikanCard(x, media));
     if (!list.length) throw new Error(emptyMsg);
     return list[Math.floor(Math.random() * list.length)];
   } else {
@@ -996,6 +1159,14 @@ export async function fetchAnimeDetail(source, id, signal, opts = {}) {
     const raw = isRead ? data.mangas?.[0] : data.animes?.[0];
     if (!raw) throw new Error(isRead ? 'Тайтл не найден.' : 'Аниме не найдено.');
     detail = isRead ? normalizeShikiMangaDetail(raw) : normalizeShikiDetail(raw);
+  } else if (source === 'jikan') {
+    const ep = isRead ? 'manga' : 'anime';
+    const [fullRes, charRes] = await Promise.all([
+      jikanFetch(`/${ep}/${encodeURIComponent(id)}/full`, signal),
+      jikanFetch(`/${ep}/${encodeURIComponent(id)}/characters`, signal).catch(() => ({ data: [] })),
+    ]);
+    if (!fullRes?.data) throw new Error(isRead ? 'Тайтл не найден.' : 'Аниме не найдено.');
+    detail = normalizeJikanDetail(fullRes.data, charRes?.data || [], mediaType);
   } else {
     const vars = isMalLookup ? { idMal: Number(id) } : { id: Number(id) };
     const data = await gqlFetch(ANILIST_API, isRead ? AL_MANGA_DETAIL_Q : AL_DETAIL_Q, vars, signal);
@@ -1025,6 +1196,20 @@ export async function fetchCharacterDetail(source, id, signal) {
       descriptionHtml: formatDescription(raw.description),
       externalUrl: normalizeUrl(raw.url) || `https://shikimori.io/characters/${encodeURIComponent(raw.id)}`,
       externalLabel: 'Открыть на Shikimori ↗',
+    };
+  } else if (source === 'jikan') {
+    const data = await jikanFetch(`/characters/${encodeURIComponent(id)}`, signal);
+    const raw = data?.data;
+    if (!raw) throw new Error('Персонаж не найден.');
+    char = {
+      id: String(raw.mal_id),
+      source: 'jikan',
+      name: raw.name || 'Персонаж',
+      altNames: [raw.name_kanji].filter(Boolean),
+      image: jikanPoster(raw.images),
+      descriptionHtml: formatDescription(raw.about || ''),
+      externalUrl: normalizeUrl(raw.url) || `https://myanimelist.net/character/${encodeURIComponent(raw.mal_id)}`,
+      externalLabel: 'Открыть на MyAnimeList ↗',
     };
   } else {
     const data = await gqlFetch(ANILIST_API, AL_CHAR_Q, { id: Number(id) }, signal);
