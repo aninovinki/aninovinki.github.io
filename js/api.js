@@ -2,8 +2,8 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=40';
-import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=40';
+} from './constants.js?v=41';
+import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=41';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -449,8 +449,7 @@ function kitsuGenreMap(included = []) {
   return map;
 }
 
-function kitsuPoster(img, forCard = false) {
-  if (forCard) return img?.large || img?.medium || img?.original || img?.small || PLACEHOLDER_SVG;
+function kitsuPoster(img) {
   return img?.original || img?.large || img?.medium || img?.small || PLACEHOLDER_SVG;
 }
 
@@ -615,7 +614,7 @@ function normalizeShikiCard(a) {
     titleRu,
     titleEn,
     origTitle: a.name && a.russian && a.name !== a.russian ? a.name : '',
-    poster: a.poster?.main2xUrl || a.poster?.originalUrl || a.poster?.mainUrl || PLACEHOLDER_SVG,
+    poster: a.poster?.originalUrl || a.poster?.main2xUrl || a.poster?.mainUrl || PLACEHOLDER_SVG,
     score: a.score ? Number(a.score) : null,
     format: RU_FORMAT[a.kind] || a.kind || '',
     status: a.status,
@@ -645,7 +644,7 @@ function normalizeShikiMangaCard(m) {
     titleRu,
     titleEn,
     origTitle: m.name && m.russian && m.name !== m.russian ? m.name : '',
-    poster: m.poster?.main2xUrl || m.poster?.originalUrl || m.poster?.mainUrl || PLACEHOLDER_SVG,
+    poster: m.poster?.originalUrl || m.poster?.main2xUrl || m.poster?.mainUrl || PLACEHOLDER_SVG,
     score: m.score ? Number(m.score) : null,
     format: RU_FORMAT[m.kind] || m.kind || 'Манга',
     status: m.status,
