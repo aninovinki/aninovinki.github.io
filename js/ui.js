@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=35';
+} from './constants.js?v=36';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=35';
-import { getListEntry } from './storage.js?v=35';
+} from './utils.js?v=36';
+import { getListEntry } from './storage.js?v=36';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -85,13 +85,15 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
       ${sharedInfo.userScore ? `<span class="prog-rate">★ ${sharedInfo.userScore}</span>` : ''}
     </div>` : '';
 
+  const isFav = Boolean(entry?.favorite);
   return `<li>
     <article class="card" data-card-key="${esc(item.key)}">
-      <button class="list-quick-btn ${st ? `st-${esc(st)}` : ''}" type="button"
+      <button class="list-quick-btn ${st ? `st-${esc(st)}` : ''} ${isFav ? 'is-fav' : ''}" type="button"
         data-quick-list="${esc(item.key)}"
         aria-haspopup="listbox"
-        title="${st ? `В списке: ${stLabelFull} (нажмите, чтобы изменить статус)` : 'Выбрать статус и добавить в список'}">
-        ${st ? esc(stLabelShort) : '+ В список'}
+        title="${st ? `В списке: ${stLabelFull}${isFav ? ' · Любимое' : ''} (нажмите, чтобы изменить)` : 'Выбрать статус и добавить в список'}">
+        ${isFav ? '<svg class="fav-mini-heart" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>' : ''}
+        <span>${st ? esc(stLabelShort) : '+ В список'}</span>
       </button>
       <button class="card-open" type="button" data-source="${esc(openSource)}" data-id="${esc(openId)}" data-media="${esc(mediaType)}" ${openByMal ? 'data-by-mal="1"' : ''} aria-label="Подробнее: ${esc(displayTitle)}">
         <span class="poster-wrap">
@@ -361,6 +363,9 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
     if (activeGenre) {
       filteredItems = allItems.filter(it => (it.genres || []).some(g => (g?.ru || g) === activeGenre));
       listTitle = `Жанр «${activeGenre}» (${filteredItems.length})`;
+    } else if (activeStatus === 'favorite') {
+      filteredItems = allItems.filter(it => Boolean(it.favorite));
+      listTitle = `Любимое (${filteredItems.length})`;
     } else if (activeStatus) {
       filteredItems = allItems.filter(it => it.listStatus === activeStatus);
       listTitle = `${getStatusLabel(activeStatus, isReadTab)} (${filteredItems.length})`;
@@ -433,6 +438,9 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
           <div class="profile-stats-grid" id="prof-sec-stats" ${showStats ? '' : 'hidden'}>
             <button type="button" class="stat-cell stat-btn ${!activeStatus && !activeGenre ? 'active' : ''}" data-profile-status="">
               <span class="stat-num">${stats.count || 0}</span><span class="stat-lbl">Всего тайтлов</span>
+            </button>
+            <button type="button" class="stat-cell stat-btn ${activeStatus === 'favorite' ? 'active' : ''}" data-profile-status="favorite">
+              <span class="stat-num">${stats.favorites || 0}</span><span class="stat-lbl">Любимое</span>
             </button>
             <button type="button" class="stat-cell stat-btn ${activeStatus === 'watching' ? 'active' : ''}" data-profile-status="watching">
               <span class="stat-num">${stats.watching || 0}</span><span class="stat-lbl">${esc(watchLbl)}</span>
@@ -617,9 +625,19 @@ export function renderModalFull(d) {
 
   const isAnnounced = d.status === 'anons' || d.status === 'NOT_YET_RELEASED';
   const showEpControls = Boolean(listStatus && !isAnnounced);
+  const isFav = Boolean(entry?.favorite);
 
   const scoreOpts = Array.from({ length: 10 }, (_, i) => 10 - i)
     .map(n => `<option value="${n}" ${userScore === n ? 'selected' : ''}>${n}</option>`).join('');
+
+  const yearMatch = String(d.airedRu || '').match(/\b(19|20)\d{2}\b/);
+  const seasonYearBadge = d.seasonRu || (yearMatch ? `${yearMatch[0]} г.` : '');
+  const titleBadges = [
+    seasonYearBadge ? { text: seasonYearBadge, accent: true } : null,
+    d.format ? { text: d.format, accent: false } : null,
+    d.statusRu ? { text: d.statusRu, accent: false } : null,
+    d.ratingRu ? { text: d.ratingRu.split(' ')[0], accent: false } : null,
+  ].filter(Boolean);
 
   return `
     <div class="sheet-main">
@@ -630,6 +648,7 @@ export function renderModalFull(d) {
       <div class="sheet-head">
         <h3 id="m-title" class="copyable-text" data-copy-text="${esc(d.title)}" title="Нажмите, чтобы скопировать название">${esc(d.title)}</h3>
         ${d.altTitles.length ? `<p class="orig-names copyable-text" data-copy-text="${esc(d.altTitles[0])}" title="Нажмите, чтобы скопировать оригинальное название">${esc(d.altTitles.join(' · '))}</p>` : ''}
+        ${titleBadges.length ? `<div class="title-meta-pills">${titleBadges.map(b => `<span class="title-meta-pill ${b.accent ? 'is-accent' : ''}">${esc(b.text)}</span>`).join('')}</div>` : ''}
         ${countdown ? `<div class="next-ep-pill"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg><span>${esc(countdown)}</span></div>` : ''}
 
         <div class="tracker-box" id="tracker-box">
@@ -656,6 +675,13 @@ export function renderModalFull(d) {
                 </button>
               </div>
             </div>
+
+            <button type="button" class="fav-toggle-btn ${isFav ? 'is-fav' : ''}" id="m-fav-btn" aria-pressed="${isFav}" title="${isFav ? 'Убрать из «Любимого»' : 'Добавить в «Любимое»'}">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="${isFav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+              </svg>
+              <span>${isFav ? 'В любимом' : 'Любимое'}</span>
+            </button>
 
             <div class="ep-stepper" id="m-ep-wrap" title="${isRead ? 'Сколько глав вы уже прочитали' : 'Сколько серий вы уже посмотрели'}" ${showEpControls ? '' : 'hidden'}>
               <span>${isRead ? 'Главы:' : 'Серии:'}</span>

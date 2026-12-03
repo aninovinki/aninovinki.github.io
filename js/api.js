@@ -2,8 +2,8 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=35';
-import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=35';
+} from './constants.js?v=36';
+import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=36';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -61,10 +61,10 @@ function cacheSet(map, key, val) {
 const SHIKI_LIST_Q = `
   query ($page: Int, $limit: Int, $search: String, $status: AnimeStatusString,
          $season: SeasonString, $order: OrderEnum, $genre: String,
-         $kind: AnimeKindString, $score: Int) {
+         $kind: AnimeKindString, $score: Int, $rating: RatingString) {
     animes(page: $page, limit: $limit, search: $search, status: $status,
            season: $season, order: $order, genre: $genre, kind: $kind,
-           score: $score, censored: true) {
+           score: $score, rating: $rating, censored: true) {
       id
       name
       russian
@@ -576,6 +576,18 @@ function buildKitsuQuery(params, limit = 20) {
     const gName = gObj ? gObj.al : params.genre;
     q.set('filter[genres]', gName);
   }
+  if (params.status) {
+    const kSt = { ongoing: 'current', released: 'finished', anons: 'upcoming' };
+    if (kSt[params.status]) q.set('filter[status]', kSt[params.status]);
+  }
+  if (!isRead && params.rating) {
+    const kRat = { g: 'G', pg: 'PG', pg_13: 'PG', r: 'R', r_plus: 'R18' };
+    if (kRat[params.rating]) q.set('filter[ageRating]', kRat[params.rating]);
+  }
+  if (!isRead && params.season) {
+    const ym = params.season.match(/(\d{4})/);
+    if (ym) q.set('filter[seasonYear]', ym[1]);
+  }
   if (params.minScore) {
     const n = Number(params.minScore);
     if (n >= 1 && n <= 8) q.set('filter[averageRating]', `${n * 10}..${n * 10 + 9}`);
@@ -992,11 +1004,20 @@ function buildAlVars(params, perPage = PER_PAGE) {
     const mapKind = { tv: 'TV', movie: 'MOVIE', ova: 'OVA', ona: 'ONA', special: 'SPECIAL' };
     if (mapKind[params.kind]) vars.format = mapKind[params.kind];
   }
-  if (!isRead && params.season && params.season.includes('_')) {
-    const [s, y] = params.season.split('_');
-    vars.season = s.toUpperCase();
-    vars.seasonYear = Number(y);
-    delete vars.status;
+  if (!isRead && params.season) {
+    if (/^\d{4}$/.test(params.season)) {
+      vars.seasonYear = Number(params.season);
+      delete vars.status;
+    } else if (/^[a-z]+_\d{4}$/.test(params.season)) {
+      const [s, y] = params.season.split('_');
+      vars.season = s.toUpperCase();
+      vars.seasonYear = Number(y);
+      delete vars.status;
+    }
+  }
+  if (params.status) {
+    const alSt = { ongoing: 'RELEASING', released: 'FINISHED', anons: 'NOT_YET_RELEASED' };
+    if (alSt[params.status]) vars.status = alSt[params.status];
   }
   if (params.sort !== 'default') {
     vars.sort = params.sort === 'score' ? ['SCORE_DESC']
@@ -1074,11 +1095,13 @@ export async function fetchCatalogPage(params, signal) {
         vars.kind = getShikiMangaKind({ ...params, media });
       } else {
         if (params.kind) vars.kind = params.kind;
+        if (params.rating) vars.rating = params.rating;
         if (params.season) {
           vars.season = params.season;
           delete vars.status;
         }
       }
+      if (params.status) vars.status = params.status;
       if (scoreNum) vars.score = scoreNum;
       if (params.sort !== 'default') {
         vars.order = params.sort === 'score' ? 'ranked'

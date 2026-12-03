@@ -18,16 +18,27 @@ export const GENRES = [
   { id: '22',  al: 'Romance',       ru: 'Романтика' },
   { id: '36',  al: 'Slice of Life', ru: 'Повседневность' },
   { id: '37',  al: 'Supernatural',  ru: 'Сверхъестественное' },
-  { id: '7',   al: 'Mystery',       ru: 'Тайна' },
+  { id: '7',   al: 'Mystery',       ru: 'Тайна / Детектив' },
   { id: '117', al: 'Thriller',      ru: 'Триллер' },
   { id: '14',  al: 'Horror',        ru: 'Ужасы' },
   { id: '30',  al: 'Sports',        ru: 'Спорт' },
-  { id: '27',  al: 'Action',        ru: 'Сёнен', shikiOnly: true },
-  { id: '42',  al: 'Drama',         ru: 'Сэйнэн', shikiOnly: true },
-  { id: '130', al: 'Fantasy',       ru: 'Исэкай', shikiOnly: true },
+  { id: '40',  al: 'Psychological', ru: 'Психологическое' },
   { id: '18',  al: 'Mecha',         ru: 'Меха' },
   { id: '19',  al: 'Music',         ru: 'Музыка' },
-  { id: '40',  al: 'Psychological', ru: 'Психологическое' },
+  { id: '9',   al: 'Ecchi',         ru: 'Этти' },
+  { id: '27',  al: 'Action',        ru: 'Сёнен', shikiOnly: true },
+  { id: '42',  al: 'Drama',         ru: 'Сэйнэн', shikiOnly: true },
+  { id: '25',  al: 'Romance',       ru: 'Сёдзё', shikiOnly: true },
+  { id: '130', al: 'Fantasy',       ru: 'Исэкай', shikiOnly: true },
+  { id: '23',  al: 'Comedy',        ru: 'Школа', shikiOnly: true },
+  { id: '13',  al: 'Drama',         ru: 'Исторический', shikiOnly: true },
+  { id: '38',  al: 'Action',        ru: 'Военный', shikiOnly: true },
+  { id: '17',  al: 'Action',        ru: 'Боевые искусства', shikiOnly: true },
+  { id: '11',  al: 'Action',        ru: 'Игры', shikiOnly: true },
+  { id: '29',  al: 'Sci-Fi',        ru: 'Космос', shikiOnly: true },
+  { id: '31',  al: 'Action',        ru: 'Суперсила', shikiOnly: true },
+  { id: '6',   al: 'Supernatural',  ru: 'Демоны', shikiOnly: true },
+  { id: '32',  al: 'Supernatural',  ru: 'Вампиры', shikiOnly: true },
 ];
 
 export const MANGA_GENRES = [
@@ -57,6 +68,12 @@ export const AL_GENRE_RU = {
   Mecha: 'Меха', Music: 'Музыка', Mystery: 'Тайна', Psychological: 'Психологическое',
   Romance: 'Романтика', 'Sci-Fi': 'Фантастика', 'Slice of Life': 'Повседневность',
   Sports: 'Спорт', Supernatural: 'Сверхъестественное', Thriller: 'Триллер',
+  'Super Power': 'Суперсила', School: 'Школа', Kids: 'Детское', Police: 'Полиция',
+  'Martial Arts': 'Боевые искусства', Historical: 'Исторический', Military: 'Военный',
+  Demons: 'Демоны', Vampire: 'Вампиры', Game: 'Игры', Space: 'Космос',
+  Parody: 'Пародия', Samurai: 'Самураи', Magic: 'Магия', Shounen: 'Сёнен',
+  Shoujo: 'Сёдзё', Seinen: 'Сэйнэн', Josei: 'Дзёсэй', Harem: 'Гарем',
+  Cars: 'Машины', Dementia: 'Безумие', Isekai: 'Исэкай', 'Science Fiction': 'Фантастика',
 };
 
 export const RU_STATUS = {
@@ -142,10 +159,13 @@ export function buildSeasonOptions() {
   const order = ['fall', 'summer', 'spring', 'winter'];
   const opts = [];
   for (let y = maxYear; y >= 2000; y--) {
+    opts.push({ value: String(y), label: `Весь ${y} год`, season: '', year: y });
     for (const s of order) {
       opts.push({ value: `${s}_${y}`, label: `${RU_SEASON[s]} ${y}`, season: s, year: y });
     }
   }
+  opts.push({ value: '1990_1999', label: '1990-е годы', season: '', year: 1990 });
+  opts.push({ value: '1980_1989', label: '1980-е годы', season: '', year: 1980 });
   return opts;
 }
 
@@ -163,7 +183,7 @@ export const VIEWS = {
     sub: 'Календарь выхода новых серий по дням недели (ваше местное время)',
   },
   season: {
-    label: `Сезон: ${curSeason.label}`,
+    label: curSeason.label,
     sub: `Главные релизы сезона «${curSeason.label}»`,
     shiki: { season: curSeason.shiki, order: 'popularity' },
     al: { season: curSeason.season.toUpperCase(), seasonYear: curSeason.year, sort: ['POPULARITY_DESC'] },
@@ -188,7 +208,7 @@ export const VIEWS = {
   },
   foryou: {
     label: 'Для вас',
-    sub: 'Персональные рекомендации на основе ваших любимых жанров и списков',
+    sub: 'Персональные рекомендации на основе вашего избранного и списков',
   },
   mylist: {
     label: 'Мои списки',

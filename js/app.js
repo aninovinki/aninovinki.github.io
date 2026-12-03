@@ -1,30 +1,30 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=35';
-import { esc } from './utils.js?v=35';
+} from './constants.js?v=36';
+import { esc } from './utils.js?v=36';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=35';
+} from './storage.js?v=36';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=35';
+} from './api.js?v=36';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=35';
+} from './ui.js?v=36';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
-} from './auth.js?v=35';
+} from './auth.js?v=36';
 
 // --- Состояние приложения ---
 const state = {
@@ -37,6 +37,8 @@ const state = {
   genre: '',
   kind: '',
   season: '',
+  status: '',
+  rating: '',
   minScore: '',
   sort: 'default',
   hasNext: false,
@@ -71,6 +73,7 @@ const $mediaSwitcher = document.getElementById('media-switcher');
 const $brandSub = document.getElementById('brand-sub');
 const $filterFieldKind = document.getElementById('filter-field-kind');
 const $filterFieldSeason = document.getElementById('filter-field-season');
+const $filterFieldRating = document.getElementById('filter-field-rating');
 const $tabs = document.getElementById('tabs');
 const $grid = document.getElementById('grid');
 const $schedule = document.getElementById('schedule-wrap');
@@ -86,6 +89,8 @@ const $listSubtabs = document.getElementById('list-subtabs');
 const $fGenre = document.getElementById('f-genre');
 const $fKind = document.getElementById('f-kind');
 const $fSeason = document.getElementById('f-season');
+const $fStatus = document.getElementById('f-status');
+const $fRating = document.getElementById('f-rating');
 const $fScoreStars = document.getElementById('f-score-stars');
 const $starsRow = document.getElementById('stars-row');
 const $starValueLabel = document.getElementById('star-value-label');
@@ -437,6 +442,7 @@ function populateKindFilter() {
   const isAnime = state.media === 'anime';
   const hideKind = state.media === 'manhwa' || state.media === 'manhua';
   if ($filterFieldSeason) $filterFieldSeason.hidden = !isAnime;
+  if ($filterFieldRating) $filterFieldRating.hidden = !isAnime;
   if ($filterFieldKind) $filterFieldKind.hidden = hideKind;
   if (isAnime) {
     $fKind.innerHTML = `
@@ -625,6 +631,8 @@ function setMediaSection(nextMedia, doReload = true) {
   state.genre = '';
   state.kind = '';
   state.season = '';
+  state.status = '';
+  state.rating = '';
   state.search = '';
   state.listTab = 'all';
   customGenre = null;
@@ -632,6 +640,8 @@ function setMediaSection(nextMedia, doReload = true) {
   $fGenre.value = '';
   $fKind.value = '';
   $fSeason.value = '';
+  if ($fStatus) $fStatus.value = '';
+  if ($fRating) $fRating.value = '';
   syncSearchUI();
   renderMediaUI();
   populateGenres();
@@ -728,6 +738,8 @@ function syncHash(itemHash = null) {
   if (state.genre) p.set('genre', state.genre);
   if (state.kind) p.set('kind', state.kind);
   if (state.season) p.set('season', state.season);
+  if (state.status) p.set('status', state.status);
+  if (state.rating) p.set('rating', state.rating);
   if (state.minScore) p.set('score', state.minScore);
   if (state.sort !== 'default') p.set('sort', state.sort);
   if (itemHash) p.set('anime', itemHash);
@@ -757,6 +769,8 @@ function applyHashState() {
   state.genre = p.get('genre') || '';
   state.kind = p.get('kind') || '';
   state.season = p.get('season') || '';
+  state.status = p.get('status') || '';
+  state.rating = p.get('rating') || '';
   state.minScore = p.get('score') || '';
   state.sort = p.get('sort') || 'default';
 
@@ -766,6 +780,8 @@ function applyHashState() {
   if (state.search) setSearchOpen(true, { focus: false });
   $fKind.value = state.kind;
   $fSeason.value = state.season;
+  if ($fStatus) $fStatus.value = state.status;
+  if ($fRating) $fRating.value = state.rating;
   renderStarPicker();
   $fSort.value = state.sort;
   renderSourceUI();
@@ -848,12 +864,16 @@ function renderTabs() {
 function renderListSubtabs() {
   const isRead = isReadMedia(state.media);
   const entries = getSectionEntries(state.media);
-  const counts = { all: entries.length };
+  const counts = { all: entries.length, favorite: 0 };
   for (const s of LIST_STATUSES) counts[s.id] = 0;
-  for (const e of entries) counts[e.listStatus] = (counts[e.listStatus] || 0) + 1;
+  for (const e of entries) {
+    counts[e.listStatus] = (counts[e.listStatus] || 0) + 1;
+    if (e.favorite) counts.favorite += 1;
+  }
 
   const tabs = [
     { id: 'all', label: 'Все' },
+    { id: 'favorite', label: 'Любимое' },
     ...LIST_STATUSES.map(s => ({ id: s.id, label: isRead ? s.readLabel : s.label })),
   ];
   $listSubtabs.innerHTML = tabs.map(t => `
@@ -881,6 +901,8 @@ function updateHeading() {
     state.genre,
     state.kind,
     state.media === 'anime' ? state.season : '',
+    state.status,
+    state.media === 'anime' ? state.rating : '',
     state.minScore,
     state.sort !== 'default' ? state.sort : '',
   ].filter(Boolean).length;
@@ -916,7 +938,11 @@ function renderMyList() {
 
   // Стабильная сортировка по времени добавления — карточки не прыгают при +/-!
   const all = getSectionEntries(state.media).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
-  const filtered = state.listTab === 'all' ? all : all.filter(it => it.listStatus === state.listTab);
+  const filtered = state.listTab === 'all'
+    ? all
+    : state.listTab === 'favorite'
+    ? all.filter(it => Boolean(it.favorite))
+    : all.filter(it => it.listStatus === state.listTab);
   filtered.forEach(it => cardIndex.set(it.key, it));
 
   const isRead = isReadMedia(state.media);
@@ -1095,11 +1121,12 @@ async function renderForYouView() {
     return;
   }
 
-  // Взвешиваем любимые жанры (высокие оценки и «Смотрю/Просмотрено» имеют больший вес)
+  // Взвешиваем любимые жанры («Любимое», высокие оценки и «Смотрю/Просмотрено» дают максимальный вес)
   const weights = new Map();
   for (const e of basis) {
-    if (e.listStatus === 'dropped') continue;
+    if (e.listStatus === 'dropped' && !e.favorite) continue;
     let w = 1;
+    if (e.favorite) w += 4.5;
     if (e.userScore >= 8) w += 2.5;
     else if (e.userScore >= 6) w += 1;
     if (e.listStatus === 'completed' || e.listStatus === 'watching') w += 1;
@@ -1227,6 +1254,8 @@ async function loadPage(append = false) {
         genre: state.genre,
         kind: state.kind,
         season: state.season,
+        status: state.status,
+        rating: state.rating,
         minScore: state.minScore,
         sort: state.sort,
       }, signal);
@@ -1338,17 +1367,20 @@ function updateCardProgressInPlace(key) {
 }
 
 // --- Обновление всех бейджей списка на карточках ---
+const FAV_HEART_SVG = '<svg class="fav-mini-heart" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
+
 function refreshCardStatusUI(key, { inPlaceOnly = false } = {}) {
   const entry = getListEntry(key);
   const st = entry?.listStatus || '';
+  const isFav = Boolean(entry?.favorite);
   const mt = entry?.mediaType || cardIndex.get(key)?.mediaType || 'anime';
   const isRead = isReadMedia(mt);
   const stShort = st ? getStatusLabel(st, isRead, true) : '';
   const stFull = st ? getStatusLabel(st, isRead, false) : '';
   document.querySelectorAll(`[data-quick-list="${CSS.escape(key)}"]`).forEach(btn => {
-    btn.className = `list-quick-btn ${st ? `st-${st}` : ''}`;
-    btn.textContent = st ? stShort : '+ В список';
-    btn.title = st ? `В списке: ${stFull}` : 'Быстро добавить в «В планах»';
+    btn.className = `list-quick-btn ${st ? `st-${st}` : ''} ${isFav ? 'is-fav' : ''}`;
+    btn.innerHTML = `${isFav ? FAV_HEART_SVG : ''}<span>${esc(st ? stShort : '+ В список')}</span>`;
+    btn.title = st ? `В списке: ${stFull}${isFav ? ' · Любимое' : ''}` : 'Выбрать статус и добавить в список';
   });
   if (inPlaceOnly) {
     updateCardProgressInPlace(key);
@@ -1396,12 +1428,16 @@ function resetAllFilters(nextView = state.view) {
   state.genre = '';
   state.kind = '';
   state.season = '';
+  state.status = '';
+  state.rating = '';
   state.minScore = '';
   state.sort = 'default';
   $q.value = '';
   $fGenre.value = '';
   $fKind.value = '';
   $fSeason.value = '';
+  if ($fStatus) $fStatus.value = '';
+  if ($fRating) $fRating.value = '';
   renderStarPicker();
   $fSort.value = 'default';
   syncSearchUI();
@@ -1435,6 +1471,8 @@ $qClear.addEventListener('click', () => {
 $fGenre.addEventListener('change', () => { state.genre = $fGenre.value; reloadCatalog(); });
 $fKind.addEventListener('change', () => { state.kind = $fKind.value; reloadCatalog(); });
 $fSeason.addEventListener('change', () => { state.season = $fSeason.value; reloadCatalog(); });
+$fStatus?.addEventListener('change', () => { state.status = $fStatus.value; reloadCatalog(); });
+$fRating?.addEventListener('change', () => { state.rating = $fRating.value; reloadCatalog(); });
 $fSort.addEventListener('change', () => { state.sort = $fSort.value; reloadCatalog(); });
 $fReset.addEventListener('click', () => resetAllFilters(state.view));
 
@@ -1486,6 +1524,7 @@ function computeUserStats(mediaFilter = 'all') {
   let watching = 0;
   let completed = 0;
   let planned = 0;
+  let favorites = 0;
   const genreCounts = new Map();
 
   for (const e of entries) {
@@ -1505,6 +1544,7 @@ function computeUserStats(mediaFilter = 'all') {
     if (e.listStatus === 'watching') watching++;
     if (e.listStatus === 'completed') completed++;
     if (e.listStatus === 'planned') planned++;
+    if (e.favorite) favorites++;
     for (const g of (e.genres || [])) {
       const name = g?.ru || g;
       if (name) genreCounts.set(name, (genreCounts.get(name) || 0) + 1);
@@ -1519,6 +1559,7 @@ function computeUserStats(mediaFilter = 'all') {
     watching,
     completed,
     planned,
+    favorites,
     eps,
     timeText: formatSpentTime(totalMins),
     avg: ratedCnt ? (ratedSum / ratedCnt).toFixed(1) : 0,
@@ -2719,9 +2760,17 @@ function openQuickStatusPop(btn, key) {
   if (!item) return;
   quickPopKey = key;
   const curSt = existing?.listStatus || '';
+  const curFav = Boolean(existing?.favorite);
   const isRead = isReadMedia(item.mediaType || state.media);
 
-  $quickStatusPop.innerHTML = LIST_STATUSES.map(s => `
+  $quickStatusPop.innerHTML = `
+    <button type="button" class="status-opt status-opt-fav ${curFav ? 'is-selected' : ''}" role="option" aria-selected="${curFav}" data-qpop-fav="1">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="${curFav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+      <span class="status-opt-label">${curFav ? 'Убрать из «Любимого»' : 'В «Любимое»'}</span>
+      <span class="status-opt-check" aria-hidden="true">✓</span>
+    </button>
+    <div class="qpop-sep" aria-hidden="true"></div>`
+    + LIST_STATUSES.map(s => `
     <button type="button" class="status-opt ${curSt === s.id ? 'is-selected' : ''}" role="option" aria-selected="${curSt === s.id}" data-qpop-val="${esc(s.id)}">
       <span class="status-dot st-${esc(s.id)}" aria-hidden="true"></span>
       <span class="status-opt-label">${esc(isRead ? s.readLabel : s.label)}</span>
@@ -2732,8 +2781,8 @@ function openQuickStatusPop(btn, key) {
 
   $quickStatusPop.hidden = false;
   const rect = btn.getBoundingClientRect();
-  const popW = $quickStatusPop.offsetWidth || 195;
-  const popH = $quickStatusPop.offsetHeight || 220;
+  const popW = $quickStatusPop.offsetWidth || 204;
+  const popH = $quickStatusPop.offsetHeight || 260;
   let left = rect.right - popW;
   if (left < 10) left = Math.min(rect.left, window.innerWidth - popW - 10);
   let top = rect.bottom + 6;
@@ -2743,6 +2792,20 @@ function openQuickStatusPop(btn, key) {
 }
 
 $quickStatusPop?.addEventListener('click', e => {
+  const favOpt = e.target.closest('[data-qpop-fav]');
+  if (favOpt && quickPopKey) {
+    e.stopPropagation();
+    const key = quickPopKey;
+    const existing = getListEntry(key);
+    const item = cardIndex.get(key) || existing;
+    closeQuickStatusPop();
+    if (!item) return;
+    const nextFav = !existing?.favorite;
+    setListEntry(item, { favorite: nextFav });
+    refreshCardStatusUI(key);
+    showToast(nextFav ? `«${item.title}» добавлено в «Любимое»` : `«${item.title}» убрано из «Любимого»`);
+    return;
+  }
   const opt = e.target.closest('[data-qpop-val]');
   if (!opt || !quickPopKey) return;
   e.stopPropagation();
@@ -3085,6 +3148,7 @@ function wireModalTracker(detail) {
   const $statusBtn = document.getElementById('m-list-status');
   const $statusLabel = document.getElementById('m-list-status-label');
   const $statusMenu = document.getElementById('m-list-menu');
+  const $favBtn = document.getElementById('m-fav-btn');
   const $epWrap = document.getElementById('m-ep-wrap');
   const $epInput = document.getElementById('m-ep-input');
   const $epDec = document.getElementById('m-ep-dec');
@@ -3117,6 +3181,16 @@ function wireModalTracker(detail) {
     const dot = $statusBtn.querySelector('.status-dot');
     if (dot) dot.className = `status-dot ${st ? `st-${st}` : ''}`;
     if ($statusLabel) $statusLabel.textContent = st ? getStatusLabel(st, isRead, false) : '+ Добавить в список';
+    if ($favBtn) {
+      const isFav = Boolean(entry?.favorite);
+      $favBtn.classList.toggle('is-fav', isFav);
+      $favBtn.setAttribute('aria-pressed', String(isFav));
+      $favBtn.title = isFav ? 'Убрать из «Любимого»' : 'Добавить в «Любимое»';
+      const svg = $favBtn.querySelector('svg');
+      if (svg) svg.setAttribute('fill', isFav ? 'currentColor' : 'none');
+      const sp = $favBtn.querySelector('span');
+      if (sp) sp.textContent = isFav ? 'В любимом' : 'Любимое';
+    }
     $statusMenu.querySelectorAll('[data-status-val]').forEach(opt => {
       const val = opt.dataset.statusVal;
       if (val === '') {
@@ -3164,6 +3238,14 @@ function wireModalTracker(detail) {
     }
   };
   document.addEventListener('click', onOutsideClick);
+
+  $favBtn?.addEventListener('click', () => {
+    const cur = getListEntry(detail.key);
+    const nextFav = !cur?.favorite;
+    const next = setListEntry(detail, { favorite: nextFav });
+    syncTrackerUI(next, false);
+    showToast(nextFav ? 'Добавлено в «Любимое»' : 'Убрано из «Любимого»');
+  });
 
   $removeBtn.addEventListener('click', () => {
     setMenuOpen(false);
@@ -3444,7 +3526,16 @@ document.addEventListener('keydown', e => {
   const isSlashKey = (e.key === '/' || e.code === 'Slash' || e.code === 'NumpadDivide') && !e.ctrlKey && !e.metaKey && !e.altKey;
   if (isSlashKey && !isAnyModalOpen() && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
     e.preventDefault();
+    e.stopPropagation();
+    const hadVal = $q.value;
     setSearchOpen(true, { focus: true });
+    // Защита от попадания символа "/" или "." внутрь поля при быстром фокусе
+    setTimeout(() => {
+      if (!hadVal && ($q.value === '/' || $q.value === '.')) {
+        $q.value = '';
+        syncSearchUI();
+      }
+    }, 0);
   }
 });
 
@@ -3464,4 +3555,9 @@ $toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smoo
 initStarPicker();
 populateSeasons();
 applyHashState();
-initAuth();
+// Откладываем загрузку Firebase SDK, чтобы первый экран каталога отдавался максимально быстро
+if (typeof requestIdleCallback === 'function') {
+  requestIdleCallback(() => initAuth(), { timeout: 600 });
+} else {
+  setTimeout(initAuth, 350);
+}

@@ -17,9 +17,16 @@
   <link rel="preconnect" href="https://kitsu.io" crossorigin>
   <link rel="dns-prefetch" href="https://s4.anilist.co">
   <link rel="dns-prefetch" href="https://media.kitsu.app">
+  <link rel="modulepreload" href="js/app.js?v=36">
+  <link rel="modulepreload" href="js/constants.js?v=36">
+  <link rel="modulepreload" href="js/utils.js?v=36">
+  <link rel="modulepreload" href="js/storage.js?v=36">
+  <link rel="modulepreload" href="js/api.js?v=36">
+  <link rel="modulepreload" href="js/ui.js?v=36">
+  <link rel="modulepreload" href="js/auth.js?v=36">
   <script>try{var t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}body{opacity:0}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=35">
+  <link rel="stylesheet" href="css/styles.css?v=36">
   <noscript><style>body{opacity:1!important}</style></noscript>
 </head>
 <body>
@@ -212,6 +219,32 @@
         <div class="select-wrap">
           <select id="f-season">
             <option value="">Любой сезон</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="filter-field" id="filter-field-status">
+        <label class="filter-label" for="f-status">Статус</label>
+        <div class="select-wrap">
+          <select id="f-status">
+            <option value="">Любой статус</option>
+            <option value="ongoing">Выходит сейчас</option>
+            <option value="released">Завершено</option>
+            <option value="anons">Анонс</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="filter-field" id="filter-field-rating">
+        <label class="filter-label" for="f-rating">Возраст</label>
+        <div class="select-wrap">
+          <select id="f-rating">
+            <option value="">Любой рейтинг</option>
+            <option value="g">0+ (G)</option>
+            <option value="pg">6+ (PG)</option>
+            <option value="pg_13">12+ (PG-13)</option>
+            <option value="r">16+ (R)</option>
+            <option value="r_plus">18+ (R+)</option>
           </select>
         </div>
       </div>
@@ -667,6 +700,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=35"></script>
+<script type="module" src="js/app.js?v=36"></script>
 </body>
 </html>

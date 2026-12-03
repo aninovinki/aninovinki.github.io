@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP } from './constants.js?v=35';
-import { safeImageUrl } from './utils.js?v=35';
+import { LIST_STATUS_MAP } from './constants.js?v=36';
+import { safeImageUrl } from './utils.js?v=36';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -178,6 +178,7 @@ export function setListEntry(item, patch) {
     seasonRu: item.seasonRu || '',
     genres: item.genres || [],
     listStatus: 'planned',
+    favorite: false,
     watchedEp: 0,
     userScore: 0,
     addedAt: now,
@@ -207,6 +208,7 @@ export function setListEntry(item, patch) {
     episodesAired: item.episodesAired ?? prev.episodesAired,
     volumes: item.volumes ?? prev.volumes,
     ...patch,
+    favorite: patch.favorite !== undefined ? Boolean(patch.favorite) : Boolean(prev.favorite),
     addedAt: prev.addedAt || now,
     updatedAt: now,
   };
