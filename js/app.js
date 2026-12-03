@@ -1,31 +1,31 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=41';
-import { esc } from './utils.js?v=41';
+} from './constants.js?v=42';
+import { esc } from './utils.js?v=42';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=41';
+} from './storage.js?v=42';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=41';
+} from './api.js?v=42';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=41';
+} from './ui.js?v=42';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=41';
+} from './auth.js?v=42';
 
 // --- Состояние приложения ---
 const state = {
@@ -3110,29 +3110,7 @@ $sideLeft.addEventListener('mouseleave', () => { sideHovered = false; });
 $sideRight.addEventListener('mouseenter', () => { sideHovered = true; });
 $sideRight.addEventListener('mouseleave', () => { sideHovered = false; });
 
-// Интерактивный 3D-параллакс высоких боковых персонажей при движении мыши
-let parallaxTick = false;
-$modal.addEventListener('mousemove', e => {
-  if (parallaxTick || window.innerWidth <= 1280) return;
-  parallaxTick = true;
-  requestAnimationFrame(() => {
-    const nx = (e.clientX / window.innerWidth - 0.5) * 2;
-    const ny = (e.clientY / window.innerHeight - 0.5) * 2;
-    $sideLeft.querySelectorAll('.side-char-card').forEach((card, i) => {
-      const k = 9 + i * 4;
-      card.style.setProperty('--px', `${(-nx * k).toFixed(1)}px`);
-      card.style.setProperty('--py', `${(-ny * k).toFixed(1)}px`);
-      card.style.setProperty('--ry', `${(nx * 6).toFixed(1)}deg`);
-    });
-    $sideRight.querySelectorAll('.side-char-card').forEach((card, i) => {
-      const k = 9 + i * 4;
-      card.style.setProperty('--px', `${(nx * k).toFixed(1)}px`);
-      card.style.setProperty('--py', `${(-ny * k).toFixed(1)}px`);
-      card.style.setProperty('--ry', `${(-nx * 6).toFixed(1)}deg`);
-    });
-    parallaxTick = false;
-  });
-}, { passive: true });
+// Боковые персонажи стоят ровно и плавно меняются по таймеру, не дёргаясь от курсора мыши
 
 // Клик по боковому персонажу открывает его карточку с описанием
 function handleSideCharClick(e) {
