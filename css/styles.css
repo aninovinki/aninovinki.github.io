@@ -2860,8 +2860,10 @@ html[data-density="list"] .card:has(.card-progress) .list-quick-btn {
   padding: 0;
   align-items: stretch;
   background: var(--bg);
-  overflow-y: scroll;
-  scrollbar-gutter: stable;
+  overflow-y: auto;
+}
+html:has(.modal:not([hidden])) {
+  overflow: hidden;
 }
 .auth-modal.is-full-profile .auth-sheet {
   max-width: none;

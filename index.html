@@ -17,16 +17,16 @@
   <link rel="preconnect" href="https://kitsu.io" crossorigin>
   <link rel="dns-prefetch" href="https://s4.anilist.co">
   <link rel="dns-prefetch" href="https://media.kitsu.app">
-  <link rel="modulepreload" href="js/app.js?v=47">
-  <link rel="modulepreload" href="js/constants.js?v=47">
-  <link rel="modulepreload" href="js/utils.js?v=47">
-  <link rel="modulepreload" href="js/storage.js?v=47">
-  <link rel="modulepreload" href="js/api.js?v=47">
-  <link rel="modulepreload" href="js/ui.js?v=47">
-  <link rel="modulepreload" href="js/auth.js?v=47">
-  <script>try{var t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
+  <link rel="modulepreload" href="js/app.js?v=48">
+  <link rel="modulepreload" href="js/constants.js?v=48">
+  <link rel="modulepreload" href="js/utils.js?v=48">
+  <link rel="modulepreload" href="js/storage.js?v=48">
+  <link rel="modulepreload" href="js/api.js?v=48">
+  <link rel="modulepreload" href="js/ui.js?v=48">
+  <link rel="modulepreload" href="js/auth.js?v=48">
+  <script>try{var r=document.documentElement,t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')r.dataset.theme=t;var p=JSON.parse(localStorage.getItem('aninovinki_profile_v1')||'null');if(p){if(p.accent&&/^[a-z]{3,16}$/.test(p.accent)&&p.accent!=='indigo')r.dataset.accent=p.accent;if(p.density==='list'||p.density==='grid')r.dataset.density=p.density;}}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}body{opacity:0}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=47">
+  <link rel="stylesheet" href="css/styles.css?v=48">
   <noscript><style>body{opacity:1!important}</style></noscript>
 </head>
 <body>
@@ -98,7 +98,7 @@
           </span>
           <span class="btn-label" id="acc-label"></span>
         </button>
-        <script>(function(){var b=document.getElementById("account-btn"),l=document.getElementById("acc-label");if(!b||!l)return;b.classList.add("is-auth-pending");try{var h=JSON.parse(localStorage.getItem("aninovinki_session_hint")||"null");if(h&&h.uid){var p=JSON.parse(localStorage.getItem("aninovinki_profile_v1")||"null")||{};l.textContent=String(p.nickname||h.displayName||"Профиль").slice(0,40);b.classList.remove("is-auth-pending");}}catch(e){}})();</script>
+        <script>(function(){var b=document.getElementById("account-btn"),l=document.getElementById("acc-label"),a=document.getElementById("acc-avatar");if(!b||!l)return;b.classList.add("is-auth-pending");try{var h=JSON.parse(localStorage.getItem("aninovinki_session_hint")||"null");if(h&&h.uid){var p=JSON.parse(localStorage.getItem("aninovinki_profile_v1")||"null")||{};l.textContent=String(p.nickname||h.displayName||"Профиль").slice(0,40);var av=p.avatar||h.photoURL||"";if(a&&typeof av==="string"&&/^(https:\/\/|data:image\/)/.test(av)){var im=document.createElement("img");im.src=av;im.alt="";a.textContent="";a.appendChild(im);}b.classList.remove("is-auth-pending");}}catch(e){}})();</script>
         <button class="icon-btn theme-toggle-btn" id="theme-toggle" type="button" aria-label="Переключить тему оформления" title="Сменить тему">
           <span class="theme-icon-svg" id="theme-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
@@ -743,6 +743,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=47"></script>
+<script type="module" src="js/app.js?v=48"></script>
 </body>
 </html>
