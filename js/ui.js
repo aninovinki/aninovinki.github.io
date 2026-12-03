@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=55';
+} from './constants.js?v=56';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=55';
-import { getListEntry } from './storage.js?v=55';
+} from './utils.js?v=56';
+import { getListEntry, getUserNote } from './storage.js?v=56';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -761,14 +761,14 @@ export function renderModalFull(d) {
           <div class="tracker-hint" id="m-tracker-hint" ${showEpControls ? '' : 'hidden'}>
             ${isRead ? '«Главы» — ваш личный счётчик: сколько глав вы уже прочитали.' : '«Серии» — ваш личный счётчик: сколько серий этого аниме вы уже посмотрели.'}
           </div>
-          <div class="tracker-personal" id="m-personal-wrap" ${listStatus ? '' : 'hidden'}>
-            <div class="personal-date-row">
+          <div class="tracker-personal" id="m-personal-wrap">
+            <div class="personal-date-row" id="m-date-wrap" ${listStatus ? '' : 'hidden'}>
               <label class="personal-lbl" for="m-watch-date">${isRead ? 'Дата прочтения:' : 'Дата просмотра:'}</label>
               <input type="date" class="personal-date-input" id="m-watch-date" value="${esc(entry?.watchedDate || '')}">
               <button type="button" class="mini-pill-btn" id="m-date-today">Сегодня</button>
               <button type="button" class="mini-pill-btn" id="m-date-clear" ${entry?.watchedDate ? '' : 'hidden'}>Сбросить</button>
             </div>
-            <textarea class="personal-note-input" id="m-user-note" rows="2" maxlength="1000" placeholder="Личная заметка или мнение о тайтле (видно только вам)…">${esc(entry?.userNote || '')}</textarea>
+            <textarea class="personal-note-input" id="m-user-note" rows="2" maxlength="1000" placeholder="Личный комментарий или мнение о тайтле (сохраняется всегда, видно только вам)…">${esc(getUserNote(d.key))}</textarea>
           </div>
         </div>
 

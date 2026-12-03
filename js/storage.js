@@ -1,10 +1,11 @@
-import { LIST_STATUS_MAP } from './constants.js?v=55';
-import { safeImageUrl } from './utils.js?v=55';
+import { LIST_STATUS_MAP } from './constants.js?v=56';
+import { safeImageUrl } from './utils.js?v=56';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
 
 const LIST_KEY = 'aninovinki_mylist_v2';
+const NOTES_KEY = 'aninovinki_notes_v1';
 const PROFILE_KEY = 'aninovinki_profile_v1';
 const LEGACY_FAV_KEY = 'aninovinki_favs_v1';
 const THEME_KEY = 'aninovinki_theme_v1';
@@ -102,6 +103,47 @@ function loadInitialList() {
 }
 
 export const userList = loadInitialList();
+export const userNotes = (() => {
+  const saved = readJSON(NOTES_KEY, {}) || {};
+  const clean = {};
+  for (const [k, v] of Object.entries(saved)) {
+    if (isSafeKey(k) && typeof v === 'string' && v.trim()) clean[k] = v.slice(0, 1000);
+  }
+  // Подтягиваем уже существующие заметки из списка
+  for (const [k, e] of Object.entries(userList)) {
+    if (e?.userNote && !clean[k]) clean[k] = String(e.userNote).slice(0, 1000);
+  }
+  return clean;
+})();
+
+export function getUserNote(key) {
+  if (!isSafeKey(key)) return '';
+  return userNotes[key] || userList[key]?.userNote || '';
+}
+
+export function setUserNote(key, text, triggerCloud = true) {
+  if (!isSafeKey(key)) return;
+  const clean = String(text || '').slice(0, 1000);
+  if (clean.trim()) userNotes[key] = clean;
+  else delete userNotes[key];
+  writeJSON(NOTES_KEY, userNotes);
+  if (userList[key]) {
+    userList[key].userNote = clean;
+    userList[key].updatedAt = Date.now();
+    writeJSON(LIST_KEY, userList);
+  }
+  if (triggerCloud && onListChangeCb) onListChangeCb();
+}
+
+export function mergeRemoteNotes(remote) {
+  if (!remote || typeof remote !== 'object') return;
+  for (const [k, v] of Object.entries(remote)) {
+    if (isSafeKey(k) && typeof v === 'string' && v.trim() && !userNotes[k]) {
+      userNotes[k] = v.slice(0, 1000);
+    }
+  }
+  writeJSON(NOTES_KEY, userNotes);
+}
 
 let onListChangeCb = null;
 export function onListChange(cb) {
@@ -360,6 +402,8 @@ export function mergeRemoteProfile(remote) {
 export function resetLocalAccountData() {
   for (const k of Object.keys(userList)) delete userList[k];
   writeJSON(LIST_KEY, {});
+  for (const k of Object.keys(userNotes)) delete userNotes[k];
+  writeJSON(NOTES_KEY, {});
   Object.assign(userProfile, {
     nickname: '',
     bio: '',

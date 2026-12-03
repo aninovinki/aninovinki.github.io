@@ -1,9 +1,10 @@
-import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=55';
+import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=56';
 import {
   userList, mergeRemoteList, onListChange,
+  userNotes, mergeRemoteNotes,
   userProfile, mergeRemoteProfile, onProfileChange,
   resetLocalAccountData,
-} from './storage.js?v=55';
+} from './storage.js?v=56';
 
 const FB_VER = '11.0.2';
 const FB_BASE = `https://www.gstatic.com/firebasejs/${FB_VER}`;
@@ -99,17 +100,18 @@ function sanitizeForFirestore(val) {
 
 function buildSafeCloudPayload() {
   const items = sanitizeForFirestore(userList);
+  const notes = sanitizeForFirestore(userNotes);
   const profile = sanitizeForFirestore(userProfile);
   const email = currentUser?.email || '';
-  let payload = { items, profile, email, updatedAt: Date.now() };
+  let payload = { items, notes, profile, email, updatedAt: Date.now() };
   // Защита от лимита документа Firestore (1 МБ): если баннер/аватар переполняют документ — убираем тяжёлую картинку из облака
   if (JSON.stringify(payload).length > 860000 && profile.banner) {
     profile.banner = '';
-    payload = { items, profile, email, updatedAt: Date.now() };
+    payload = { items, notes, profile, email, updatedAt: Date.now() };
   }
   if (JSON.stringify(payload).length > 860000 && profile.avatar && profile.avatar.startsWith('data:')) {
     profile.avatar = '';
-    payload = { items, profile, email, updatedAt: Date.now() };
+    payload = { items, notes, profile, email, updatedAt: Date.now() };
   }
   return payload;
 }
@@ -137,6 +139,7 @@ async function pullAndMergeCloud(uid, attempt = 0) {
       resetLocalAccountData();
       let changed = true;
       if (data?.items) mergeRemoteList(data.items);
+      if (data?.notes) mergeRemoteNotes(data.notes);
       if (data?.profile) mergeRemoteProfile(data.profile);
       if (changed && listUpdatedListener) listUpdatedListener();
     } else {

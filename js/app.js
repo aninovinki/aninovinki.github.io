@@ -1,31 +1,32 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=55';
-import { esc } from './utils.js?v=55';
+} from './constants.js?v=56';
+import { esc } from './utils.js?v=56';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
+  getUserNote, setUserNote,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=55';
+} from './storage.js?v=56';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=55';
+} from './api.js?v=56';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=55';
+} from './ui.js?v=56';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=55';
+} from './auth.js?v=56';
 
 // --- Состояние приложения ---
 const state = {
@@ -2039,29 +2040,54 @@ function renderAuthModal() {
   bindVis('vis-genres', 'showGenres', 'prof-sec-genres');
   bindVis('vis-recent', 'showRecent', 'prof-sec-recent');
 
-  // Цветовая тема
+  // Цветовая тема (обновляем класс активной кнопки на месте — без перерисовки и скачков профиля!)
   $authBody.querySelectorAll('[data-accent]').forEach(btn => {
     btn.addEventListener('click', () => {
       setProfilePatch({ accent: btn.dataset.accent });
       applyAccent(userProfile.accent);
-      renderAuthModal();
+      $authBody.querySelectorAll('[data-accent]').forEach(b => {
+        b.classList.toggle('active', b.dataset.accent === userProfile.accent);
+      });
       showToast('Цветовая тема обновлена!');
     });
   });
 
-  // Сохранение ника и статуса (после сохранения редактор сразу сворачивается!)
-  document.getElementById('pers-reset-account')?.addEventListener('click', async () => {
-    if (!confirm('Очистить профиль (ник, аватар, баннер) и все списки на этом аккаунте?')) return;
-    resetLocalAccountData();
-    await clearCropMeta('avatar');
-    await clearCropMeta('banner');
-    persistList(true);
-    setProfilePatch({ updatedAt: Date.now() });
-    editingProfile = false;
-    updateAuthUI();
-    renderTabs();
-    if (state.view === 'mylist' && !state.search) renderMyList();
-    showToast('Профиль и списки этого аккаунта очищены');
+  // Сброс профиля и списков — строго в 3 этапа подтверждения
+  document.getElementById('pers-reset-account')?.addEventListener('click', () => {
+    openConfirmDialog({
+      steps: [
+        {
+          badge: 'Этап 1 из 3',
+          title: 'Сбросить профиль и списки?',
+          desc: 'Вы собираетесь очистить профиль и все списки на этом аккаунте. Нажмите «Продолжить», если уверены.',
+          okLabel: 'Продолжить (1/3)',
+        },
+        {
+          badge: 'Этап 2 из 3',
+          title: 'Все данные аккаунта будут удалены',
+          desc: 'Будут удалены ник, аватарка, баннер, все списки, серии, оценки, даты и комментарии этого аккаунта.',
+          okLabel: 'Точно продолжить (2/3)',
+        },
+        {
+          badge: 'Этап 3 из 3',
+          title: 'Последнее подтверждение',
+          desc: 'Отменить сброс после этого шага будет невозможно. Очистить профиль и списки полностью?',
+          okLabel: 'Да, сбросить всё',
+        },
+      ],
+      onConfirm: async () => {
+        resetLocalAccountData();
+        await clearCropMeta('avatar');
+        await clearCropMeta('banner');
+        persistList(true);
+        setProfilePatch({ updatedAt: Date.now() });
+        editingProfile = false;
+        updateAuthUI();
+        renderTabs();
+        if (state.view === 'mylist' && !state.search) renderMyList();
+        showToast('Профиль и списки этого аккаунта очищены');
+      },
+    });
   });
 
   document.getElementById('pers-save')?.addEventListener('click', () => {
@@ -2928,9 +2954,17 @@ $quickStatusPop?.addEventListener('click', e => {
   closeQuickStatusPop();
   if (!item) return;
   const isRead = isReadMedia(item.mediaType || state.media);
+  if (val === '') {
+    askConfirmRemove(item.title, () => {
+      setListEntry(item, { listStatus: '' });
+      refreshCardStatusUI(key);
+      showToast(`«${item.title}» убрано из списков`);
+    });
+    return;
+  }
   const next = setListEntry(item, { listStatus: val });
   refreshCardStatusUI(key);
-  showToast(next ? `«${item.title}» → ${getStatusLabel(next.listStatus, isRead)}` : `«${item.title}» убрано из списков`);
+  showToast(`«${item.title}» → ${getStatusLabel(next.listStatus, isRead)}`);
 });
 
 document.addEventListener('click', e => {
@@ -2949,9 +2983,11 @@ $grid.addEventListener('click', e => {
     const key = removeBtn.dataset.removeList;
     const entry = getListEntry(key);
     if (!entry) return;
-    setListEntry(entry, { listStatus: '' });
-    refreshCardStatusUI(key);
-    showToast(`«${entry.title}» убрано из списков`);
+    askConfirmRemove(entry.title, () => {
+      setListEntry(entry, { listStatus: '' });
+      refreshCardStatusUI(key);
+      showToast(`«${entry.title}» убрано из списков`);
+    });
     return;
   }
   const epBtn = e.target.closest('[data-ep-delta]');
@@ -3251,7 +3287,7 @@ function wireModalTracker(detail) {
   const $scoreSel = document.getElementById('m-user-score');
   const $removeBtn = document.getElementById('m-remove-list');
   const $hint = document.getElementById('m-tracker-hint');
-  const $personalWrap = document.getElementById('m-personal-wrap');
+  const $dateWrap = document.getElementById('m-date-wrap');
   const $watchDate = document.getElementById('m-watch-date');
   const $dateToday = document.getElementById('m-date-today');
   const $dateClear = document.getElementById('m-date-clear');
@@ -3276,7 +3312,7 @@ function wireModalTracker(detail) {
     $scoreSel.hidden = !inList;
     $removeBtn.hidden = !inList;
     if ($hint) $hint.hidden = !showEp;
-    if ($personalWrap) $personalWrap.hidden = !inList;
+    if ($dateWrap) $dateWrap.hidden = !inList;
 
     $statusBtn.className = `status-trigger ${st ? `st-${st}` : ''}`;
     const dot = $statusBtn.querySelector('.status-dot');
@@ -3308,13 +3344,14 @@ function wireModalTracker(detail) {
       $scoreSel.value = String(entry.userScore || 0);
       if ($watchDate) $watchDate.value = entry.watchedDate || '';
       if ($dateClear) $dateClear.hidden = !entry.watchedDate;
-      if ($userNote && document.activeElement !== $userNote) $userNote.value = entry.userNote || '';
     } else {
       $epInput.value = 0;
       $scoreSel.value = '0';
       if ($watchDate) $watchDate.value = '';
       if ($dateClear) $dateClear.hidden = true;
-      if ($userNote) $userNote.value = '';
+    }
+    if ($userNote && document.activeElement !== $userNote) {
+      $userNote.value = getUserNote(detail.key);
     }
     refreshCardStatusUI(detail.key, { inPlaceOnly });
   };
@@ -3339,11 +3376,9 @@ function wireModalTracker(detail) {
   let noteSaveTimer = null;
   const saveNoteNow = () => {
     if (!$userNote) return;
-    const cur = getListEntry(detail.key);
-    if (!cur) return;
     const clean = $userNote.value.slice(0, 1000);
-    if (clean === (cur.userNote || '')) return;
-    setListEntry(detail, { userNote: clean });
+    if (clean === getUserNote(detail.key)) return;
+    setUserNote(detail.key, clean);
   };
   $userNote?.addEventListener('input', () => {
     clearTimeout(noteSaveTimer);
@@ -3365,9 +3400,17 @@ function wireModalTracker(detail) {
     e.stopPropagation();
     const val = opt.dataset.statusVal;
     setMenuOpen(false);
+    if (val === '') {
+      askConfirmRemove(detail.title, () => {
+        setListEntry(detail, { listStatus: '' });
+        syncTrackerUI(null, false);
+        showToast('Убрано из списков');
+      });
+      return;
+    }
     const next = setListEntry(detail, { listStatus: val });
     syncTrackerUI(next, false);
-    showToast(next ? `Статус: ${getStatusLabel(next.listStatus, isRead)}` : 'Убрано из списков');
+    showToast(`Статус: ${getStatusLabel(next.listStatus, isRead)}`);
   });
 
   const onOutsideClick = e => {
@@ -3391,9 +3434,11 @@ function wireModalTracker(detail) {
 
   $removeBtn.addEventListener('click', () => {
     setMenuOpen(false);
-    setListEntry(detail, { listStatus: '' });
-    syncTrackerUI(null, false);
-    showToast('Убрано из списков');
+    askConfirmRemove(detail.title, () => {
+      setListEntry(detail, { listStatus: '' });
+      syncTrackerUI(null, false);
+      showToast('Убрано из списков');
+    });
   });
 
   $epDec.addEventListener('click', () => {
@@ -3659,6 +3704,7 @@ document.addEventListener('keydown', e => {
   }
   if (e.key === 'Escape') {
     if ($quickStatusPop && !$quickStatusPop.hidden) return closeQuickStatusPop();
+    if ($confirmModal && !$confirmModal.hidden) return closeConfirmDialog();
     if ($onboardModal && !$onboardModal.hidden) return closeOnboardModal();
     if ($tcopyModal && !$tcopyModal.hidden) return closeTitleCopyModal();
     if ($adminModal && !$adminModal.hidden) return closeAdminModal();
@@ -3735,6 +3781,7 @@ window.addEventListener('popstate', () => {
     return;
   }
   if (overlayHistoryDepth > 0) overlayHistoryDepth -= 1;
+  if ($confirmModal && !$confirmModal.hidden) return closeConfirmDialog(true);
   if ($onboardModal && !$onboardModal.hidden) return closeOnboardModal(true);
   if ($tcopyModal && !$tcopyModal.hidden) return closeTitleCopyModal(true);
   if (!$lightbox.hidden) return closeLightbox();
@@ -4090,6 +4137,76 @@ $adminModal?.addEventListener('click', e => {
         showToast(err?.message || 'Не удалось удалить письмо');
       });
   }
+});
+
+// --- Окно подтверждения важных действий (1 этап для «Убрать из списка», 3 этапа для сброса профиля) ---
+const $confirmModal = document.getElementById('confirm-modal');
+const $confirmStep = document.getElementById('confirm-step');
+const $confirmTitle = document.getElementById('confirm-title');
+const $confirmDesc = document.getElementById('confirm-desc');
+const $confirmOk = document.getElementById('confirm-ok');
+let confirmCfg = null;
+let confirmStepIdx = 0;
+
+function renderConfirmStep() {
+  if (!confirmCfg) return;
+  const step = confirmCfg.steps[confirmStepIdx];
+  if (!step) return;
+  if ($confirmStep) {
+    $confirmStep.hidden = !step.badge;
+    $confirmStep.textContent = step.badge || '';
+  }
+  if ($confirmTitle) $confirmTitle.textContent = step.title || 'Подтвердите действие';
+  if ($confirmDesc) $confirmDesc.textContent = step.desc || '';
+  if ($confirmOk) $confirmOk.textContent = step.okLabel || 'Подтвердить';
+}
+
+function openConfirmDialog({ steps, onConfirm }) {
+  if (!$confirmModal || !steps?.length) return;
+  confirmCfg = { steps, onConfirm };
+  confirmStepIdx = 0;
+  renderConfirmStep();
+  if ($confirmModal.hidden) pushOverlayHistory('confirm');
+  $confirmModal.hidden = false;
+}
+
+function closeConfirmDialog(fromPop = false) {
+  if (!$confirmModal || $confirmModal.hidden) return;
+  $confirmModal.hidden = true;
+  confirmCfg = null;
+  confirmStepIdx = 0;
+  if (!fromPop) popOverlayHistory();
+}
+
+function askConfirmRemove(title, onConfirm) {
+  openConfirmDialog({
+    steps: [
+      {
+        badge: 'Подтверждение',
+        title: 'Убрать из списка?',
+        desc: `Вы точно хотите убрать «${title || 'этот тайтл'}» из своих списков? Статус, серии и дата просмотра будут сняты, а ваш личный комментарий сохранится.`,
+        okLabel: 'Да, убрать',
+      },
+    ],
+    onConfirm,
+  });
+}
+
+document.getElementById('confirm-close')?.addEventListener('click', () => closeConfirmDialog());
+document.getElementById('confirm-cancel')?.addEventListener('click', () => closeConfirmDialog());
+$confirmModal?.addEventListener('click', e => {
+  if (e.target === $confirmModal) closeConfirmDialog();
+});
+$confirmOk?.addEventListener('click', () => {
+  if (!confirmCfg) return;
+  if (confirmStepIdx < confirmCfg.steps.length - 1) {
+    confirmStepIdx += 1;
+    renderConfirmStep();
+    return;
+  }
+  const cb = confirmCfg.onConfirm;
+  closeConfirmDialog();
+  if (typeof cb === 'function') cb();
 });
 
 // --- Приветственная инструкция при первом заходе ---
