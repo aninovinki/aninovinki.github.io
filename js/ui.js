@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=50';
+} from './constants.js?v=51';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=50';
-import { getListEntry } from './storage.js?v=50';
+} from './utils.js?v=51';
+import { getListEntry } from './storage.js?v=51';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -440,25 +440,54 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
               </button>`).join('')}
           </div>
 
-          <div class="profile-stats-grid" id="prof-sec-stats" ${showStats ? '' : 'hidden'}>
-            <button type="button" class="stat-cell stat-btn ${!activeStatus && !activeGenre ? 'active' : ''}" data-profile-status="">
-              <span class="stat-num">${stats.count || 0}</span><span class="stat-lbl">Всего тайтлов</span>
-            </button>
-            <button type="button" class="stat-cell stat-btn ${activeStatus === 'favorite' ? 'active' : ''}" data-profile-status="favorite">
-              <span class="stat-num">${stats.favorites || 0}</span><span class="stat-lbl">Любимое</span>
-            </button>
-            <button type="button" class="stat-cell stat-btn ${activeStatus === 'watching' ? 'active' : ''}" data-profile-status="watching">
-              <span class="stat-num">${stats.watching || 0}</span><span class="stat-lbl">${esc(watchLbl)}</span>
-            </button>
-            <button type="button" class="stat-cell stat-btn ${activeStatus === 'completed' ? 'active' : ''}" data-profile-status="completed">
-              <span class="stat-num">${stats.completed || 0}</span><span class="stat-lbl">${esc(doneLbl)}</span>
-            </button>
-            <button type="button" class="stat-cell stat-btn ${activeStatus === 'planned' ? 'active' : ''}" data-profile-status="planned">
-              <span class="stat-num">${stats.planned || 0}</span><span class="stat-lbl">В планах</span>
-            </button>
-            <div class="stat-cell"><span class="stat-num">${stats.eps || 0}</span><span class="stat-lbl">${esc(epLbl)}</span></div>
-            <div class="stat-cell"><span class="stat-num">${esc(stats.timeText || '0 ч')}</span><span class="stat-lbl">${esc(isReadTab ? 'Время чтения' : hasMixed ? 'Потрачено времени' : 'Время просмотра')}</span></div>
-            <div class="stat-cell"><span class="stat-num">${stats.avg ? `★ ${stats.avg}` : '—'}</span><span class="stat-lbl">Средняя оценка</span></div>
+          <div class="profile-stats-wrap" id="prof-sec-stats" ${showStats ? '' : 'hidden'}>
+            <div class="profile-highlights-grid">
+              <div class="profile-hl-card hl-eps">
+                <span class="profile-hl-ic" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                </span>
+                <div class="profile-hl-body">
+                  <span class="profile-hl-num">${stats.eps || 0}</span>
+                  <span class="profile-hl-lbl">${esc(epLbl)}</span>
+                </div>
+              </div>
+              <div class="profile-hl-card hl-time">
+                <span class="profile-hl-ic" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 15"></polyline></svg>
+                </span>
+                <div class="profile-hl-body">
+                  <span class="profile-hl-num">${esc(stats.timeText || '0 ч.')}</span>
+                  <span class="profile-hl-lbl">${esc(isReadTab ? 'Время чтения' : hasMixed ? 'Потрачено времени' : 'Время просмотра')}</span>
+                </div>
+              </div>
+              <div class="profile-hl-card hl-avg">
+                <span class="profile-hl-ic" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                </span>
+                <div class="profile-hl-body">
+                  <span class="profile-hl-num">${stats.avg ? `${stats.avg} / 10` : '—'}</span>
+                  <span class="profile-hl-lbl">Средняя оценка</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="profile-stats-grid">
+              <button type="button" class="stat-cell stat-btn ${!activeStatus && !activeGenre ? 'active' : ''}" data-profile-status="">
+                <span class="stat-num">${stats.count || 0}</span><span class="stat-lbl">Всего тайтлов</span>
+              </button>
+              <button type="button" class="stat-cell stat-btn ${activeStatus === 'favorite' ? 'active' : ''}" data-profile-status="favorite">
+                <span class="stat-num">${stats.favorites || 0}</span><span class="stat-lbl">Любимое</span>
+              </button>
+              <button type="button" class="stat-cell stat-btn ${activeStatus === 'watching' ? 'active' : ''}" data-profile-status="watching">
+                <span class="stat-num">${stats.watching || 0}</span><span class="stat-lbl">${esc(watchLbl)}</span>
+              </button>
+              <button type="button" class="stat-cell stat-btn ${activeStatus === 'completed' ? 'active' : ''}" data-profile-status="completed">
+                <span class="stat-num">${stats.completed || 0}</span><span class="stat-lbl">${esc(doneLbl)}</span>
+              </button>
+              <button type="button" class="stat-cell stat-btn ${activeStatus === 'planned' ? 'active' : ''}" data-profile-status="planned">
+                <span class="stat-num">${stats.planned || 0}</span><span class="stat-lbl">В планах</span>
+              </button>
+            </div>
           </div>
 
           ${topGenres.length ? `

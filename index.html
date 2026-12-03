@@ -17,16 +17,16 @@
   <link rel="preconnect" href="https://kitsu.io" crossorigin>
   <link rel="dns-prefetch" href="https://s4.anilist.co">
   <link rel="dns-prefetch" href="https://media.kitsu.app">
-  <link rel="modulepreload" href="js/app.js?v=50">
-  <link rel="modulepreload" href="js/constants.js?v=50">
-  <link rel="modulepreload" href="js/utils.js?v=50">
-  <link rel="modulepreload" href="js/storage.js?v=50">
-  <link rel="modulepreload" href="js/api.js?v=50">
-  <link rel="modulepreload" href="js/ui.js?v=50">
-  <link rel="modulepreload" href="js/auth.js?v=50">
+  <link rel="modulepreload" href="js/app.js?v=51">
+  <link rel="modulepreload" href="js/constants.js?v=51">
+  <link rel="modulepreload" href="js/utils.js?v=51">
+  <link rel="modulepreload" href="js/storage.js?v=51">
+  <link rel="modulepreload" href="js/api.js?v=51">
+  <link rel="modulepreload" href="js/ui.js?v=51">
+  <link rel="modulepreload" href="js/auth.js?v=51">
   <script>try{var r=document.documentElement,t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')r.dataset.theme=t;var p=JSON.parse(localStorage.getItem('aninovinki_profile_v1')||'null');if(p){if(p.accent&&/^[a-z]{3,16}$/.test(p.accent)&&p.accent!=='indigo')r.dataset.accent=p.accent;if(p.density==='list'||p.density==='grid')r.dataset.density=p.density;}}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}body{opacity:0}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=50">
+  <link rel="stylesheet" href="css/styles.css?v=51">
   <noscript><style>body{opacity:1!important}</style></noscript>
 </head>
 <body>
@@ -588,6 +588,19 @@
       <section class="drawer-sec">
         <h4 class="drawer-sec-title">Связь и поддержка</h4>
         <div class="drawer-actions">
+          <button type="button" class="drawer-item" id="drawer-guide-btn">
+            <span class="drawer-ic accent" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="16" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+              </svg>
+            </span>
+            <span class="drawer-item-text">
+              <strong>Как пользоваться</strong>
+              <span>Импорт с Shikimori, обмен списками и трекер</span>
+            </span>
+          </button>
           <button type="button" class="drawer-item" id="drawer-feedback-btn">
             <span class="drawer-ic accent" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -741,9 +754,64 @@
   </div>
 </div>
 
+<!-- Приветственная инструкция при первом заходе -->
+<div class="modal util-modal onboard-modal" id="onboard-modal" hidden>
+  <div class="onboard-sheet" role="dialog" aria-modal="true" aria-labelledby="onboard-title">
+    <div class="history-head">
+      <div>
+        <h3 id="onboard-title">Добро пожаловать в АниНовинки</h3>
+        <p class="crop-sub">Коротко о главных возможностях сайта</p>
+      </div>
+      <button class="circle-btn" id="onboard-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="onboard-grid">
+      <div class="onboard-card">
+        <span class="onboard-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        </span>
+        <div>
+          <strong>Перенос списков с Shikimori</strong>
+          <p>Откройте «Мои списки» или профиль и нажмите «Shikimori» — все ваши аниме, манга, манхва, маньхуа и ранобэ загрузятся разом по нику.</p>
+        </div>
+      </div>
+      <div class="onboard-card">
+        <span class="onboard-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+        </span>
+        <div>
+          <strong>Поделиться своими списками</strong>
+          <p>Нажмите «Поделиться» в «Моих списках» или профиле, чтобы получить короткую ссылку на вашу коллекцию и отправить её друзьям.</p>
+        </div>
+      </div>
+      <div class="onboard-card">
+        <span class="onboard-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+        </span>
+        <div>
+          <strong>«Любимое» и рекомендации «Для вас»</strong>
+          <p>Отмечайте статусы, серии и «Любимое» прямо с карточки — вкладка «Для вас» автоматически подберёт тайтлы под ваш вкус.</p>
+        </div>
+      </div>
+      <div class="onboard-card">
+        <span class="onboard-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
+        </span>
+        <div>
+          <strong>Облако между устройствами</strong>
+          <p>Войдите в аккаунт, чтобы ваши списки, аватар и настройки темы автоматически синхронизировались на компьютере и телефоне.</p>
+        </div>
+      </div>
+    </div>
+    <div class="onboard-foot">
+      <button type="button" class="btn-secondary" id="onboard-shiki-btn">Импорт с Shikimori</button>
+      <button type="button" class="btn-primary" id="onboard-start-btn">Понятно, начать</button>
+    </div>
+  </div>
+</div>
+
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=50"></script>
+<script type="module" src="js/app.js?v=51"></script>
 </body>
 </html>

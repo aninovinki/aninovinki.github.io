@@ -1,4 +1,4 @@
-import { RU_SEASON } from './constants.js?v=50';
+import { RU_SEASON } from './constants.js?v=51';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -75,7 +75,7 @@ export function formatCountdown(iso) {
   const days = Math.floor(mins / 1440);
   const hours = Math.floor((mins % 1440) / 60);
   const m = mins % 60;
-  if (days > 0) return `Следующая серия через ${days} дн. ${hours} ч.`;
+  if (days > 0) return `Следующая серия через ${days} д. ${hours} ч.`;
   if (hours > 0) return `Следующая серия через ${hours} ч. ${m} мин.`;
   return `Следующая серия через ${Math.max(1, m)} мин.`;
 }

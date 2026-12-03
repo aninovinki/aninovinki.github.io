@@ -1,31 +1,31 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=50';
-import { esc } from './utils.js?v=50';
+} from './constants.js?v=51';
+import { esc } from './utils.js?v=51';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=50';
+} from './storage.js?v=51';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=50';
+} from './api.js?v=51';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=50';
+} from './ui.js?v=51';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=50';
+} from './auth.js?v=51';
 
 // --- Состояние приложения ---
 const state = {
@@ -1508,13 +1508,13 @@ $stateActions.addEventListener('click', e => {
 // --- Аккаунт, полноэкранный профиль и облачная синхронизация (Firebase) ---
 function formatSpentTime(totalMins) {
   const m = Math.max(0, Math.round(totalMins || 0));
-  if (m === 0) return '0 ч';
-  if (m < 60) return `${m} мин`;
+  if (m === 0) return '0 ч.';
+  if (m < 60) return `${m} мин.`;
   const totalHours = Math.round(m / 60);
-  if (totalHours < 24) return `${totalHours} ч`;
+  if (totalHours < 24) return `${totalHours} ч.`;
   const days = Math.floor(totalHours / 24);
   const hrs = totalHours % 24;
-  return hrs ? `${days} дн ${hrs} ч` : `${days} дн`;
+  return hrs ? `${days} д. ${hrs} ч.` : `${days} д.`;
 }
 
 function computeUserStats(mediaFilter = 'all') {
@@ -3580,6 +3580,7 @@ document.addEventListener('keydown', e => {
   }
   if (e.key === 'Escape') {
     if ($quickStatusPop && !$quickStatusPop.hidden) return closeQuickStatusPop();
+    if ($onboardModal && !$onboardModal.hidden) return closeOnboardModal();
     if ($tcopyModal && !$tcopyModal.hidden) return closeTitleCopyModal();
     if ($adminModal && !$adminModal.hidden) return closeAdminModal();
     if (!$cropModal.hidden) return closeCropModal();
@@ -3655,6 +3656,7 @@ window.addEventListener('popstate', () => {
     return;
   }
   if (overlayHistoryDepth > 0) overlayHistoryDepth -= 1;
+  if ($onboardModal && !$onboardModal.hidden) return closeOnboardModal(true);
   if ($tcopyModal && !$tcopyModal.hidden) return closeTitleCopyModal(true);
   if (!$lightbox.hidden) return closeLightbox();
   if (!$charModal.hidden) return closeCharacterModal();
@@ -4011,10 +4013,53 @@ $adminModal?.addEventListener('click', e => {
   }
 });
 
+// --- Приветственная инструкция при первом заходе ---
+const ONBOARD_KEY = 'aninovinki_onboard_v1';
+const $onboardModal = document.getElementById('onboard-modal');
+
+function openOnboardModal() {
+  if (!$onboardModal) return;
+  if ($onboardModal.hidden) pushOverlayHistory('onboard');
+  $onboardModal.hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+
+function closeOnboardModal(fromPop = false) {
+  if (!$onboardModal || $onboardModal.hidden) return;
+  try { localStorage.setItem(ONBOARD_KEY, '1'); } catch {}
+  $onboardModal.hidden = true;
+  if ($modal.hidden && $authModal.hidden && (!$adminModal || $adminModal.hidden)) {
+    document.body.style.overflow = '';
+  }
+  if (!fromPop) popOverlayHistory();
+}
+
+document.getElementById('onboard-close')?.addEventListener('click', () => closeOnboardModal());
+document.getElementById('onboard-start-btn')?.addEventListener('click', () => closeOnboardModal());
+document.getElementById('onboard-shiki-btn')?.addEventListener('click', () => {
+  closeOnboardModal();
+  openShikiImportModal();
+});
+$onboardModal?.addEventListener('click', e => {
+  if (e.target === $onboardModal) closeOnboardModal();
+});
+document.getElementById('drawer-guide-btn')?.addEventListener('click', () => {
+  closeSideDrawer();
+  openOnboardModal();
+});
+
 // --- Старт ---
 initStarPicker();
 populateSeasons();
 applyHashState();
+// Показываем приветственную инструкцию один раз при самом первом заходе на сайт
+try {
+  if (!localStorage.getItem(ONBOARD_KEY) && !location.hash.includes('share=') && !location.hash.includes('anime=')) {
+    setTimeout(() => {
+      if ($modal.hidden && $authModal.hidden) openOnboardModal();
+    }, 650);
+  }
+} catch {}
 // Откладываем загрузку Firebase SDK, чтобы первый экран каталога отдавался максимально быстро.
 // Если пользователь уже входил — восстанавливаем сессию сразу, без задержки.
 if (sessionHint) {
