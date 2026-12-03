@@ -1,8 +1,8 @@
-import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=39';
+import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=40';
 import {
   userList, mergeRemoteList, onListChange,
   userProfile, mergeRemoteProfile, onProfileChange,
-} from './storage.js?v=39';
+} from './storage.js?v=40';
 
 const FB_VER = '11.0.2';
 const FB_BASE = `https://www.gstatic.com/firebasejs/${FB_VER}`;
@@ -263,7 +263,11 @@ export async function submitFeedbackMessage({ topic = 'Идея', contact = '', 
       topic: String(topic || 'Другое').slice(0, 60),
       contact: String(contact || '').trim().slice(0, 100),
       text: cleanText,
+      status: 'new',
       uid: currentUser?.uid || null,
+      authorName: currentUser?.displayName || userProfile?.nickname || '',
+      authorEmail: currentUser?.email || '',
+      page: String(location.hash || '').slice(0, 120),
       createdAt: Date.now(),
     });
   } catch (err) {
@@ -275,4 +279,88 @@ export async function submitFeedbackMessage({ topic = 'Идея', contact = '', 
     wrapped.code = err?.code || 'unknown';
     throw wrapped;
   }
+}
+
+// Проверка прав администратора по SHA-256 хешу почты (личная почта не хранится в открытом коде)
+const ADMIN_EMAIL_HASH = '7e9e22272ed8c61e80f2211f21cb44becf943938ad5b50763d49bb2753ecb763';
+
+async function sha256Hex(str) {
+  const buf = new TextEncoder().encode(str);
+  const hash = await crypto.subtle.digest('SHA-256', buf);
+  return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function isAdminUser(user) {
+  const email = String(user?.email || '').trim().toLowerCase();
+  if (!email || !globalThis.crypto?.subtle) return false;
+  try {
+    return (await sha256Hex(email)) === ADMIN_EMAIL_HASH;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchAdminFeedback() {
+  const { db, fsMod } = await loadFirebase();
+  const snap = await fsMod.getDocs(fsMod.collection(db, 'feedback'));
+  const rows = [];
+  snap.forEach(d => {
+    const v = d.data() || {};
+    rows.push({
+      id: d.id,
+      topic: v.topic || 'Другое',
+      contact: v.contact || '',
+      text: v.text || '',
+      status: v.status === 'read' ? 'read' : 'new',
+      uid: v.uid || null,
+      authorName: v.authorName || '',
+      authorEmail: v.authorEmail || '',
+      page: v.page || '',
+      createdAt: Number(v.createdAt) || 0,
+    });
+  });
+  rows.sort((a, b) => b.createdAt - a.createdAt);
+  return rows;
+}
+
+export async function updateAdminFeedbackStatus(id, status) {
+  const { db, fsMod } = await loadFirebase();
+  const ref = fsMod.doc(db, 'feedback', id);
+  await fsMod.updateDoc(ref, { status: status === 'read' ? 'read' : 'new' });
+}
+
+export async function deleteAdminFeedback(id) {
+  const { db, fsMod } = await loadFirebase();
+  const ref = fsMod.doc(db, 'feedback', id);
+  await fsMod.deleteDoc(ref);
+}
+
+export async function fetchAdminUsers() {
+  const { db, fsMod } = await loadFirebase();
+  const snap = await fsMod.getDocs(fsMod.collection(db, 'users'));
+  const rows = [];
+  snap.forEach(d => {
+    const v = d.data() || {};
+    const itemsObj = v.items && typeof v.items === 'object' ? v.items : {};
+    const entries = Object.values(itemsObj);
+    let favorites = 0;
+    let completed = 0;
+    for (const e of entries) {
+      if (e?.favorite) favorites++;
+      if (e?.listStatus === 'completed') completed++;
+    }
+    const p = v.profile && typeof v.profile === 'object' ? v.profile : {};
+    rows.push({
+      uid: d.id,
+      nickname: p.nickname || 'Без ника',
+      bio: p.bio || '',
+      avatar: p.avatar || '',
+      totalItems: entries.length,
+      favorites,
+      completed,
+      updatedAt: Number(v.updatedAt) || 0,
+    });
+  });
+  rows.sort((a, b) => b.updatedAt - a.updatedAt);
+  return rows;
 }

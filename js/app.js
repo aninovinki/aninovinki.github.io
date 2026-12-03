@@ -1,30 +1,31 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=39';
-import { esc } from './utils.js?v=39';
+} from './constants.js?v=40';
+import { esc } from './utils.js?v=40';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=39';
+} from './storage.js?v=40';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=39';
+} from './api.js?v=40';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=39';
+} from './ui.js?v=40';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
-} from './auth.js?v=39';
+  isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
+} from './auth.js?v=40';
 
 // --- Состояние приложения ---
 const state = {
@@ -290,22 +291,24 @@ let drawerCloseTimer = null;
 function openSideDrawer() {
   if (!$sideDrawer) return;
   clearTimeout(drawerCloseTimer);
+  if ($sideDrawer.hidden) pushOverlayHistory('drawer');
   $sideDrawer.hidden = false;
   requestAnimationFrame(() => $sideDrawer.classList.add('is-open'));
   $menuToggle?.setAttribute('aria-expanded', 'true');
   document.body.style.overflow = 'hidden';
 }
-function closeSideDrawer() {
+function closeSideDrawer(fromPop = false) {
   if (!$sideDrawer || $sideDrawer.hidden) return;
   $sideDrawer.classList.remove('is-open');
   $menuToggle?.setAttribute('aria-expanded', 'false');
   clearTimeout(drawerCloseTimer);
   drawerCloseTimer = setTimeout(() => {
     $sideDrawer.hidden = true;
-    if ($modal.hidden && $authModal.hidden && $historyModal.hidden && $cropModal.hidden) {
+    if ($modal.hidden && $authModal.hidden && $historyModal.hidden && $cropModal.hidden && (!$adminModal || $adminModal.hidden)) {
       document.body.style.overflow = '';
     }
   }, 340);
+  if (!fromPop) popOverlayHistory();
 }
 
 $menuToggle?.addEventListener('click', () => {
@@ -2201,6 +2204,11 @@ function renderAuthModal() {
     showToast('Вы вышли из аккаунта');
   });
 
+  document.getElementById('profile-admin-btn')?.addEventListener('click', () => {
+    closeAuthModal();
+    openAdminModal();
+  });
+
   document.getElementById('auth-sync-now')?.addEventListener('click', async () => {
     await forceSyncNow();
     showToast('Профиль и списки синхронизированы!');
@@ -2212,30 +2220,47 @@ function openAuthModal() {
   profileFilter = { media: 'all', genre: '', status: '' };
   authTab = authState.user ? 'profile' : 'login';
   renderAuthModal();
+  if ($authModal.hidden) pushOverlayHistory('profile');
   $authModal.hidden = false;
   document.body.style.overflow = 'hidden';
 }
-function closeAuthModal() {
+function closeAuthModal(fromPop = false) {
+  if ($authModal.hidden) return;
   editingProfile = false;
   $authModal.hidden = true;
-  if ($modal.hidden) document.body.style.overflow = '';
+  if ($modal.hidden && (!$adminModal || $adminModal.hidden)) document.body.style.overflow = '';
+  if (!fromPop) popOverlayHistory();
 }
 
 $accountBtn.addEventListener('click', openAuthModal);
 $mylistAccountBtn.addEventListener('click', openAuthModal);
-document.getElementById('auth-close').addEventListener('click', closeAuthModal);
+document.getElementById('auth-close').addEventListener('click', () => closeAuthModal());
 $authModal.addEventListener('click', e => { if (e.target === $authModal) closeAuthModal(); });
+
+const $drawerAdminBtn = document.getElementById('drawer-admin-btn');
+async function syncAdminFlag(user) {
+  const ok = user ? await isAdminUser(user) : false;
+  if (authState.isAdmin !== ok) {
+    authState = { ...authState, isAdmin: ok };
+    if ($drawerAdminBtn) $drawerAdminBtn.hidden = !ok;
+    if (!$authModal.hidden) renderAuthModal();
+  } else if ($drawerAdminBtn) {
+    $drawerAdminBtn.hidden = !ok;
+  }
+}
 
 onAuthStatusChange(next => {
   authResolved = true;
-  authState = next;
+  authState = { ...next, isAdmin: Boolean(authState.isAdmin && next.user?.uid === authState.user?.uid) };
   saveSessionHint(next);
   updateAuthUI();
+  syncAdminFlag(next.user);
 });
 // Мгновенно показываем профиль при перезагрузке, пока Firebase восстанавливает сессию
 const sessionHint = readSessionHint();
 if (sessionHint) {
-  authState = { configured: true, user: sessionHint, sync: 'syncing' };
+  authState = { configured: true, user: sessionHint, sync: 'syncing', isAdmin: false };
+  syncAdminFlag(sessionHint);
 }
 updateAuthUI();
 // Страховка: если сервис входа недоступен (блокировщик, нет сети) — через 6 с показываем «Войти»
@@ -3396,6 +3421,11 @@ $cBody.addEventListener('click', e => {
     openLightbox([{ originalUrl: posterBtn.dataset.openPoster, label: 'Портрет в полном размере' }], 0);
     return;
   }
+  const titleCopyTrigger = e.target.closest('[data-open-title-copy]');
+  if (titleCopyTrigger && activeDetail && !window.getSelection?.()?.toString().trim()) {
+    openTitleCopyModal(activeDetail);
+    return;
+  }
   const copyEl = e.target.closest('[data-copy-text]');
   if (copyEl && !window.getSelection?.()?.toString().trim()) {
     copyTextWithToast(copyEl.dataset.copyText);
@@ -3480,6 +3510,11 @@ $mBody.addEventListener('click', e => {
     openLightbox([{ originalUrl: posterBtn.dataset.openPoster, label: 'Обложка в полном размере' }], 0);
     return;
   }
+  const titleCopyTrigger = e.target.closest('[data-open-title-copy]');
+  if (titleCopyTrigger && activeDetail && !window.getSelection?.()?.toString().trim()) {
+    openTitleCopyModal(activeDetail);
+    return;
+  }
   const copyEl = e.target.closest('[data-copy-text]');
   if (copyEl && !window.getSelection?.()?.toString().trim()) {
     copyTextWithToast(copyEl.dataset.copyText);
@@ -3553,6 +3588,8 @@ document.addEventListener('keydown', e => {
   }
   if (e.key === 'Escape') {
     if ($quickStatusPop && !$quickStatusPop.hidden) return closeQuickStatusPop();
+    if ($tcopyModal && !$tcopyModal.hidden) return closeTitleCopyModal();
+    if ($adminModal && !$adminModal.hidden) return closeAdminModal();
     if (!$cropModal.hidden) return closeCropModal();
     if ($shikiModal && !$shikiModal.hidden) return closeShikiImportModal();
     if ($shareModal && !$shareModal.hidden) return closeShareModal();
@@ -3597,6 +3634,411 @@ window.addEventListener('scroll', () => {
   });
 }, { passive: true });
 $toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+
+// --- Умный жест «Назад» на телефоне (History API для всех оверлеев) ---
+let overlayHistoryDepth = 0;
+let suppressNextPop = false;
+
+function pushOverlayHistory(name) {
+  try {
+    history.pushState({ aniOverlay: name, depth: overlayHistoryDepth + 1 }, '', location.href);
+    overlayHistoryDepth += 1;
+  } catch {}
+}
+
+function popOverlayHistory() {
+  if (overlayHistoryDepth <= 0) return;
+  overlayHistoryDepth -= 1;
+  suppressNextPop = true;
+  try {
+    history.back();
+  } catch {
+    suppressNextPop = false;
+  }
+}
+
+window.addEventListener('popstate', () => {
+  if (suppressNextPop) {
+    suppressNextPop = false;
+    return;
+  }
+  if (overlayHistoryDepth > 0) overlayHistoryDepth -= 1;
+  if ($tcopyModal && !$tcopyModal.hidden) return closeTitleCopyModal(true);
+  if (!$lightbox.hidden) return closeLightbox();
+  if (!$charModal.hidden) return closeCharacterModal();
+  if (!$cropModal.hidden) return closeCropModal();
+  if ($adminModal && !$adminModal.hidden) return closeAdminModal(true);
+  if (!$authModal.hidden) return closeAuthModal(true);
+  if ($fbModal && !$fbModal.hidden) return closeFeedbackModal();
+  if ($shareModal && !$shareModal.hidden) return closeShareModal();
+  if ($shikiModal && !$shikiModal.hidden) return closeShikiImportModal();
+  if (!$historyModal.hidden) return closeHistoryModal();
+  if ($sideDrawer && !$sideDrawer.hidden) return closeSideDrawer(true);
+});
+
+// --- Окошко раздельного копирования названий тайтла ---
+const $tcopyModal = document.getElementById('title-copy-modal');
+const $tcopyList = document.getElementById('tcopy-list');
+
+function buildTitleVariants(detail) {
+  const raw = [
+    detail.title,
+    detail.titleRu,
+    detail.titleEn,
+    ...(detail.altTitles || []),
+  ].map(s => String(s || '').trim()).filter(Boolean);
+
+  const unique = [];
+  const seen = new Set();
+  for (const s of raw) {
+    const k = s.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    unique.push(s);
+  }
+
+  let latinCount = 0;
+  return unique.map(text => {
+    let lang = 'Название';
+    if (/[А-Яа-яЁё]/.test(text)) {
+      lang = 'Русское название';
+    } else if (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(text)) {
+      lang = 'Оригинал';
+    } else {
+      latinCount += 1;
+      lang = latinCount === 1 ? 'Английское / Ромадзи' : 'Другое латиницей';
+    }
+    return { lang, text };
+  });
+}
+
+function openTitleCopyModal(detail) {
+  if (!$tcopyModal || !$tcopyList) return;
+  const variants = buildTitleVariants(detail);
+  if (variants.length <= 1) {
+    if (variants[0]) copyTextWithToast(variants[0].text);
+    return;
+  }
+  $tcopyList.innerHTML = variants.map(v => `
+    <button type="button" class="title-copy-row" data-copy-item="${esc(v.text)}">
+      <span class="title-copy-info">
+        <span class="title-copy-lang">${esc(v.lang)}</span>
+        <span class="title-copy-val">${esc(v.text)}</span>
+      </span>
+      <span class="title-copy-pill">Скопировать</span>
+    </button>`).join('');
+  if ($tcopyModal.hidden) pushOverlayHistory('title-copy');
+  $tcopyModal.hidden = false;
+}
+
+function closeTitleCopyModal(fromPop = false) {
+  if (!$tcopyModal || $tcopyModal.hidden) return;
+  $tcopyModal.hidden = true;
+  if (!fromPop) popOverlayHistory();
+}
+
+document.getElementById('tcopy-close')?.addEventListener('click', () => closeTitleCopyModal());
+$tcopyModal?.addEventListener('click', e => {
+  if (e.target === $tcopyModal) return closeTitleCopyModal();
+  const row = e.target.closest('[data-copy-item]');
+  if (row) {
+    copyTextWithToast(row.dataset.copyItem);
+    closeTitleCopyModal();
+  }
+});
+
+// --- Административная панель (видна и доступна только администратору) ---
+const $adminModal = document.getElementById('admin-modal');
+const $adminBody = document.getElementById('admin-body');
+const $adminFbCnt = document.getElementById('admin-fb-cnt');
+const $adminUsersCnt = document.getElementById('admin-users-cnt');
+
+const adminState = {
+  tab: 'feedback',
+  statusFilter: 'all',
+  topicFilter: 'all',
+  userQuery: '',
+  loading: false,
+  error: '',
+  permDenied: false,
+  feedback: [],
+  users: [],
+};
+
+function fmtAdminDate(ts) {
+  if (!ts) return '—';
+  try {
+    return new Date(ts).toLocaleString('ru-RU', {
+      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
+  } catch {
+    return '—';
+  }
+}
+
+function buildAdminRulesSnippet() {
+  const email = authState.user?.email || 'ваш_админ_email@gmail.com';
+  return `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email == '${email}';
+    }
+    match /users/{userId} {
+      allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+    match /feedback/{docId} {
+      allow create: if request.resource.data.text is string
+        && request.resource.data.text.size() >= 3
+        && request.resource.data.text.size() <= 1200;
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}`;
+}
+
+async function loadAdminData() {
+  if (!authState.isAdmin) return;
+  adminState.loading = true;
+  adminState.error = '';
+  adminState.permDenied = false;
+  renderAdminBody();
+  try {
+    const [fbRows, userRows] = await Promise.all([
+      fetchAdminFeedback(),
+      fetchAdminUsers(),
+    ]);
+    adminState.feedback = fbRows;
+    adminState.users = userRows;
+    if ($adminFbCnt) $adminFbCnt.textContent = String(fbRows.length);
+    if ($adminUsersCnt) $adminUsersCnt.textContent = String(userRows.length);
+  } catch (err) {
+    adminState.permDenied = err?.code === 'permission-denied';
+    adminState.error = adminState.permDenied
+      ? 'База данных ещё не разрешила чтение для администратора. Обновите правила доступа в консоли проекта один раз.'
+      : (err?.message || 'Не удалось загрузить данные.');
+  } finally {
+    adminState.loading = false;
+    renderAdminBody();
+  }
+}
+
+function renderAdminBody() {
+  if (!$adminBody) return;
+  document.querySelectorAll('[data-admin-tab]').forEach(btn => {
+    btn.setAttribute('aria-selected', String(btn.dataset.adminTab === adminState.tab));
+  });
+
+  if (adminState.loading) {
+    $adminBody.innerHTML = '<div class="history-empty">Загрузка данных из облака…</div>';
+    return;
+  }
+
+  if (adminState.error) {
+    const snippet = buildAdminRulesSnippet();
+    $adminBody.innerHTML = `
+      <div class="admin-rules-box">
+        <strong>${esc(adminState.error)}</strong>
+        ${adminState.permDenied ? `
+          <p class="util-note">Откройте правила базы данных в консоли проекта, вставьте правила ниже и нажмите «Опубликовать» — после этого письма и список пользователей заработают мгновенно.</p>
+          <pre class="admin-rules-code">${esc(snippet)}</pre>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn-primary" id="admin-copy-rules">Скопировать правила</button>
+            <a class="btn-secondary" href="https://console.firebase.google.com/project/aninovinki-cb5ef/firestore/rules" target="_blank" rel="noopener noreferrer">Открыть правила базы ↗</a>
+          </div>
+        ` : `<button type="button" class="btn-primary" id="admin-retry-btn">Повторить</button>`}
+      </div>`;
+    document.getElementById('admin-copy-rules')?.addEventListener('click', () => copyTextWithToast(snippet));
+    document.getElementById('admin-retry-btn')?.addEventListener('click', loadAdminData);
+    return;
+  }
+
+  if (adminState.tab === 'feedback') {
+    const all = adminState.feedback;
+    const newCount = all.filter(x => x.status !== 'read').length;
+    const readCount = all.length - newCount;
+    const filtered = all.filter(item => {
+      if (adminState.statusFilter === 'new' && item.status === 'read') return false;
+      if (adminState.statusFilter === 'read' && item.status !== 'read') return false;
+      if (adminState.topicFilter !== 'all' && item.topic !== adminState.topicFilter) return false;
+      return true;
+    });
+
+    $adminBody.innerHTML = `
+      <div class="admin-stats-row">
+        <div class="admin-stat-box"><strong>${all.length}</strong><span>Всего писем</span></div>
+        <div class="admin-stat-box"><strong>${newCount}</strong><span>Новых</span></div>
+        <div class="admin-stat-box"><strong>${readCount}</strong><span>Прочитанных</span></div>
+      </div>
+      <div class="admin-filters-bar">
+        <div class="admin-filters-group">
+          ${[['all', 'Все'], ['new', 'Новые'], ['read', 'Прочитанные']].map(([id, lbl]) =>
+            `<button type="button" class="subtab" data-admin-st="${id}" aria-selected="${adminState.statusFilter === id}">${lbl}</button>`
+          ).join('')}
+        </div>
+        <div class="admin-filters-group">
+          ${['all', 'Идея', 'Ошибка', 'Вопрос', 'Другое'].map(t =>
+            `<button type="button" class="subtab" data-admin-topic="${esc(t)}" aria-selected="${adminState.topicFilter === t}">${t === 'all' ? 'Все темы' : esc(t)}</button>`
+          ).join('')}
+        </div>
+      </div>
+      ${filtered.length ? filtered.map(item => `
+        <article class="admin-card ${item.status === 'read' ? '' : 'is-new'}">
+          <div class="admin-card-head">
+            <div class="admin-card-meta">
+              <span class="admin-topic-pill">${esc(item.topic)}</span>
+              <span class="admin-status-pill ${item.status === 'read' ? 'is-read' : ''}">${item.status === 'read' ? 'Прочитано' : 'Новое'}</span>
+              <span>${esc(fmtAdminDate(item.createdAt))}</span>
+            </div>
+            <div class="admin-card-meta">
+              ${item.authorName || item.authorEmail ? `<span>${esc(item.authorName || item.authorEmail)}</span>` : '<span>Гость</span>'}
+              ${item.contact ? `<span>· Контакт: <strong>${esc(item.contact)}</strong></span>` : ''}
+            </div>
+          </div>
+          <p class="admin-card-text">${esc(item.text)}</p>
+          <div class="admin-card-actions">
+            <span class="util-note">${item.page ? `Раздел: ${esc(item.page)}` : ''}</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="pill-btn" data-admin-toggle-read="${esc(item.id)}" data-next-st="${item.status === 'read' ? 'new' : 'read'}">
+                ${item.status === 'read' ? 'Вернуть в новые' : 'Отметить прочитанным'}
+              </button>
+              <button type="button" class="card-remove-btn" data-admin-del-fb="${esc(item.id)}">Удалить</button>
+            </div>
+          </div>
+        </article>`).join('') : '<div class="history-empty">Писем по выбранному фильтру пока нет.</div>'}`;
+    return;
+  }
+
+  // Вкладка «Пользователи»
+  const users = adminState.users;
+  const totalTitles = users.reduce((s, u) => s + u.totalItems, 0);
+  const totalFavs = users.reduce((s, u) => s + u.favorites, 0);
+  const weekAgo = Date.now() - 7 * 86400 * 1000;
+  const activeWeek = users.filter(u => u.updatedAt >= weekAgo).length;
+  const q = adminState.userQuery.trim().toLowerCase();
+  const filteredUsers = q
+    ? users.filter(u => u.nickname.toLowerCase().includes(q) || u.uid.toLowerCase().includes(q))
+    : users;
+
+  $adminBody.innerHTML = `
+    <div class="admin-stats-row">
+      <div class="admin-stat-box"><strong>${users.length}</strong><span>Аккаунтов в облаке</span></div>
+      <div class="admin-stat-box"><strong>${activeWeek}</strong><span>Активны за 7 дней</span></div>
+      <div class="admin-stat-box"><strong>${totalTitles}</strong><span>Тайтлов в списках</span></div>
+      <div class="admin-stat-box"><strong>${totalFavs}</strong><span>В «Любимом»</span></div>
+    </div>
+    <div class="admin-filters-bar">
+      <input type="search" class="admin-search-input" id="admin-user-search" placeholder="Поиск по нику…" value="${esc(adminState.userQuery)}">
+      <span class="util-note">Показано: ${filteredUsers.length} из ${users.length}</span>
+    </div>
+    ${filteredUsers.length ? filteredUsers.map(u => {
+      const letter = (u.nickname || 'П')[0].toUpperCase();
+      return `
+        <div class="admin-user-row">
+          <div class="admin-user-main">
+            <div class="admin-user-av">${u.avatar && /^https?:|^data:image\//.test(u.avatar) ? `<img src="${esc(u.avatar)}" alt="">` : esc(letter)}</div>
+            <div>
+              <strong>${esc(u.nickname)}</strong>
+              <div class="util-note">${u.bio ? `${esc(u.bio)} · ` : ''}Обновлён: ${esc(fmtAdminDate(u.updatedAt))}</div>
+            </div>
+          </div>
+          <div class="admin-card-meta">
+            <span class="admin-topic-pill">Тайтлов: ${u.totalItems}</span>
+            <span class="admin-status-pill">Просмотрено: ${u.completed}</span>
+            <span class="admin-status-pill is-read">Любимых: ${u.favorites}</span>
+          </div>
+        </div>`;
+    }).join('') : '<div class="history-empty">Пользователи не найдены.</div>'}`;
+
+  document.getElementById('admin-user-search')?.addEventListener('input', e => {
+    adminState.userQuery = e.target.value;
+    renderAdminBody();
+    const inp = document.getElementById('admin-user-search');
+    if (inp) {
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+    }
+  });
+}
+
+function openAdminModal() {
+  if (!$adminModal || !authState.isAdmin) return;
+  if ($adminModal.hidden) pushOverlayHistory('admin');
+  $adminModal.hidden = false;
+  document.body.style.overflow = 'hidden';
+  loadAdminData();
+}
+
+function closeAdminModal(fromPop = false) {
+  if (!$adminModal || $adminModal.hidden) return;
+  $adminModal.hidden = true;
+  if ($modal.hidden && $authModal.hidden) document.body.style.overflow = '';
+  if (!fromPop) popOverlayHistory();
+}
+
+$drawerAdminBtn?.addEventListener('click', () => {
+  closeSideDrawer();
+  openAdminModal();
+});
+document.getElementById('admin-modal-close')?.addEventListener('click', () => closeAdminModal());
+document.getElementById('admin-refresh-btn')?.addEventListener('click', loadAdminData);
+$adminModal?.addEventListener('click', e => {
+  if (e.target === $adminModal) return closeAdminModal();
+  const tabBtn = e.target.closest('[data-admin-tab]');
+  if (tabBtn) {
+    adminState.tab = tabBtn.dataset.adminTab;
+    renderAdminBody();
+    return;
+  }
+  const stBtn = e.target.closest('[data-admin-st]');
+  if (stBtn) {
+    adminState.statusFilter = stBtn.dataset.adminSt;
+    renderAdminBody();
+    return;
+  }
+  const topBtn = e.target.closest('[data-admin-topic]');
+  if (topBtn) {
+    adminState.topicFilter = topBtn.dataset.adminTopic;
+    renderAdminBody();
+    return;
+  }
+  const readBtn = e.target.closest('[data-admin-toggle-read]');
+  if (readBtn) {
+    const id = readBtn.dataset.adminToggleRead;
+    const nextSt = readBtn.dataset.nextSt;
+    readBtn.disabled = true;
+    updateAdminFeedbackStatus(id, nextSt)
+      .then(() => {
+        const item = adminState.feedback.find(x => x.id === id);
+        if (item) item.status = nextSt;
+        renderAdminBody();
+        showToast(nextSt === 'read' ? 'Письмо отмечено прочитанным' : 'Письмо возвращено в новые');
+      })
+      .catch(err => {
+        readBtn.disabled = false;
+        showToast(err?.message || 'Не удалось обновить статус');
+      });
+    return;
+  }
+  const delBtn = e.target.closest('[data-admin-del-fb]');
+  if (delBtn) {
+    const id = delBtn.dataset.adminDelFb;
+    if (!confirm('Удалить это письмо без возможности восстановления?')) return;
+    delBtn.disabled = true;
+    deleteAdminFeedback(id)
+      .then(() => {
+        adminState.feedback = adminState.feedback.filter(x => x.id !== id);
+        if ($adminFbCnt) $adminFbCnt.textContent = String(adminState.feedback.length);
+        renderAdminBody();
+        showToast('Письмо удалено');
+      })
+      .catch(err => {
+        delBtn.disabled = false;
+        showToast(err?.message || 'Не удалось удалить письмо');
+      });
+  }
+});
 
 // --- Старт ---
 initStarPicker();

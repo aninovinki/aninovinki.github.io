@@ -2,8 +2,8 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=39';
-import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=39';
+} from './constants.js?v=40';
+import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=40';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -726,10 +726,23 @@ function normalizeAlMangaCard(m) {
   };
 }
 
+function isOfficialTrailerUrl(rawUrl) {
+  const u = normalizeUrl(rawUrl);
+  if (!u) return false;
+  try {
+    const host = new URL(u).hostname.toLowerCase();
+    // Вырезаем ВК и любые неофициальные хостинги — оставляем только официальные площадки вроде YouTube
+    if (/(^|\.)(vk\.com|vk\.ru|vkvideo\.ru|m\.vk\.com|rutube\.ru)$/.test(host)) return false;
+    return /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com|dailymotion\.com|vimeo\.com)$/.test(host);
+  } catch {
+    return false;
+  }
+}
+
 function normalizeShikiDetail(a) {
   const base = normalizeShikiCard(a);
   const videos = (a.videos || [])
-    .filter(v => normalizeUrl(v.url) && (v.kind === 'pv' || v.kind === 'op' || v.kind === 'character_trailer'))
+    .filter(v => isOfficialTrailerUrl(v.url) && (v.kind === 'pv' || v.kind === 'op' || v.kind === 'character_trailer'))
     .sort((x, y) => {
       const p = k => (k === 'pv' ? 0 : k === 'op' ? 1 : 2);
       return p(x.kind) - p(y.kind);

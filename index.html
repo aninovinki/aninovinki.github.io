@@ -17,16 +17,16 @@
   <link rel="preconnect" href="https://kitsu.io" crossorigin>
   <link rel="dns-prefetch" href="https://s4.anilist.co">
   <link rel="dns-prefetch" href="https://media.kitsu.app">
-  <link rel="modulepreload" href="js/app.js?v=39">
-  <link rel="modulepreload" href="js/constants.js?v=39">
-  <link rel="modulepreload" href="js/utils.js?v=39">
-  <link rel="modulepreload" href="js/storage.js?v=39">
-  <link rel="modulepreload" href="js/api.js?v=39">
-  <link rel="modulepreload" href="js/ui.js?v=39">
-  <link rel="modulepreload" href="js/auth.js?v=39">
+  <link rel="modulepreload" href="js/app.js?v=40">
+  <link rel="modulepreload" href="js/constants.js?v=40">
+  <link rel="modulepreload" href="js/utils.js?v=40">
+  <link rel="modulepreload" href="js/storage.js?v=40">
+  <link rel="modulepreload" href="js/api.js?v=40">
+  <link rel="modulepreload" href="js/ui.js?v=40">
+  <link rel="modulepreload" href="js/auth.js?v=40">
   <script>try{var t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}body{opacity:0}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=39">
+  <link rel="stylesheet" href="css/styles.css?v=40">
   <noscript><style>body{opacity:1!important}</style></noscript>
 </head>
 <body>
@@ -599,6 +599,17 @@
               <span>Идея, ошибка или вопрос прямо с сайта</span>
             </span>
           </button>
+          <button type="button" class="drawer-item" id="drawer-admin-btn" hidden>
+            <span class="drawer-ic accent" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              </svg>
+            </span>
+            <span class="drawer-item-text">
+              <strong>Админ-панель</strong>
+              <span>Письма обратной связи и статистика</span>
+            </span>
+          </button>
         </div>
       </section>
 
@@ -698,9 +709,41 @@
 <!-- Быстрый выбор статуса на карточке -->
 <div class="quick-status-pop" id="quick-status-pop" role="listbox" aria-label="Выберите статус" hidden></div>
 
+<!-- Окошко раздельного копирования названий тайтла -->
+<div class="modal title-copy-modal" id="title-copy-modal" hidden>
+  <div class="title-copy-sheet" role="dialog" aria-modal="true" aria-labelledby="tcopy-head-title">
+    <div class="title-copy-head">
+      <h4 id="tcopy-head-title">Скопировать название</h4>
+      <button class="circle-btn title-copy-close" id="tcopy-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="title-copy-list" id="tcopy-list"></div>
+  </div>
+</div>
+
+<!-- Административная панель (видна и доступна только администратору) -->
+<div class="modal util-modal admin-modal" id="admin-modal" hidden>
+  <div class="admin-sheet" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
+    <div class="history-head">
+      <div>
+        <h3 id="admin-modal-title">Административная панель</h3>
+        <p class="crop-sub" id="admin-modal-sub">Обратная связь и сводка аккаунтов в облаке</p>
+      </div>
+      <div class="admin-head-actions">
+        <button type="button" class="pill-btn" id="admin-refresh-btn" title="Обновить данные">Обновить</button>
+        <button class="circle-btn" id="admin-modal-close" type="button" aria-label="Закрыть">×</button>
+      </div>
+    </div>
+    <div class="admin-tabs" role="tablist">
+      <button type="button" class="subtab" data-admin-tab="feedback" aria-selected="true">Письма и отзывы <span class="cnt" id="admin-fb-cnt">0</span></button>
+      <button type="button" class="subtab" data-admin-tab="users" aria-selected="false">Пользователи <span class="cnt" id="admin-users-cnt">0</span></button>
+    </div>
+    <div class="admin-body" id="admin-body"></div>
+  </div>
+</div>
+
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=39"></script>
+<script type="module" src="js/app.js?v=40"></script>
 </body>
 </html>

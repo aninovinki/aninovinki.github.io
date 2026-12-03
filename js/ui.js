@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=39';
+} from './constants.js?v=40';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=39';
-import { getListEntry } from './storage.js?v=39';
+} from './utils.js?v=40';
+import { getListEntry } from './storage.js?v=40';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -409,6 +409,11 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
                   <span>Поделиться</span>
                 </button>
                 ${u ? `
+                  ${authState.isAdmin ? `
+                    <button class="btn-secondary btn-ic" type="button" id="profile-admin-btn" title="Открыть административную панель">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                      <span>Админ-панель</span>
+                    </button>` : ''}
                   <button class="btn-secondary" type="button" id="auth-sync-now" title="Синхронизировать с облаком">↻ Синхр.</button>
                   <button class="btn-secondary" type="button" id="auth-logout">Выйти</button>
                 ` : `
@@ -646,8 +651,8 @@ export function renderModalFull(d) {
         <span class="poster-zoom-badge" aria-hidden="true">⤢</span>
       </button>
       <div class="sheet-head">
-        <h3 id="m-title" class="copyable-text" data-copy-text="${esc(d.title)}" title="Нажмите, чтобы скопировать название">${esc(d.title)}</h3>
-        ${d.altTitles.length ? `<p class="orig-names copyable-text" data-copy-text="${esc(d.altTitles[0])}" title="Нажмите, чтобы скопировать оригинальное название">${esc(d.altTitles.join(' · '))}</p>` : ''}
+        <h3 id="m-title" class="copyable-text" data-open-title-copy="1" title="Нажмите, чтобы выбрать и скопировать название">${esc(d.title)}</h3>
+        ${d.altTitles.length ? `<p class="orig-names copyable-text" data-open-title-copy="1" title="Нажмите, чтобы выбрать и скопировать нужное название">${esc(d.altTitles.join(' · '))}</p>` : ''}
         ${titleBadges.length ? `<div class="title-meta-pills">${titleBadges.map(b => `<span class="title-meta-pill ${b.accent ? 'is-accent' : ''}">${esc(b.text)}</span>`).join('')}</div>` : ''}
         ${countdown ? `<div class="next-ep-pill"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg><span>${esc(countdown)}</span></div>` : ''}
 
@@ -745,7 +750,6 @@ export function renderModalFull(d) {
       <section class="section-block">
         <div class="section-head">
           <h4>Кадры из аниме (${d.screenshots.length})</h4>
-          <span class="section-hint">Откройте кадр, чтобы листать галерею</span>
         </div>
         <div class="shots-grid">
           ${d.screenshots.map((s, idx) => `
