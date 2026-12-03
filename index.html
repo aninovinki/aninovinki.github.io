@@ -12,9 +12,16 @@
   <title>АниНовинки</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/styles.css?v=31">
+  <script>try{var t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
+  <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg.search-icon{width:16px;height:16px}.search-box{width:0;opacity:0;overflow:hidden}</style>
+  <link rel="stylesheet" href="css/styles.css?v=32">
 </head>
 <body>
+<div class="ambient-bg" id="ambient-bg" aria-hidden="true">
+  <img class="ambient-layer" id="ambient-img-a" src="" alt="" decoding="async">
+  <img class="ambient-layer" id="ambient-img-b" src="" alt="" decoding="async">
+  <div class="ambient-veil"></div>
+</div>
 <a class="skip" href="#main">Перейти к каталогу</a>
 
 <header>
@@ -37,7 +44,7 @@
             </svg>
           </button>
           <div class="search-box" id="search-box">
-            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="7"></circle>
               <path d="m20 20-3.5-3.5"></path>
             </svg>
@@ -73,7 +80,9 @@
           </button>
         </div>
         <button class="pill-btn" id="account-btn" type="button" title="Аккаунт и облачная синхронизация списков">
-          <span class="acc-avatar" id="acc-avatar" aria-hidden="true">👤</span>
+          <span class="acc-avatar" id="acc-avatar" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M5 20a7 7 0 0 1 14 0"></path></svg>
+          </span>
           <span class="btn-label" id="acc-label">Войти</span>
         </button>
         <button class="icon-btn theme-toggle-btn" id="theme-toggle" type="button" aria-label="Переключить тему оформления" title="Сменить тему">
@@ -230,12 +239,28 @@
   <section class="mylist-bar" id="mylist-bar" hidden>
     <div class="subtabs" id="list-subtabs" role="tablist" aria-label="Статусы просмотра"></div>
     <div class="mylist-io">
-      <button class="pill-btn" id="mylist-share-btn" type="button" title="Скопировать ссылку на ваш список, чтобы поделиться с друзьями">
-        <span aria-hidden="true">🔗</span>
+      <button class="pill-btn" id="mylist-shiki-btn" type="button" title="Загрузить аниме, мангу, манхву и маньхуа из вашего профиля Shikimori">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>Shikimori</span>
+      </button>
+      <button class="pill-btn" id="mylist-share-btn" type="button" title="Поделиться вашим списком с друзьями">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="18" cy="5" r="3"></circle>
+          <circle cx="6" cy="12" r="3"></circle>
+          <circle cx="18" cy="19" r="3"></circle>
+          <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+          <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+        </svg>
         <span>Поделиться</span>
       </button>
       <button class="pill-btn accent-pill" id="mylist-account-btn" type="button">
-        <span aria-hidden="true">☁</span>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path>
+        </svg>
         <span id="mylist-sync-label">Войти для синхронизации</span>
       </button>
     </div>
@@ -283,7 +308,11 @@
 <footer class="site-footer">
   <div class="wrap footer-in">
     <span>АниНовинки — открытый каталог на базе Shikimori API (резерв: AniList, Kitsu)</span>
-    <span>Горячие клавиши: <kbd>/</kbd> поиск · <kbd>Esc</kbd> закрыть окно</span>
+    <span class="footer-right">
+      <button type="button" class="link-btn footer-contact-btn" id="footer-feedback-btn">Написать нам</button>
+      <span aria-hidden="true">·</span>
+      <span><kbd>/</kbd> поиск · <kbd>Esc</kbd> закрыть</span>
+    </span>
   </div>
 </footer>
 
@@ -303,7 +332,15 @@
     </div>
     <div class="anime-topbar-right">
       <div class="bg-dots" id="bg-dots" hidden aria-label="Переключить кадр фона"></div>
-      <button class="circle-btn" id="modal-share" type="button" aria-label="Скопировать ссылку" title="Скопировать ссылку на это аниме">🔗</button>
+      <button class="circle-btn" id="modal-share" type="button" aria-label="Скопировать ссылку" title="Скопировать ссылку на этот тайтл">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="18" cy="5" r="3"></circle>
+          <circle cx="6" cy="12" r="3"></circle>
+          <circle cx="18" cy="19" r="3"></circle>
+          <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+          <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+        </svg>
+      </button>
       <button class="circle-btn" id="close" type="button" aria-label="Закрыть">×</button>
     </div>
   </div>
@@ -491,6 +528,23 @@
       </section>
 
       <section class="drawer-sec">
+        <h4 class="drawer-sec-title">Связь и поддержка</h4>
+        <div class="drawer-actions">
+          <button type="button" class="drawer-item" id="drawer-feedback-btn">
+            <span class="drawer-ic accent" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+              </svg>
+            </span>
+            <span class="drawer-item-text">
+              <strong>Написать нам</strong>
+              <span>Идея, ошибка или вопрос прямо с сайта</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <section class="drawer-sec">
         <h4 class="drawer-sec-title">Об источниках данных</h4>
         <div class="drawer-attr-card">
           <p>АниНовинки — бесплатный некоммерческий каталог и трекер. Данные, обложки и оценки загружаются напрямую через официальные открытые API:</p>
@@ -505,9 +559,87 @@
   </aside>
 </div>
 
+<!-- Импорт списков с Shikimori (аниме, манга, манхва, маньхуа разом) -->
+<div class="modal util-modal" id="shiki-import-modal" hidden>
+  <div class="util-sheet" role="dialog" aria-modal="true" aria-labelledby="shiki-imp-title">
+    <div class="history-head">
+      <div>
+        <h3 id="shiki-imp-title">Синхронизация с Shikimori</h3>
+        <p class="crop-sub">Загрузит аниме, мангу, манхву и маньхуа из вашего профиля разом</p>
+      </div>
+      <button class="circle-btn" id="shiki-imp-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <ol class="guide-steps">
+      <li><strong>Откройте список на Shikimori:</strong> убедитесь в настройках профиля на Shikimori, что ваш список открыт для просмотра.</li>
+      <li><strong>Введите никнейм или ссылку:</strong> например, <code>ваш_ник</code> или <code>https://shikimori.one/ваш_ник</code>.</li>
+      <li><strong>Нажмите «Загрузить список»:</strong> все разделы (Аниме, Манга, Манхва, Маньхуа) вместе со статусами, сериями, главами и оценками автоматически добавятся в «Мои списки».</li>
+    </ol>
+    <form class="util-form" id="shiki-import-form">
+      <input type="text" id="shiki-nick-input" placeholder="Никнейм или ссылка на профиль Shikimori" autocomplete="off" required>
+      <button type="submit" class="btn-primary" id="shiki-import-run">Загрузить список</button>
+    </form>
+    <p class="util-status" id="shiki-import-status" hidden></p>
+    <p class="util-note">Синхронизация работает в одну сторону (с Shikimori в АниНовинки). Ваш никнейм сохранится, чтобы в будущем обновлять список в одно нажатие.</p>
+  </div>
+</div>
+
+<!-- Поделиться коллекцией (пошаговая инструкция) -->
+<div class="modal util-modal" id="share-modal" hidden>
+  <div class="util-sheet" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+    <div class="history-head">
+      <div>
+        <h3 id="share-modal-title">Поделиться коллекцией</h3>
+        <p class="crop-sub">Отправьте друзьям ссылку на ваши списки просмотра и чтения</p>
+      </div>
+      <button class="circle-btn" id="share-modal-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="share-scope-row" id="share-scope-row">
+      <button type="button" class="subtab" data-share-scope="current" aria-selected="true">Текущий раздел</button>
+      <button type="button" class="subtab" data-share-scope="all" aria-selected="false">Вся коллекция</button>
+    </div>
+    <div class="share-link-row">
+      <input type="text" id="share-link-input" readonly aria-label="Ссылка на вашу коллекцию">
+      <button type="button" class="btn-primary" id="share-copy-btn">Скопировать</button>
+    </div>
+    <ol class="guide-steps">
+      <li><strong>Выберите охват:</strong> поделитесь только текущим разделом или сразу всей коллекцией (Аниме, Манга, Манхва и Маньхуа).</li>
+      <li><strong>Скопируйте ссылку:</strong> список сжимается прямо внутри адреса — регистрация для просмотра не нужна.</li>
+      <li><strong>Отправьте другу:</strong> открыв ссылку, он увидит ваши статусы, серии, главы и оценки и сможет добавить тайтлы себе.</li>
+    </ol>
+  </div>
+</div>
+
+<!-- Обратная связь (написать прямо с сайта) -->
+<div class="modal util-modal" id="feedback-modal" hidden>
+  <div class="util-sheet" role="dialog" aria-modal="true" aria-labelledby="fb-modal-title">
+    <div class="history-head">
+      <div>
+        <h3 id="fb-modal-title">Написать нам</h3>
+        <p class="crop-sub">Сообщите об ошибке, предложите идею или задайте вопрос прямо с сайта</p>
+      </div>
+      <button class="circle-btn" id="fb-modal-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <form class="fb-form" id="feedback-form">
+      <div class="fb-topics" id="fb-topics" role="radiogroup" aria-label="Тема обращения">
+        <button type="button" class="subtab" data-fb-topic="Идея" aria-selected="true">Идея</button>
+        <button type="button" class="subtab" data-fb-topic="Ошибка" aria-selected="false">Ошибка</button>
+        <button type="button" class="subtab" data-fb-topic="Вопрос" aria-selected="false">Вопрос</button>
+        <button type="button" class="subtab" data-fb-topic="Другое" aria-selected="false">Другое</button>
+      </div>
+      <input type="text" id="fb-contact" maxlength="100" placeholder="Ваш ник или Telegram для ответа (необязательно)">
+      <textarea id="fb-text" rows="4" maxlength="1200" required placeholder="Опишите идею, ошибку или вопрос…"></textarea>
+      <div class="fb-foot">
+        <span class="fb-counter" id="fb-counter">0 / 1200</span>
+        <button type="submit" class="btn-primary" id="fb-submit">Отправить сообщение</button>
+      </div>
+    </form>
+    <p class="util-status" id="fb-status" hidden></p>
+  </div>
+</div>
+
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=31"></script>
+<script type="module" src="js/app.js?v=32"></script>
 </body>
 </html>

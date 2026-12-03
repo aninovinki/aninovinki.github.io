@@ -1,8 +1,8 @@
-import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=31';
+import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=32';
 import {
   userList, mergeRemoteList, onListChange,
   userProfile, mergeRemoteProfile, onProfileChange,
-} from './storage.js?v=31';
+} from './storage.js?v=32';
 
 const FB_VER = '11.0.2';
 const FB_BASE = `https://www.gstatic.com/firebasejs/${FB_VER}`;
@@ -247,4 +247,32 @@ export async function logoutAccount() {
 
 export async function forceSyncNow() {
   if (currentUser) await pullAndMergeCloud(currentUser.uid);
+}
+
+export async function submitFeedbackMessage({ topic = 'Идея', contact = '', text = '' }) {
+  const cleanText = String(text || '').trim().slice(0, 1200);
+  if (cleanText.length < 3) throw new Error('Напишите хотя бы несколько слов.');
+  if (!isFirebaseConfigured()) {
+    const err = new Error('Форма временно недоступна.');
+    err.code = 'not-configured';
+    throw err;
+  }
+  const { db, fsMod } = await loadFirebase();
+  try {
+    await fsMod.addDoc(fsMod.collection(db, 'feedback'), {
+      topic: String(topic || 'Другое').slice(0, 60),
+      contact: String(contact || '').trim().slice(0, 100),
+      text: cleanText,
+      uid: currentUser?.uid || null,
+      createdAt: Date.now(),
+    });
+  } catch (err) {
+    const wrapped = new Error(
+      err?.code === 'permission-denied'
+        ? 'Приём сообщений в базе ещё не включён правилами Firestore.'
+        : translateAuthError(err)
+    );
+    wrapped.code = err?.code || 'unknown';
+    throw wrapped;
+  }
 }

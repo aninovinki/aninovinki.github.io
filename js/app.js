@@ -1,28 +1,29 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=31';
-import { esc } from './utils.js?v=31';
+} from './constants.js?v=32';
+import { esc } from './utils.js?v=32';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=31';
+} from './storage.js?v=32';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
-  fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=31';
+  fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList,
+} from './api.js?v=32';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=31';
+} from './ui.js?v=32';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=31';
+  submitFeedbackMessage,
+} from './auth.js?v=32';
 
 // --- Состояние приложения ---
 const state = {
@@ -115,6 +116,31 @@ const $drawerHistoryBtn = document.getElementById('drawer-history-btn');
 const $drawerThemeBtn = document.getElementById('drawer-theme-btn');
 const $drawerThemeLabel = document.getElementById('drawer-theme-label');
 const $drawerSourceBadge = document.getElementById('drawer-source-badge');
+const $drawerFeedbackBtn = document.getElementById('drawer-feedback-btn');
+const $footerFeedbackBtn = document.getElementById('footer-feedback-btn');
+const $ambientImgA = document.getElementById('ambient-img-a');
+const $ambientImgB = document.getElementById('ambient-img-b');
+const $mylistShikiBtn = document.getElementById('mylist-shiki-btn');
+const $shikiModal = document.getElementById('shiki-import-modal');
+const $shikiClose = document.getElementById('shiki-imp-close');
+const $shikiForm = document.getElementById('shiki-import-form');
+const $shikiNickInput = document.getElementById('shiki-nick-input');
+const $shikiRunBtn = document.getElementById('shiki-import-run');
+const $shikiStatus = document.getElementById('shiki-import-status');
+const $shareModal = document.getElementById('share-modal');
+const $shareModalClose = document.getElementById('share-modal-close');
+const $shareScopeRow = document.getElementById('share-scope-row');
+const $shareLinkInput = document.getElementById('share-link-input');
+const $shareCopyBtn = document.getElementById('share-copy-btn');
+const $fbModal = document.getElementById('feedback-modal');
+const $fbClose = document.getElementById('fb-modal-close');
+const $fbForm = document.getElementById('feedback-form');
+const $fbTopics = document.getElementById('fb-topics');
+const $fbContact = document.getElementById('fb-contact');
+const $fbText = document.getElementById('fb-text');
+const $fbCounter = document.getElementById('fb-counter');
+const $fbSubmit = document.getElementById('fb-submit');
+const $fbStatus = document.getElementById('fb-status');
 const $randomBtn = document.getElementById('random-btn');
 const $randomHistoryBtn = document.getElementById('random-history-btn');
 const $historyModal = document.getElementById('random-history-modal');
@@ -205,9 +231,11 @@ function switchThemeAnimated(originEl = $themeToggle) {
 
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   if (typeof document.startViewTransition === 'function' && !reduced) {
-    document.startViewTransition(() => {
+    document.documentElement.classList.add('is-theme-ripple');
+    const vt = document.startViewTransition(() => {
       applyTheme(next);
     });
+    vt.finished.finally(() => document.documentElement.classList.remove('is-theme-ripple'));
   } else {
     document.documentElement.classList.add('theme-fading');
     applyTheme(next);
@@ -301,16 +329,22 @@ $sideDrawer?.addEventListener('click', e => {
 
 // --- Анимированный поиск (иконка -> плавное раскрытие) ---
 let searchOpen = false;
+let searchFocusRaf = null;
 function setSearchOpen(open, { focus = true } = {}) {
   searchOpen = Boolean(open);
+  cancelAnimationFrame(searchFocusRaf);
   $searchWrap?.classList.toggle('is-open', searchOpen);
   $topbar?.classList.toggle('is-search-open', searchOpen);
   $searchToggle?.setAttribute('aria-expanded', String(searchOpen));
   $q.tabIndex = searchOpen ? 0 : -1;
+  $q.disabled = !searchOpen;
   if (searchOpen && focus) {
-    requestAnimationFrame(() => $q.focus());
+    searchFocusRaf = requestAnimationFrame(() => $q.focus());
+  } else if (!searchOpen) {
+    if (document.activeElement === $q) $q.blur();
   }
 }
+$q.disabled = true;
 $searchToggle?.addEventListener('click', () => setSearchOpen(true, { focus: true }));
 $searchClose?.addEventListener('click', () => {
   if ($q.value || state.search) {
@@ -545,7 +579,7 @@ async function flipSwapGridHTML(newHtml, motion, signal = null) {
   assignOrganicVectors(motion.type, true);
   void $grid.offsetWidth;
   $grid.classList.add(getMotionClass(motion, 'out'));
-  if (motion.type === 'tornado') showToast('🌪️ Очень редкая анимация: Торнадо!');
+  if (motion.type === 'tornado') showToast('Очень редкая анимация: Торнадо!');
   const outMs = motion.type === 'tornado' ? 430 : motion.type === 'scatter' ? 250 : motion.type === 'vortex' ? 235 : 205;
   await new Promise(r => setTimeout(r, outMs));
   if (signal?.aborted) return;
@@ -932,9 +966,64 @@ async function renderScheduleView() {
 // --- Загрузка каталога и автоматическая догрузка при прокрутке ---
 let isLoadingPage = false;
 
+function isAnyModalOpen() {
+  return Boolean(
+    !$modal.hidden || !$authModal.hidden || !$cropModal.hidden || !$historyModal.hidden
+    || ($sideDrawer && !$sideDrawer.hidden)
+    || ($shikiModal && !$shikiModal.hidden)
+    || ($shareModal && !$shareModal.hidden)
+    || ($fbModal && !$fbModal.hidden)
+  );
+}
+
+// --- Живой атмосферный фон каталога (плавная смена артов аниме/манги) ---
+let ambientPool = [];
+let ambientIdx = 0;
+let ambientSlot = 0;
+let ambientTimer = null;
+
+function showAmbientImage(url) {
+  if (!url || !$ambientImgA || !$ambientImgB) return;
+  const incoming = ambientSlot === 0 ? $ambientImgA : $ambientImgB;
+  const outgoing = ambientSlot === 0 ? $ambientImgB : $ambientImgA;
+  ambientSlot = 1 - ambientSlot;
+  const pre = new Image();
+  pre.onload = () => {
+    incoming.src = url;
+    incoming.classList.remove('is-active');
+    void incoming.offsetWidth;
+    incoming.classList.add('is-active');
+    outgoing.classList.remove('is-active');
+  };
+  pre.src = url;
+}
+
+function updateAmbientPool(items = []) {
+  const urls = [...new Set(
+    items
+      .map(it => it?.banner || it?.posterLarge || it?.poster)
+      .filter(u => typeof u === 'string' && /^https?:\/\//i.test(u))
+  )].slice(0, 12);
+  if (!urls.length) return;
+  const sameFirst = ambientPool[0] === urls[0];
+  ambientPool = urls;
+  if (!sameFirst) {
+    ambientIdx = 0;
+    showAmbientImage(ambientPool[0]);
+  }
+  clearInterval(ambientTimer);
+  if (ambientPool.length > 1) {
+    ambientTimer = setInterval(() => {
+      if (document.hidden || !$modal.hidden) return;
+      ambientIdx = (ambientIdx + 1) % ambientPool.length;
+      showAmbientImage(ambientPool[ambientIdx]);
+    }, 11000);
+  }
+}
+
 function maybeTriggerInfiniteScroll() {
   if (isLoadingPage || !state.hasNext || $moreWrap.hidden) return;
-  if (!$modal.hidden || !$authModal.hidden || !$cropModal.hidden || !$historyModal.hidden || ($sideDrawer && !$sideDrawer.hidden)) return;
+  if (isAnyModalOpen()) return;
   if (state.view === 'mylist' && !state.search) return;
   if (state.view === 'schedule' && !state.search) return;
   const distToBottom = document.documentElement.scrollHeight - (window.scrollY + window.innerHeight);
@@ -992,6 +1081,7 @@ async function loadPage(append = false) {
       }, signal);
 
       data.items.forEach(it => cardIndex.set(it.key, it));
+      if (!append && data.items.length) updateAmbientPool(data.items);
       if (data.items.length) {
         const html = data.items.map(it => cardHTML(it, false)).join('');
         if (!append && pendingGridMotion) {
@@ -1547,6 +1637,8 @@ $cropApply.addEventListener('click', () => {
   updateAuthUI();
 });
 
+const DEFAULT_USER_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M5 20a7 7 0 0 1 14 0"></path></svg>';
+
 function updateAuthUI() {
   applyAccent(userProfile.accent);
   applyDensity(userProfile.density);
@@ -1562,7 +1654,7 @@ function updateAuthUI() {
       ? (authState.error || 'Не удалось связаться с облаком. Нажмите, чтобы повторить синхронизацию.')
       : 'Профиль и облачная синхронизация списков';
   } else {
-    $accAvatar.textContent = '👤';
+    $accAvatar.innerHTML = DEFAULT_USER_SVG;
     $accLabel.textContent = 'Войти';
     $mylistSyncLabel.textContent = 'Войти для синхронизации';
     $mylistAccountBtn.title = 'Войти для синхронизации списков между устройствами';
@@ -1597,7 +1689,8 @@ function renderAuthModal() {
     editingProfile = !editingProfile;
     renderAuthModal();
   });
-  document.getElementById('profile-share-btn')?.addEventListener('click', () => shareUserList(profileFilter.media || 'all'));
+  document.getElementById('profile-shiki-btn')?.addEventListener('click', () => openShikiImportModal());
+  document.getElementById('profile-share-btn')?.addEventListener('click', () => openShareModal(profileFilter.media && profileFilter.media !== 'all' ? 'current' : 'all', profileFilter.media || 'all'));
   const closeEditor = () => { editingProfile = false; renderAuthModal(); };
   document.getElementById('pers-cancel')?.addEventListener('click', closeEditor);
   document.getElementById('pers-cancel-2')?.addEventListener('click', closeEditor);
@@ -1925,13 +2018,12 @@ async function decodeSharePayload(code) {
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 
-async function shareUserList(scope = 'all') {
+let shareModalState = { scope: 'current', media: 'anime' };
+
+async function buildShareLink(scope = 'all', media = state.media) {
   const all = Object.values(userList).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
-  const items = scope === 'all' ? all : all.filter(it => (it.mediaType || 'anime') === scope);
-  if (!items.length) {
-    showToast('Сначала добавьте хотя бы один тайтл в список!');
-    return;
-  }
+  const items = scope === 'all' ? all : all.filter(it => (it.mediaType || 'anime') === media);
+  if (!items.length) return { url: '', count: 0 };
   const ownerName = userProfile.nickname || authState.user?.displayName || 'Пользователь';
   const packed = items.slice(0, 120).map(it => [
     MEDIA_TO_CODE[it.mediaType || 'anime'] || 'a',
@@ -1942,16 +2034,207 @@ async function shareUserList(scope = 'all') {
   ]);
   const encoded = await encodeSharePayload({ n: ownerName, i: packed });
   const baseUrl = `${location.origin}${location.pathname}`;
-  const shareUrl = `${baseUrl}#share=${encoded}`;
-  try {
-    await navigator.clipboard.writeText(shareUrl);
-    showToast(`Ссылка на ваш список (${items.length} шт.) скопирована! Отправьте её друзьям.`);
-  } catch {
-    prompt('Скопируйте ссылку, чтобы поделиться своим списком:', shareUrl);
+  return { url: `${baseUrl}#share=${encoded}`, count: items.length };
+}
+
+async function refreshShareModalLink() {
+  if (!$shareModal) return;
+  const mediaLabel = MEDIA_SECTIONS[shareModalState.media]?.label || 'Аниме';
+  const all = Object.values(userList);
+  const curCnt = all.filter(it => (it.mediaType || 'anime') === shareModalState.media).length;
+  $shareScopeRow?.querySelectorAll('[data-share-scope]').forEach(btn => {
+    const sc = btn.dataset.shareScope;
+    btn.setAttribute('aria-selected', String(sc === shareModalState.scope));
+    btn.textContent = sc === 'all' ? `Вся коллекция (${all.length})` : `${mediaLabel} (${curCnt})`;
+  });
+  const { url, count } = await buildShareLink(shareModalState.scope, shareModalState.media);
+  if (!count) {
+    $shareLinkInput.value = 'В выбранном разделе пока нет тайтлов';
+    $shareCopyBtn.disabled = true;
+  } else {
+    $shareLinkInput.value = url;
+    $shareCopyBtn.disabled = false;
   }
 }
 
-$mylistShareBtn?.addEventListener('click', () => shareUserList(state.media));
+function openShareModal(defaultScope = 'current', media = state.media) {
+  if (!Object.keys(userList).length) {
+    showToast('Сначала добавьте хотя бы один тайтл в список!');
+    return;
+  }
+  shareModalState = {
+    scope: defaultScope === 'all' ? 'all' : 'current',
+    media: MEDIA_SECTIONS[media] ? media : state.media,
+  };
+  $shareModal.hidden = false;
+  document.body.style.overflow = 'hidden';
+  refreshShareModalLink();
+}
+function closeShareModal() {
+  if (!$shareModal) return;
+  $shareModal.hidden = true;
+  if (!isAnyModalOpen()) document.body.style.overflow = '';
+}
+
+$mylistShareBtn?.addEventListener('click', () => openShareModal('current', state.media));
+$shareModalClose?.addEventListener('click', closeShareModal);
+$shareModal?.addEventListener('click', e => { if (e.target === $shareModal) closeShareModal(); });
+$shareScopeRow?.addEventListener('click', e => {
+  const btn = e.target.closest('[data-share-scope]');
+  if (!btn) return;
+  shareModalState.scope = btn.dataset.shareScope;
+  refreshShareModalLink();
+});
+$shareCopyBtn?.addEventListener('click', async () => {
+  const url = $shareLinkInput?.value;
+  if (!url || !/^https?:/i.test(url)) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast('Ссылка скопирована! Отправьте её друзьям.');
+  } catch {
+    $shareLinkInput.select();
+    showToast('Выделите и скопируйте ссылку из поля.');
+  }
+});
+
+// --- Синхронизация / импорт всех разделов с Shikimori разом ---
+const SHIKI_NICK_KEY = 'aninovinki_shiki_nick_v1';
+let shikiImportController = null;
+
+function openShikiImportModal() {
+  if (!$shikiModal) return;
+  const saved = localStorage.getItem(SHIKI_NICK_KEY) || '';
+  if ($shikiNickInput && !$shikiNickInput.value) $shikiNickInput.value = saved;
+  if ($shikiStatus) { $shikiStatus.hidden = true; $shikiStatus.className = 'util-status'; }
+  $shikiModal.hidden = false;
+  document.body.style.overflow = 'hidden';
+  requestAnimationFrame(() => $shikiNickInput?.focus());
+}
+function closeShikiImportModal() {
+  if (shikiImportController) shikiImportController.abort();
+  if (!$shikiModal) return;
+  $shikiModal.hidden = true;
+  if (!isAnyModalOpen()) document.body.style.overflow = '';
+}
+
+$mylistShikiBtn?.addEventListener('click', openShikiImportModal);
+$shikiClose?.addEventListener('click', closeShikiImportModal);
+$shikiModal?.addEventListener('click', e => { if (e.target === $shikiModal) closeShikiImportModal(); });
+
+$shikiForm?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const nick = $shikiNickInput?.value.trim();
+  if (!nick) return;
+  if (shikiImportController) shikiImportController.abort();
+  shikiImportController = new AbortController();
+  $shikiRunBtn.disabled = true;
+  $shikiStatus.hidden = false;
+  $shikiStatus.className = 'util-status';
+  $shikiStatus.textContent = 'Подключаемся к Shikimori…';
+
+  try {
+    const res = await fetchShikimoriUserList(
+      nick,
+      { includeAnime: true, includeManga: true },
+      shikiImportController.signal,
+      msg => { $shikiStatus.textContent = msg; }
+    );
+    try { localStorage.setItem(SHIKI_NICK_KEY, res.nickname); } catch {}
+    if (!res.items.length) {
+      $shikiStatus.className = 'util-status warn';
+      $shikiStatus.textContent = `У пользователя «${res.nickname}» пока нет открытых записей в списках Shikimori.`;
+      return;
+    }
+    const counts = { anime: 0, manga: 0, manhwa: 0, manhua: 0 };
+    for (const row of res.items) {
+      setListEntry(row.card, {
+        listStatus: row.listStatus,
+        watchedEp: row.watchedEp,
+        userScore: row.userScore,
+      });
+      const mt = row.card.mediaType || 'anime';
+      counts[mt] = (counts[mt] || 0) + 1;
+    }
+    renderTabs();
+    if (state.view === 'mylist' && !state.search) renderMyList();
+    if (!$authModal.hidden) renderAuthModal();
+    const parts = [
+      counts.anime ? `Аниме: ${counts.anime}` : '',
+      counts.manga ? `Манга: ${counts.manga}` : '',
+      counts.manhwa ? `Манхва: ${counts.manhwa}` : '',
+      counts.manhua ? `Маньхуа: ${counts.manhua}` : '',
+    ].filter(Boolean).join(', ');
+    $shikiStatus.className = 'util-status ok';
+    $shikiStatus.textContent = `Готово! Загружено ${res.items.length} тайтлов (${parts}).`;
+    showToast(`Импортировано с Shikimori: ${res.items.length} тайтлов`);
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+    $shikiStatus.className = 'util-status err';
+    $shikiStatus.textContent = err.message || 'Не удалось загрузить список с Shikimori.';
+  } finally {
+    $shikiRunBtn.disabled = false;
+  }
+});
+
+// --- Форма обратной связи («Написать нам» прямо с сайта) ---
+let fbTopic = 'Идея';
+
+function openFeedbackModal() {
+  if (!$fbModal) return;
+  closeSideDrawer();
+  if ($fbStatus) { $fbStatus.hidden = true; $fbStatus.className = 'util-status'; }
+  $fbModal.hidden = false;
+  document.body.style.overflow = 'hidden';
+  requestAnimationFrame(() => $fbText?.focus());
+}
+function closeFeedbackModal() {
+  if (!$fbModal) return;
+  $fbModal.hidden = true;
+  if (!isAnyModalOpen()) document.body.style.overflow = '';
+}
+
+$drawerFeedbackBtn?.addEventListener('click', openFeedbackModal);
+$footerFeedbackBtn?.addEventListener('click', openFeedbackModal);
+$fbClose?.addEventListener('click', closeFeedbackModal);
+$fbModal?.addEventListener('click', e => { if (e.target === $fbModal) closeFeedbackModal(); });
+$fbTopics?.addEventListener('click', e => {
+  const btn = e.target.closest('[data-fb-topic]');
+  if (!btn) return;
+  fbTopic = btn.dataset.fbTopic;
+  $fbTopics.querySelectorAll('[data-fb-topic]').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+});
+$fbText?.addEventListener('input', () => {
+  if ($fbCounter) $fbCounter.textContent = `${$fbText.value.length} / 1200`;
+});
+$fbForm?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const text = $fbText.value.trim();
+  const contact = $fbContact.value.trim();
+  if (text.length < 3) return;
+  $fbSubmit.disabled = true;
+  $fbStatus.hidden = false;
+  $fbStatus.className = 'util-status';
+  $fbStatus.textContent = 'Отправляем сообщение…';
+  try {
+    await submitFeedbackMessage({ topic: fbTopic, contact, text });
+    $fbText.value = '';
+    if ($fbCounter) $fbCounter.textContent = '0 / 1200';
+    $fbStatus.className = 'util-status ok';
+    $fbStatus.textContent = 'Спасибо! Ваше сообщение отправлено команде сайта.';
+    showToast('Сообщение отправлено!');
+  } catch (err) {
+    $fbStatus.className = 'util-status err';
+    if (err.code === 'permission-denied') {
+      const ghTitle = encodeURIComponent(`[${fbTopic}] Обратная связь с сайта`);
+      const ghBody = encodeURIComponent(`${text}${contact ? `\n\nКонтакт: ${contact}` : ''}`);
+      $fbStatus.innerHTML = `${esc(err.message)} Пока можно отправить через <a href="https://github.com/aninovinki/aninovinki.github.io/issues/new?title=${ghTitle}&body=${ghBody}" target="_blank" rel="noopener noreferrer">GitHub Issues ↗</a>.`;
+    } else {
+      $fbStatus.textContent = err.message || 'Не удалось отправить сообщение.';
+    }
+  } finally {
+    $fbSubmit.disabled = false;
+  }
+});
 
 const sharedViewState = {
   active: false,
@@ -2871,12 +3154,16 @@ document.addEventListener('keydown', e => {
   }
   if (e.key === 'Escape') {
     if (!$cropModal.hidden) return closeCropModal();
+    if ($shikiModal && !$shikiModal.hidden) return closeShikiImportModal();
+    if ($shareModal && !$shareModal.hidden) return closeShareModal();
+    if ($fbModal && !$fbModal.hidden) return closeFeedbackModal();
     if (!$historyModal.hidden) return closeHistoryModal();
     if (!$authModal.hidden) return closeAuthModal();
     if (!$charModal.hidden) return closeCharacterModal();
     if (!$modal.hidden) return closeModal(true);
     if ($sideDrawer && !$sideDrawer.hidden) return closeSideDrawer();
     if (searchOpen) {
+      e.preventDefault();
       if ($q.value || state.search) {
         $q.value = '';
         state.search = '';
@@ -2888,7 +3175,7 @@ document.addEventListener('keydown', e => {
     }
   }
   const isSlashKey = (e.key === '/' || e.code === 'Slash' || e.code === 'NumpadDivide') && !e.ctrlKey && !e.metaKey && !e.altKey;
-  if (isSlashKey && $modal.hidden && $authModal.hidden && $cropModal.hidden && $historyModal.hidden && (!$sideDrawer || $sideDrawer.hidden) && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+  if (isSlashKey && !isAnyModalOpen() && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
     e.preventDefault();
     setSearchOpen(true, { focus: true });
   }

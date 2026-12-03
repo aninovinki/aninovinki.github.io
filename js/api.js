@@ -2,8 +2,8 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=31';
-import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=31';
+} from './constants.js?v=32';
+import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=32';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -1245,4 +1245,91 @@ export async function fetchCharacterDetail(source, id, signal) {
   }
   cacheSet(charCache, key, char);
   return char;
+}
+
+// --- Импорт публичного списка пользователя с Shikimori по никнейму ---
+const SHIKI_RATE_STATUS = {
+  watching: 'watching',
+  rewatching: 'watching',
+  planned: 'planned',
+  completed: 'completed',
+  on_hold: 'on_hold',
+  dropped: 'dropped',
+};
+
+export function extractShikiNickname(rawInput) {
+  const s = String(rawInput || '').trim();
+  if (!s) return '';
+  try {
+    if (/^https?:\/\//i.test(s)) {
+      const u = new URL(s);
+      const seg = u.pathname.replace(/^\/+|\/+$/g, '').split('/')[0] || '';
+      return decodeURIComponent(seg).trim();
+    }
+  } catch {}
+  return s.replace(/^@/, '').replace(/\/.*$/, '').trim();
+}
+
+export async function fetchShikimoriUserList(rawNick, { includeAnime = true, includeManga = true } = {}, signal, onProgress = () => {}) {
+  const nick = extractShikiNickname(rawNick);
+  if (!nick) throw new Error('Введите никнейм или ссылку на профиль Shikimori.');
+
+  onProgress(`Ищем профиль «${nick}» на Shikimori…`);
+  const userRes = await fetch(`https://shikimori.io/api/users/${encodeURIComponent(nick)}?is_nickname=1`, {
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+  if (userRes.status === 404) throw new Error(`Пользователь «${nick}» не найден на Shikimori.`);
+  if (userRes.status === 403) throw new Error('Профиль закрыт настройками приватности на Shikimori.');
+  if (!userRes.ok) throw new Error(`Shikimori вернул ошибку (${userRes.status}).`);
+  const user = await userRes.json();
+  if (!user?.id) throw new Error('Не удалось получить ID профиля Shikimori.');
+
+  const results = [];
+
+  const fetchTarget = async (targetType, isRead) => {
+    onProgress(isRead ? 'Загружаем список манги, манхвы и маньхуа…' : 'Загружаем список аниме…');
+    const rRes = await fetch(
+      `https://shikimori.io/api/v2/user_rates?user_id=${encodeURIComponent(user.id)}&target_type=${targetType}&limit=500`,
+      { headers: { Accept: 'application/json' }, signal }
+    );
+    if (rRes.status === 403) throw new Error('Список пользователя скрыт настройками приватности на Shikimori.');
+    if (!rRes.ok) throw new Error(`Не удалось загрузить список ${isRead ? 'манги' : 'аниме'} (${rRes.status}).`);
+    const rates = await rRes.json();
+    if (!Array.isArray(rates) || !rates.length) return;
+
+    const rateById = new Map();
+    const ids = [];
+    for (const r of rates) {
+      const tid = String(r.target_id || '');
+      if (!tid || rateById.has(tid)) continue;
+      rateById.set(tid, r);
+      ids.push(tid);
+    }
+
+    const totalBatches = Math.ceil(ids.length / 50);
+    for (let i = 0; i < ids.length; i += 50) {
+      const batchNum = Math.floor(i / 50) + 1;
+      onProgress(`Подгружаем обложки и названия (${isRead ? 'чтение' : 'аниме'}: часть ${batchNum} из ${totalBatches})…`);
+      const chunk = ids.slice(i, i + 50);
+      const cards = await hydrateShikiTitlesByIds(chunk, signal, isRead);
+      for (const card of cards) {
+        const rate = rateById.get(String(card.id));
+        if (!rate) continue;
+        const listStatus = SHIKI_RATE_STATUS[rate.status] || 'planned';
+        const watchedEp = Math.max(0, Number(isRead ? rate.chapters : rate.episodes) || 0);
+        const userScore = Math.min(10, Math.max(0, Number(rate.score) || 0));
+        results.push({ card, listStatus, watchedEp, userScore });
+      }
+      if (i + 50 < ids.length) await new Promise(r => setTimeout(r, 220));
+    }
+  };
+
+  if (includeAnime) await fetchTarget('Anime', false);
+  if (includeManga) await fetchTarget('Manga', true);
+
+  return {
+    nickname: user.nickname || nick,
+    items: results,
+  };
 }

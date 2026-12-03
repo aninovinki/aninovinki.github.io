@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=31';
+} from './constants.js?v=32';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=31';
-import { getListEntry } from './storage.js?v=31';
+} from './utils.js?v=32';
+import { getListEntry } from './storage.js?v=32';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -329,7 +329,7 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
     const syncText = !u ? 'Локальный режим — данные сохраняются только в этом браузере'
       : authState.sync === 'syncing' ? 'Синхронизация с облаком…'
       : authState.sync === 'error' ? `Ошибка синхронизации: ${authState.error || ''}`
-      : 'Профиль и списки синхронизированы в облаке ☁';
+      : 'Профиль и списки синхронизированы в облаке';
 
     const topGenres = stats.topGenres || [];
     const allItems = stats.all || stats.recent || [];
@@ -379,10 +379,19 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
               <p class="profile-sync-line">${esc(syncText)}</p>
             </div>
             <div class="profile-identity-actions">
-              <button type="button" class="btn-primary" id="pers-toggle-edit">
-                ${editingProfile ? '✕ Закрыть редактор' : '✏ Персонализировать'}
+              <button type="button" class="btn-primary btn-ic" id="pers-toggle-edit">
+                ${editingProfile
+                  ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg><span>Закрыть редактор</span>'
+                  : '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"></path><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"></path></svg><span>Настроить профиль</span>'}
               </button>
-              <button type="button" class="btn-secondary" id="profile-share-btn" title="Поделиться своими списками по ссылке">🔗 Поделиться</button>
+              <button type="button" class="btn-secondary btn-ic" id="profile-shiki-btn" title="Импортировать аниме, мангу, манхву и маньхуа с Shikimori">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                <span>Shikimori</span>
+              </button>
+              <button type="button" class="btn-secondary btn-ic" id="profile-share-btn" title="Поделиться своими списками по ссылке">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+                <span>Поделиться</span>
+              </button>
               ${u ? `
                 <button class="btn-secondary" type="button" id="auth-sync-now" title="Синхронизировать с облаком">↻ Синхр.</button>
                 <button class="btn-secondary" type="button" id="auth-logout">Выйти</button>
@@ -535,7 +544,7 @@ export function renderCharacterFull(ch, roleText = '') {
         ${roleText ? `<span class="char-role-pill">${esc(roleText)}</span>` : ''}
         <div class="char-desc">${ch.descriptionHtml || 'Описание персонажа пока не добавлено.'}</div>
         <div class="char-actions-row">
-          ${ch.image && /^https?:\/\//i.test(ch.image) ? `<button type="button" class="btn-primary" data-set-char-avatar="${esc(ch.image)}">✨ Поставить на аватар</button>` : ''}
+          ${ch.image && /^https?:\/\//i.test(ch.image) ? `<button type="button" class="btn-primary" data-set-char-avatar="${esc(ch.image)}">Поставить на аватар</button>` : ''}
           ${ch.externalUrl ? `<a class="btn-secondary" href="${esc(ch.externalUrl)}" target="_blank" rel="noopener noreferrer">${esc(ch.externalLabel)}</a>` : ''}
         </div>
       </div>
@@ -595,7 +604,7 @@ export function renderModalFull(d) {
       <div class="sheet-head">
         <h3 id="m-title" class="copyable-text" data-copy-text="${esc(d.title)}" title="Нажмите, чтобы скопировать название">${esc(d.title)}</h3>
         ${d.altTitles.length ? `<p class="orig-names copyable-text" data-copy-text="${esc(d.altTitles[0])}" title="Нажмите, чтобы скопировать оригинальное название">${esc(d.altTitles.join(' · '))}</p>` : ''}
-        ${countdown ? `<div class="next-ep-pill">⏱ ${esc(countdown)}</div>` : ''}
+        ${countdown ? `<div class="next-ep-pill"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg><span>${esc(countdown)}</span></div>` : ''}
 
         <div class="tracker-box" id="tracker-box">
           <div class="tracker-row">
