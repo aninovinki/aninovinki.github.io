@@ -12,7 +12,7 @@
   <title>АниНовинки</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="css/styles.css?v=30">
+  <link rel="stylesheet" href="css/styles.css?v=31">
 </head>
 <body>
 <a class="skip" href="#main">Перейти к каталогу</a>
@@ -54,7 +54,7 @@
         </div>
 
         <div class="random-group">
-          <button class="pill-btn accent-pill random-btn" id="random-btn" type="button" title="Подобрать случайное аниме с учётом текущих фильтров">
+          <button class="pill-btn accent-pill random-btn" id="random-btn" type="button" title="Открыть случайное аниме">
             <span class="random-icon-svg" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
                 <path class="spark-main" d="M12 2.5L14.2 9.1L21 11.3L14.2 13.5L12 20.1L9.8 13.5L3 11.3L9.8 9.1L12 2.5Z" fill="currentColor"></path>
@@ -282,7 +282,7 @@
 
 <footer class="site-footer">
   <div class="wrap footer-in">
-    <span>АниНовинки — открытый каталог на базе Shikimori API (резерв: AniList, Jikan / MAL)</span>
+    <span>АниНовинки — открытый каталог на базе Shikimori API (резерв: AniList, Kitsu)</span>
     <span>Горячие клавиши: <kbd>/</kbd> поиск · <kbd>Esc</kbd> закрыть окно</span>
   </div>
 </footer>
@@ -413,7 +413,7 @@
     </div>
 
     <div class="drawer-body">
-      <section class="drawer-sec">
+      <section class="drawer-sec drawer-mobile-only">
         <h4 class="drawer-sec-title">Быстрые действия</h4>
         <div class="drawer-actions">
           <button type="button" class="drawer-item" id="drawer-random-btn">
@@ -424,7 +424,7 @@
             </span>
             <span class="drawer-item-text">
               <strong>Случайный тайтл</strong>
-              <span>Подобрать с учётом фильтров</span>
+              <span>Открыть случайное произведение</span>
             </span>
           </button>
 
@@ -475,15 +475,15 @@
             <span class="source-dot alt"></span>
             <span class="source-opt-info">
               <strong>AniList EN</strong>
-              <span>Резерв №1 · база AniList</span>
+              <span>Резерв №1 · официальный GraphQL</span>
             </span>
             <span class="source-check" aria-hidden="true">✓</span>
           </button>
-          <button type="button" class="source-option-btn" data-set-source="jikan" aria-checked="false">
+          <button type="button" class="source-option-btn" data-set-source="kitsu" aria-checked="false">
             <span class="source-dot mal"></span>
             <span class="source-opt-info">
-              <strong>Jikan / MyAnimeList</strong>
-              <span>Резерв №2 · база MAL v4</span>
+              <strong>Kitsu EN</strong>
+              <span>Резерв №2 · официальный API</span>
             </span>
             <span class="source-check" aria-hidden="true">✓</span>
           </button>
@@ -493,12 +493,11 @@
       <section class="drawer-sec">
         <h4 class="drawer-sec-title">Об источниках данных</h4>
         <div class="drawer-attr-card">
-          <p>АниНовинки — бесплатный некоммерческий каталог и трекер. Данные, обложки и оценки загружаются напрямую через открытые API:</p>
+          <p>АниНовинки — бесплатный некоммерческий каталог и трекер. Данные, обложки и оценки загружаются напрямую через официальные открытые API:</p>
           <div class="drawer-attr-links">
             <a href="https://shikimori.io" target="_blank" rel="noopener noreferrer">Shikimori ↗</a>
             <a href="https://anilist.co" target="_blank" rel="noopener noreferrer">AniList ↗</a>
-            <a href="https://jikan.moe" target="_blank" rel="noopener noreferrer">Jikan API ↗</a>
-            <a href="https://myanimelist.net" target="_blank" rel="noopener noreferrer">MyAnimeList ↗</a>
+            <a href="https://kitsu.app" target="_blank" rel="noopener noreferrer">Kitsu ↗</a>
           </div>
         </div>
       </section>
@@ -509,6 +508,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=30"></script>
+<script type="module" src="js/app.js?v=31"></script>
 </body>
 </html>

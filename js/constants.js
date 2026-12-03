@@ -1,6 +1,6 @@
 export const SHIKI_API = 'https://shikimori.io/api/graphql';
 export const ANILIST_API = 'https://graphql.anilist.co';
-export const JIKAN_API = 'https://api.jikan.moe/v4';
+export const KITSU_API = 'https://kitsu.io/api/edge';
 export const PER_PAGE = 24;
 export const CACHE_TTL = 1000 * 60 * 10; // 10 минут
 
@@ -315,8 +315,8 @@ export function getViewsForMedia(media = 'anime') {
 }
 
 export const MEDIA_SECTIONS = {
-  anime:  { id: 'anime',  label: 'Аниме',   sub: 'Аниме',   searchPh: 'Поиск аниме…',   randomTitle: 'Подобрать случайное аниме с учётом текущих фильтров' },
-  manga:  { id: 'manga',  label: 'Манга',   sub: 'Манга',   searchPh: 'Поиск манги…',   randomTitle: 'Подобрать случайную мангу с учётом текущих фильтров' },
-  manhwa: { id: 'manhwa', label: 'Манхва',  sub: 'Манхва',  searchPh: 'Поиск манхвы…',  randomTitle: 'Подобрать случайную манхву с учётом текущих фильтров' },
-  manhua: { id: 'manhua', label: 'Маньхуа', sub: 'Маньхуа', searchPh: 'Поиск маньхуа…', randomTitle: 'Подобрать случайную маньхуа с учётом текущих фильтров' },
+  anime:  { id: 'anime',  label: 'Аниме',   sub: 'Аниме',   searchPh: 'Поиск аниме…',   randomTitle: 'Открыть случайное аниме' },
+  manga:  { id: 'manga',  label: 'Манга',   sub: 'Манга',   searchPh: 'Поиск манги…',   randomTitle: 'Открыть случайную мангу' },
+  manhwa: { id: 'manhwa', label: 'Манхва',  sub: 'Манхва',  searchPh: 'Поиск манхвы…',  randomTitle: 'Открыть случайную манхву' },
+  manhua: { id: 'manhua', label: 'Маньхуа', sub: 'Маньхуа', searchPh: 'Поиск маньхуа…', randomTitle: 'Открыть случайную маньхуа' },
 };

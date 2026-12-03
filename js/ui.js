@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=30';
+} from './constants.js?v=31';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=30';
-import { getListEntry } from './storage.js?v=30';
+} from './utils.js?v=31';
+import { getListEntry } from './storage.js?v=31';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -27,18 +27,22 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
   const stLabelShort = st ? getStatusLabel(st, isRead, true) : '';
 
   const displayTitle = showListControls
-    ? ((activeSource === 'anilist' || activeSource === 'jikan')
+    ? ((activeSource === 'anilist' || activeSource === 'kitsu')
       ? (item.titleEn || item.origTitle || item.title)
       : (item.titleRu || item.title))
     : item.title;
 
-  const openSource = showListControls ? activeSource : item.source;
+  const openSource = showListControls
+    ? (item.source === 'kitsu' && !item.malId && !item.alId ? 'kitsu' : activeSource)
+    : item.source;
   const openId = showListControls
-    ? (activeSource === 'shiki' || activeSource === 'jikan'
+    ? (openSource === 'shiki'
       ? (item.shikiId || item.malId || item.id)
+      : openSource === 'kitsu'
+      ? (item.kitsuId || item.id)
       : (item.alId || item.malId || item.id))
     : item.id;
-  const openByMal = Boolean(showListControls && activeSource === 'anilist' && !item.alId && (item.malId || item.shikiId));
+  const openByMal = Boolean(showListControls && openSource === 'anilist' && !item.alId && (item.malId || item.shikiId));
 
   const epBadge = isRead
     ? (item.episodes ? `${item.episodes} гл.` : (item.volumes ? `${item.volumes} т.` : item.statusRu))
@@ -522,10 +526,12 @@ export function renderCharacterSkeleton(preview) {
 export function renderCharacterFull(ch, roleText = '') {
   return `
     <div class="char-layout">
-      <img class="char-portrait" src="${esc(ch.image)}" alt="${esc(ch.name)}" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+      <button type="button" class="char-portrait-btn" data-open-poster="${esc(ch.image)}" aria-label="Открыть портрет в полном размере" title="Нажмите, чтобы увеличить">
+        <img class="char-portrait" src="${esc(ch.image)}" alt="${esc(ch.name)}" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+      </button>
       <div class="char-info">
-        <h3 id="c-title">${esc(ch.name)}</h3>
-        ${ch.altNames?.length ? `<p class="orig-names">${esc(ch.altNames.join(' · '))}</p>` : ''}
+        <h3 id="c-title" class="copyable-text" data-copy-text="${esc(ch.name)}" title="Нажмите, чтобы скопировать имя">${esc(ch.name)}</h3>
+        ${ch.altNames?.length ? `<p class="orig-names copyable-text" data-copy-text="${esc(ch.altNames[0])}" title="Нажмите, чтобы скопировать">${esc(ch.altNames.join(' · '))}</p>` : ''}
         ${roleText ? `<span class="char-role-pill">${esc(roleText)}</span>` : ''}
         <div class="char-desc">${ch.descriptionHtml || 'Описание персонажа пока не добавлено.'}</div>
         <div class="char-actions-row">
@@ -582,10 +588,13 @@ export function renderModalFull(d) {
 
   return `
     <div class="sheet-main">
-      <img class="sheet-poster" src="${esc(d.posterLarge)}" alt="Постер «${esc(d.title)}»" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+      <button type="button" class="sheet-poster-btn" data-open-poster="${esc(d.posterLarge)}" aria-label="Открыть обложку в полном размере" title="Нажмите, чтобы открыть обложку в полном размере">
+        <img class="sheet-poster" src="${esc(d.posterLarge)}" alt="Постер «${esc(d.title)}»" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+        <span class="poster-zoom-badge" aria-hidden="true">⤢</span>
+      </button>
       <div class="sheet-head">
-        <h3 id="m-title">${esc(d.title)}</h3>
-        ${d.altTitles.length ? `<p class="orig-names">${esc(d.altTitles.join(' · '))}</p>` : ''}
+        <h3 id="m-title" class="copyable-text" data-copy-text="${esc(d.title)}" title="Нажмите, чтобы скопировать название">${esc(d.title)}</h3>
+        ${d.altTitles.length ? `<p class="orig-names copyable-text" data-copy-text="${esc(d.altTitles[0])}" title="Нажмите, чтобы скопировать оригинальное название">${esc(d.altTitles.join(' · '))}</p>` : ''}
         ${countdown ? `<div class="next-ep-pill">⏱ ${esc(countdown)}</div>` : ''}
 
         <div class="tracker-box" id="tracker-box">

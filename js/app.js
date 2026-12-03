@@ -1,28 +1,28 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=30';
-import { esc } from './utils.js?v=30';
+} from './constants.js?v=31';
+import { esc } from './utils.js?v=31';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=30';
+} from './storage.js?v=31';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds,
-} from './api.js?v=30';
+} from './api.js?v=31';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=30';
+} from './ui.js?v=31';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
-} from './auth.js?v=30';
+} from './auth.js?v=31';
 
 // --- Состояние приложения ---
 const state = {
@@ -293,7 +293,7 @@ $sideDrawer?.addEventListener('click', e => {
   const nextSrc = srcBtn.dataset.setSource;
   if (nextSrc && nextSrc !== state.source) {
     setSource(nextSrc);
-    const label = nextSrc === 'shiki' ? 'Shikimori RU' : nextSrc === 'jikan' ? 'Jikan / MAL' : 'AniList EN';
+    const label = nextSrc === 'shiki' ? 'Shikimori RU' : nextSrc === 'kitsu' ? 'Kitsu EN' : 'AniList EN';
     showToast(`Источник: ${label}`);
   }
   closeSideDrawer();
@@ -614,7 +614,7 @@ $mediaSwitcher?.addEventListener('click', e => {
 function populateGenres() {
   const isRead = isReadMedia(state.media);
   const baseList = isRead ? MANGA_GENRES : GENRES;
-  const useNumericId = state.source === 'shiki' || state.source === 'jikan';
+  const useNumericId = state.source === 'shiki';
   const list = state.source === 'shiki' ? baseList : baseList.filter(g => !g.shikiOnly);
   const current = state.genre;
   const options = list.map(g =>
@@ -632,7 +632,7 @@ function populateGenres() {
 const SOURCE_META = {
   shiki:   { badge: 'Shikimori RU', name: 'Shikimori RU' },
   anilist: { badge: 'AniList EN',   name: 'AniList EN' },
-  jikan:   { badge: 'Jikan / MAL',  name: 'Jikan / MyAnimeList' },
+  kitsu:   { badge: 'Kitsu EN',     name: 'Kitsu EN' },
 };
 
 function renderSourceUI() {
@@ -644,8 +644,8 @@ function renderSourceUI() {
   });
   if (!isShiki && state.view !== 'mylist') {
     $notice.hidden = false;
-    $noticeText.textContent = state.source === 'jikan'
-      ? 'Активен резервный источник Jikan / MyAnimeList: интерфейс и жанры на русском, описания приходят на английском.'
+    $noticeText.textContent = state.source === 'kitsu'
+      ? 'Активен резервный источник Kitsu: интерфейс и жанры на русском, описания тайтлов приходят на английском.'
       : 'Активен резервный источник AniList: интерфейс и жанры на русском, но описания тайтлов приходят на английском.';
     $noticeAction.textContent = 'Вернуть Shikimori RU';
   } else {
@@ -665,10 +665,12 @@ function setSource(src) {
   } else {
     reloadCatalog();
   }
-  // Если сейчас открыта страница тайтла — переключаем и её версию!
+  // Если сейчас открыта страница тайтла — переключаем и её версию (между Shikimori и AniList)!
   if (!$modal.hidden && activeDetail) {
-    const targetId = (state.source === 'shiki' || state.source === 'jikan')
+    const targetId = state.source === 'shiki'
       ? (activeDetail.shikiId || activeDetail.malId)
+      : state.source === 'kitsu'
+      ? (activeDetail.kitsuId || null)
       : (activeDetail.alId || activeDetail.malId || activeDetail.shikiId);
     const byMalId = Boolean(state.source === 'anilist' && !activeDetail.alId && targetId);
     if (targetId) openModal(state.source, targetId, true, { byMalId, mediaType: activeDetail.mediaType || 'anime' });
@@ -736,7 +738,7 @@ function applyHashState() {
   reloadCatalog(false);
   suppressHashSync = false;
 
-  const validSources = ['shiki', 'anilist', 'jikan'];
+  const validSources = ['shiki', 'anilist', 'kitsu'];
   if (animeParam && animeParam.includes(':')) {
     const parts = animeParam.split(':');
     if (parts.length === 3) {
@@ -1034,7 +1036,7 @@ async function loadPage(append = false) {
     const altBtns = [
       state.source !== 'shiki' ? '<button class="btn-secondary" type="button" data-action="switch-source" data-target-source="shiki">Shikimori RU</button>' : '',
       state.source !== 'anilist' ? '<button class="btn-secondary" type="button" data-action="switch-source" data-target-source="anilist">AniList (резерв)</button>' : '',
-      state.source !== 'jikan' ? '<button class="btn-secondary" type="button" data-action="switch-source" data-target-source="jikan">Jikan / MAL</button>' : '',
+      state.source !== 'kitsu' ? '<button class="btn-secondary" type="button" data-action="switch-source" data-target-source="kitsu">Kitsu (резерв)</button>' : '',
     ].filter(Boolean).join('');
     showState(
       'Не удалось загрузить каталог',
@@ -1767,11 +1769,14 @@ function renderAuthModal() {
       const entry = getListEntry(btn.dataset.profileOpen);
       if (!entry) return;
       closeAuthModal();
-      const targetId = (state.source === 'shiki' || state.source === 'jikan')
+      const openSrc = entry.source === 'kitsu' && !entry.malId && !entry.alId ? 'kitsu' : state.source;
+      const targetId = openSrc === 'shiki'
         ? (entry.shikiId || entry.malId || entry.id)
+        : openSrc === 'kitsu'
+        ? (entry.kitsuId || entry.id)
         : (entry.alId || entry.malId || entry.id);
-      const byMalId = Boolean(state.source === 'anilist' && !entry.alId && (entry.malId || entry.shikiId));
-      openModal(state.source, targetId, true, { byMalId, mediaType: entry.mediaType || 'anime' });
+      const byMalId = Boolean(openSrc === 'anilist' && !entry.alId && (entry.malId || entry.shikiId));
+      openModal(openSrc, targetId, true, { byMalId, mediaType: entry.mediaType || 'anime' });
     });
   });
 
@@ -2476,9 +2481,9 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
   if ($modal.hidden) lastFocus = document.activeElement;
   const mediaType = opts.mediaType || 'anime';
   const isRead = isReadMedia(mediaType);
-  const isMalKey = source === 'shiki' || source === 'jikan' || opts.byMalId;
+  const isMalKey = source === 'shiki' || opts.byMalId;
   const previewKey = isRead
-    ? (isMalKey ? `manga:${id}` : `al-manga:${id}`)
+    ? (isMalKey ? `manga:${id}` : source === 'kitsu' ? `kitsu-manga:${id}` : `al-manga:${id}`)
     : (isMalKey ? `mal:${id}` : `${source}:${id}`);
   const preview = cardIndex.get(previewKey) || getListEntry(previewKey) || null;
   activeDetail = null;
@@ -2690,9 +2695,30 @@ function closeCharacterModal() {
   $cBody.innerHTML = '';
 }
 
+async function copyTextWithToast(text) {
+  const clean = String(text || '').trim();
+  if (!clean) return;
+  try {
+    await navigator.clipboard.writeText(clean);
+    showToast(`Скопировано: «${clean.length > 42 ? `${clean.slice(0, 41)}…` : clean}»`);
+  } catch {
+    showToast('Выделите текст, чтобы скопировать.');
+  }
+}
+
 document.getElementById('char-close').addEventListener('click', closeCharacterModal);
 $charModal.addEventListener('click', e => { if (e.target === $charModal) closeCharacterModal(); });
 $cBody.addEventListener('click', e => {
+  const posterBtn = e.target.closest('[data-open-poster]');
+  if (posterBtn?.dataset.openPoster) {
+    openLightbox([{ originalUrl: posterBtn.dataset.openPoster, label: 'Портрет в полном размере' }], 0);
+    return;
+  }
+  const copyEl = e.target.closest('[data-copy-text]');
+  if (copyEl && !window.getSelection?.()?.toString().trim()) {
+    copyTextWithToast(copyEl.dataset.copyText);
+    return;
+  }
   const avBtn = e.target.closest('[data-set-char-avatar]');
   if (!avBtn) return;
   clearCropMeta('avatar');
@@ -2709,7 +2735,7 @@ function showLightboxSlide(idx) {
   $lbImg.src = shot.originalUrl || shot.x332Url;
   $lbCounter.textContent = lbShots.length > 1
     ? `${lbIndex + 1} / ${lbShots.length} · ← / → для перелистывания`
-    : '1 / 1';
+    : (shot.label || '1 / 1');
   $lbPrev.hidden = lbShots.length <= 1;
   $lbNext.hidden = lbShots.length <= 1;
 
@@ -2767,6 +2793,16 @@ $modalShare.addEventListener('click', async () => {
 });
 
 $mBody.addEventListener('click', e => {
+  const posterBtn = e.target.closest('[data-open-poster]');
+  if (posterBtn?.dataset.openPoster) {
+    openLightbox([{ originalUrl: posterBtn.dataset.openPoster, label: 'Обложка в полном размере' }], 0);
+    return;
+  }
+  const copyEl = e.target.closest('[data-copy-text]');
+  if (copyEl && !window.getSelection?.()?.toString().trim()) {
+    copyTextWithToast(copyEl.dataset.copyText);
+    return;
+  }
   const charBtn = e.target.closest('[data-open-char]');
   if (charBtn) {
     const [src, id] = charBtn.dataset.openChar.split(':');
@@ -2851,7 +2887,8 @@ document.addEventListener('keydown', e => {
       return;
     }
   }
-  if (e.key === '/' && $modal.hidden && $authModal.hidden && $cropModal.hidden && $historyModal.hidden && (!$sideDrawer || $sideDrawer.hidden) && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+  const isSlashKey = (e.key === '/' || e.code === 'Slash' || e.code === 'NumpadDivide') && !e.ctrlKey && !e.metaKey && !e.altKey;
+  if (isSlashKey && $modal.hidden && $authModal.hidden && $cropModal.hidden && $historyModal.hidden && (!$sideDrawer || $sideDrawer.hidden) && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
     e.preventDefault();
     setSearchOpen(true, { focus: true });
   }

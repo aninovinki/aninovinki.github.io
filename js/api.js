@@ -1,9 +1,9 @@
 import {
-  SHIKI_API, ANILIST_API, JIKAN_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
+  SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=30';
-import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=30';
+} from './constants.js?v=31';
+import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=31';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -384,150 +384,164 @@ async function gqlFetch(url, query, variables, signal, attempt = 0) {
   return json.data;
 }
 
-async function jikanFetch(path, signal, attempt = 0) {
-  const res = await fetch(`${JIKAN_API}${path}`, {
-    headers: { Accept: 'application/json' },
+async function kitsuFetch(path, signal, attempt = 0) {
+  const res = await fetch(`${KITSU_API}${path}`, {
+    headers: { Accept: 'application/vnd.api+json' },
     signal,
   });
   if (res.status === 429 && attempt < 2) {
-    await new Promise(r => setTimeout(r, 950 * (attempt + 1)));
+    await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    return jikanFetch(path, signal, attempt + 1);
+    return kitsuFetch(path, signal, attempt + 1);
   }
-  if (res.status === 429) throw new Error('Слишком много запросов к Jikan API. Подождите пару секунд.');
-  if (!res.ok) throw new Error(`Jikan API ответил ошибкой (${res.status}).`);
+  if (res.status === 429) throw new Error('Слишком много запросов к Kitsu API. Подождите пару секунд.');
+  if (!res.ok) throw new Error(`Kitsu API ответил ошибкой (${res.status}).`);
   return res.json();
 }
 
-const JIKAN_STATUS_MAP = {
-  'Currently Airing': 'ongoing',
-  'Finished Airing': 'released',
-  'Not yet aired': 'anons',
-  'Publishing': 'ongoing',
-  'Finished': 'released',
-  'On Hiatus': 'paused',
-  'Discontinued': 'discontinued',
+const KITSU_STATUS_MAP = {
+  current: 'ongoing',
+  finished: 'released',
+  upcoming: 'anons',
+  tba: 'anons',
+  unreleased: 'anons',
 };
 
-function jikanPoster(images) {
-  return images?.webp?.large_image_url || images?.jpg?.large_image_url
-    || images?.webp?.image_url || images?.jpg?.image_url || PLACEHOLDER_SVG;
+function kitsuGenreMap(included = []) {
+  const map = new Map();
+  for (const inc of included) {
+    if (inc?.type === 'genres' && inc.id && inc.attributes?.name) {
+      map.set(String(inc.id), inc.attributes.name);
+    }
+  }
+  return map;
 }
 
-function normalizeJikanCard(raw, media = 'anime') {
-  const id = String(raw.mal_id);
+function kitsuPoster(img) {
+  return img?.original || img?.large || img?.medium || img?.small || PLACEHOLDER_SVG;
+}
+
+function normalizeKitsuCard(raw, media = 'anime', gMap = new Map()) {
+  const id = String(raw.id);
+  const a = raw.attributes || {};
   const isRead = isReadMedia(media);
-  const rawType = String(raw.type || '').toLowerCase();
+  const sub = String(a.subtype || '').toLowerCase();
   const detectedMt = isRead
-    ? (rawType === 'manhwa' ? 'manhwa' : rawType === 'manhua' ? 'manhua' : media)
+    ? (sub === 'manhwa' ? 'manhwa' : sub === 'manhua' ? 'manhua' : media)
     : 'anime';
-  const titleEn = raw.title_english || raw.title || 'Untitled';
-  const stCode = JIKAN_STATUS_MAP[raw.status] || 'released';
+  const titleEn = a.titles?.en || a.titles?.en_jp || a.canonicalTitle || 'Untitled';
+  const orig = a.titles?.en_jp && a.titles.en_jp !== titleEn ? a.titles.en_jp : (a.titles?.ja_jp || '');
+  const stCode = KITSU_STATUS_MAP[a.status] || 'released';
+  const score = a.averageRating ? Number((Number(a.averageRating) / 10).toFixed(1)) : null;
   const formatMap = {
-    tv: 'ТВ-сериал', movie: 'Фильм', ova: 'OVA', ona: 'ONA', special: 'Спешл',
-    manga: 'Манга', manhwa: 'Манхва', manhua: 'Маньхуа', 'one-shot': 'Ваншот', 'light novel': 'Ранобэ', novel: 'Новелла',
+    tv: 'ТВ-сериал', movie: 'Фильм', ova: 'OVA', ona: 'ONA', special: 'Спешл', music: 'Клип',
+    manga: 'Манга', manhwa: 'Манхва', manhua: 'Маньхуа', oneshot: 'Ваншот', novel: 'Ранобэ', doujin: 'Додзинси',
   };
+  const genreIds = (raw.relationships?.genres?.data || []).map(x => String(x.id));
+  const genres = genreIds
+    .map(gid => gMap.get(gid))
+    .filter(Boolean)
+    .map(name => ({ id: name, ru: AL_GENRE_RU[name] || name }))
+    .slice(0, 4);
+
+  const year = a.startDate ? String(a.startDate).slice(0, 4) : '';
   return {
-    key: isRead ? `manga:${id}` : `mal:${id}`,
+    key: isRead ? `kitsu-manga:${id}` : `kitsu:${id}`,
     mediaType: detectedMt,
-    malId: id,
-    shikiId: id,
+    malId: null,
+    shikiId: null,
     alId: null,
-    source: 'jikan',
+    kitsuId: id,
+    source: 'kitsu',
     id,
     title: titleEn,
     titleRu: '',
     titleEn,
-    origTitle: raw.title && raw.title !== titleEn ? raw.title : (raw.title_japanese || ''),
-    poster: jikanPoster(raw.images),
-    score: raw.score ? Number(raw.score) : null,
-    format: formatMap[rawType] || raw.type || (isRead ? 'Манга' : 'Аниме'),
+    origTitle: orig,
+    poster: kitsuPoster(a.posterImage),
+    score,
+    format: formatMap[sub] || a.subtype || (isRead ? 'Манга' : 'Аниме'),
     status: stCode,
-    statusRu: RU_STATUS[stCode] || raw.status || '',
-    episodes: isRead ? (raw.chapters || null) : (raw.episodes || null),
+    statusRu: RU_STATUS[stCode] || a.status || '',
+    episodes: isRead ? (a.chapterCount || null) : (a.episodeCount || null),
     episodesAired: null,
-    volumes: isRead ? (raw.volumes || null) : null,
-    seasonRu: isRead
-      ? (raw.published?.prop?.from?.year ? String(raw.published.prop.from.year) : '')
-      : formatSeasonStr(null, raw.season, raw.year || raw.aired?.prop?.from?.year),
+    volumes: isRead ? (a.volumeCount || null) : null,
+    seasonRu: year,
     nextEpisodeAt: null,
-    genres: (raw.genres || []).map(g => ({ id: String(g.mal_id), ru: AL_GENRE_RU[g.name] || g.name })).slice(0, 4),
+    genres,
   };
 }
 
-function normalizeJikanDetail(raw, charsRaw = [], media = 'anime') {
-  const base = normalizeJikanCard(raw, media);
+function normalizeKitsuDetail(raw, included = [], media = 'anime') {
+  const gMap = kitsuGenreMap(included);
+  const base = normalizeKitsuCard(raw, media, gMap);
+  const a = raw.attributes || {};
   const isRead = isReadMedia(base.mediaType);
-  const fromDate = isRead ? raw.published?.prop?.from : raw.aired?.prop?.from;
-  const videos = raw.trailer?.youtube_id
-    ? [{ url: `https://www.youtube.com/watch?v=${encodeURIComponent(raw.trailer.youtube_id)}`, label: 'Смотреть трейлер' }]
+  const videos = a.youtubeVideoId
+    ? [{ url: `https://www.youtube.com/watch?v=${encodeURIComponent(a.youtubeVideoId)}`, label: 'Смотреть трейлер' }]
     : [];
-  const chars = (charsRaw || []).slice(0, 24).map(c => ({
-    source: 'jikan',
-    id: String(c.character?.mal_id || ''),
-    name: c.character?.name || 'Персонаж',
-    roleRaw: c.role === 'Main' ? 'Main' : 'Supporting',
-    roleRu: c.role === 'Main' ? 'Главный герой' : 'Второстепенный',
-    image: jikanPoster(c.character?.images),
-    cv: c.voice_actors?.find(v => v.language === 'Japanese')?.person?.name || '',
-  })).filter(c => c.id);
+  const altTitles = [a.titles?.en_jp, a.titles?.ja_jp, a.canonicalTitle]
+    .filter((t, i, arr) => t && t !== base.title && arr.indexOf(t) === i);
   return {
     ...base,
-    posterLarge: jikanPoster(raw.images),
-    banner: '',
-    altTitles: [raw.title, raw.title_japanese].filter((t, i, arr) => t && t !== base.title && arr.indexOf(t) === i),
-    duration: null,
-    airedRu: fromDate?.year ? formatDate({ year: fromDate.year, month: fromDate.month, day: fromDate.day }) : null,
-    ratingRu: raw.rating || null,
-    studios: isRead
-      ? (raw.serializations || []).map(s => s.name)
-      : (raw.studios || []).map(s => s.name),
-    descriptionHtml: formatDescription(raw.synopsis || ''),
-    externalUrl: normalizeUrl(raw.url) || `https://myanimelist.net/${isRead ? 'manga' : 'anime'}/${encodeURIComponent(raw.mal_id)}`,
-    externalLabel: 'Открыть на MyAnimeList ↗',
+    posterLarge: kitsuPoster(a.posterImage),
+    banner: a.coverImage?.large || a.coverImage?.original || a.coverImage?.small || '',
+    altTitles,
+    duration: a.episodeLength || null,
+    airedRu: a.startDate ? formatDate(a.startDate) : null,
+    ratingRu: a.ageRatingGuide || a.ageRating || null,
+    studios: [],
+    descriptionHtml: formatDescription(a.synopsis || a.description || ''),
+    externalUrl: `https://kitsu.app/${isRead ? 'manga' : 'anime'}/${encodeURIComponent(a.slug || base.id)}`,
+    externalLabel: 'Открыть на Kitsu ↗',
     videos,
     related: [],
     screenshots: [],
-    characters: chars,
+    characters: [],
   };
 }
 
-function buildJikanQuery(params) {
+function buildKitsuQuery(params, limit = 20) {
   const media = params.media || 'anime';
   const isRead = isReadMedia(media);
+  const page = Math.max(1, Number(params.page) || 1);
   const q = new URLSearchParams();
-  q.set('page', String(params.page || 1));
-  q.set('limit', String(Math.min(25, PER_PAGE)));
-  q.set('sfw', 'true');
+  q.set('page[limit]', String(Math.min(20, limit)));
+  q.set('page[offset]', String((page - 1) * Math.min(20, limit)));
+  q.set('include', 'genres');
+
   if (params.search) {
-    q.set('q', params.search);
+    q.set('filter[text]', params.search);
   } else {
-    if (params.view === 'ongoing') { q.set('status', isRead ? 'publishing' : 'airing'); q.set('order_by', 'members'); q.set('sort', 'desc'); }
-    else if (params.view === 'anons') { q.set('status', 'upcoming'); q.set('order_by', 'members'); q.set('sort', 'desc'); }
-    else if (params.view === 'released') { q.set('status', 'complete'); q.set('order_by', 'members'); q.set('sort', 'desc'); }
-    else if (params.view === 'top') { q.set('order_by', 'score'); q.set('sort', 'desc'); }
-    else { q.set('order_by', 'members'); q.set('sort', 'desc'); }
+    if (params.view === 'ongoing') { q.set('filter[status]', 'current'); q.set('sort', '-userCount'); }
+    else if (params.view === 'anons') { q.set('filter[status]', 'upcoming'); q.set('sort', '-userCount'); }
+    else if (params.view === 'released') { q.set('filter[status]', 'finished'); q.set('sort', '-userCount'); }
+    else if (params.view === 'top') { q.set('sort', '-averageRating'); }
+    else { q.set('sort', '-userCount'); }
   }
   if (isRead) {
-    if (media === 'manhwa') q.set('type', 'manhwa');
-    else if (media === 'manhua') q.set('type', 'manhua');
-    else if (params.kind === 'one_shot') q.set('type', 'oneshot');
-    else if (params.kind === 'light_novel') q.set('type', 'lightnovel');
-    else q.set('type', 'manga');
+    if (media === 'manhwa') q.set('filter[subtype]', 'manhwa');
+    else if (media === 'manhua') q.set('filter[subtype]', 'manhua');
+    else if (params.kind === 'one_shot') q.set('filter[subtype]', 'oneshot');
+    else if (params.kind === 'light_novel') q.set('filter[subtype]', 'novel');
+    else q.set('filter[subtype]', 'manga');
   } else if (params.kind) {
-    q.set('type', params.kind);
+    const kMap = { tv: 'TV', movie: 'movie', ova: 'OVA', ona: 'ONA', special: 'special' };
+    if (kMap[params.kind]) q.set('filter[subtype]', kMap[params.kind]);
   }
-  if (params.genre && /^\d+$/.test(String(params.genre))) {
-    q.set('genres', String(params.genre));
+  if (params.genre) {
+    const list = isRead ? MANGA_GENRES : GENRES;
+    const gObj = list.find(g => g.id === params.genre || g.al === params.genre);
+    const gName = gObj ? gObj.al : params.genre;
+    q.set('filter[genres]', gName);
   }
   if (params.minScore) {
     const n = Number(params.minScore);
-    if (n >= 1 && n <= 8) { q.set('min_score', String(n)); q.set('max_score', String(n + 0.99)); }
-    else if (n >= 9) { q.set('min_score', '9'); }
+    if (n >= 1 && n <= 8) q.set('filter[averageRating]', `${n * 10}..${n * 10 + 9}`);
+    else if (n >= 9) q.set('filter[averageRating]', '90..100');
   }
-  if (params.sort && params.sort !== 'default') {
-    q.set('order_by', params.sort === 'score' ? 'score' : params.sort === 'newest' ? 'start_date' : 'members');
-    q.set('sort', 'desc');
+  if (!params.search && params.sort && params.sort !== 'default') {
+    q.set('sort', params.sort === 'score' ? '-averageRating' : params.sort === 'newest' ? '-startDate' : '-userCount');
   }
   return `/${isRead ? 'manga' : 'anime'}?${q.toString()}`;
 }
@@ -548,7 +562,7 @@ function normalizeShikiCard(a) {
     titleRu,
     titleEn,
     origTitle: a.name && a.russian && a.name !== a.russian ? a.name : '',
-    poster: a.poster?.main2xUrl || a.poster?.originalUrl || a.poster?.mainUrl || PLACEHOLDER_SVG,
+    poster: a.poster?.originalUrl || a.poster?.main2xUrl || a.poster?.mainUrl || PLACEHOLDER_SVG,
     score: a.score ? Number(a.score) : null,
     format: RU_FORMAT[a.kind] || a.kind || '',
     status: a.status,
@@ -578,7 +592,7 @@ function normalizeShikiMangaCard(m) {
     titleRu,
     titleEn,
     origTitle: m.name && m.russian && m.name !== m.russian ? m.name : '',
-    poster: m.poster?.main2xUrl || m.poster?.originalUrl || m.poster?.mainUrl || PLACEHOLDER_SVG,
+    poster: m.poster?.originalUrl || m.poster?.main2xUrl || m.poster?.mainUrl || PLACEHOLDER_SVG,
     score: m.score ? Number(m.score) : null,
     format: RU_FORMAT[m.kind] || m.kind || 'Манга',
     status: m.status,
@@ -1036,11 +1050,12 @@ export async function fetchCatalogPage(params, signal) {
         : (data.animes || []).map(normalizeShikiCard);
       result = { items, hasNext: items.length === PER_PAGE };
     }
-  } else if (params.source === 'jikan') {
-    const data = await jikanFetch(buildJikanQuery({ ...params, media }), signal);
+  } else if (params.source === 'kitsu') {
+    const data = await kitsuFetch(buildKitsuQuery({ ...params, media }), signal);
+    const gMap = kitsuGenreMap(data.included || []);
     result = {
-      items: (data.data || []).map(x => normalizeJikanCard(x, media)),
-      hasNext: Boolean(data.pagination?.has_next_page),
+      items: (data.data || []).map(x => normalizeKitsuCard(x, media, gMap)),
+      hasNext: Boolean(data.links?.next),
     };
   } else {
     const vars = buildAlVars({ ...params, media }, PER_PAGE);
@@ -1075,9 +1090,12 @@ export async function fetchSchedule(source, signal) {
       page: 1, limit: 50, status: 'ongoing', order: 'popularity',
     }, signal);
     items = (data.animes || []).map(normalizeShikiCard);
-  } else if (source === 'jikan') {
-    const data = await jikanFetch('/schedules?sfw=true&limit=25', signal);
-    items = (data.data || []).map(x => normalizeJikanCard(x, 'anime'));
+  } else if (source === 'kitsu') {
+    // Kitsu не хранит точные таймстемпы серий — подтягиваем актуальное расписание через AniList
+    const data = await gqlFetch(ANILIST_API, AL_LIST_Q, {
+      page: 1, perPage: 50, status: 'RELEASING', sort: ['POPULARITY_DESC'],
+    }, signal);
+    items = (data.Page?.media || []).map(normalizeAlCard);
   } else {
     const data = await gqlFetch(ANILIST_API, AL_LIST_Q, {
       page: 1, perPage: 50, status: 'RELEASING', sort: ['POPULARITY_DESC'],
@@ -1116,10 +1134,11 @@ export async function fetchRandomAnime(params, signal) {
       : (data.animes || []).map(normalizeShikiCard);
     if (!list.length) throw new Error(emptyMsg);
     return list[Math.floor(Math.random() * list.length)];
-  } else if (params.source === 'jikan') {
-    const randomPage = Math.floor(Math.random() * 5) + 1;
-    const data = await jikanFetch(buildJikanQuery({ ...params, media, page: randomPage, view: 'popular', sort: 'default' }), signal);
-    const list = (data.data || []).map(x => normalizeJikanCard(x, media));
+  } else if (params.source === 'kitsu') {
+    const randomPage = Math.floor(Math.random() * 6) + 1;
+    const data = await kitsuFetch(buildKitsuQuery({ ...params, media, page: randomPage, view: 'popular', sort: 'default' }), signal);
+    const gMap = kitsuGenreMap(data.included || []);
+    const list = (data.data || []).map(x => normalizeKitsuCard(x, media, gMap));
     if (!list.length) throw new Error(emptyMsg);
     return list[Math.floor(Math.random() * list.length)];
   } else {
@@ -1159,14 +1178,11 @@ export async function fetchAnimeDetail(source, id, signal, opts = {}) {
     const raw = isRead ? data.mangas?.[0] : data.animes?.[0];
     if (!raw) throw new Error(isRead ? 'Тайтл не найден.' : 'Аниме не найдено.');
     detail = isRead ? normalizeShikiMangaDetail(raw) : normalizeShikiDetail(raw);
-  } else if (source === 'jikan') {
+  } else if (source === 'kitsu') {
     const ep = isRead ? 'manga' : 'anime';
-    const [fullRes, charRes] = await Promise.all([
-      jikanFetch(`/${ep}/${encodeURIComponent(id)}/full`, signal),
-      jikanFetch(`/${ep}/${encodeURIComponent(id)}/characters`, signal).catch(() => ({ data: [] })),
-    ]);
-    if (!fullRes?.data) throw new Error(isRead ? 'Тайтл не найден.' : 'Аниме не найдено.');
-    detail = normalizeJikanDetail(fullRes.data, charRes?.data || [], mediaType);
+    const res = await kitsuFetch(`/${ep}/${encodeURIComponent(id)}?include=genres`, signal);
+    if (!res?.data) throw new Error(isRead ? 'Тайтл не найден.' : 'Аниме не найдено.');
+    detail = normalizeKitsuDetail(res.data, res.included || [], mediaType);
   } else {
     const vars = isMalLookup ? { idMal: Number(id) } : { id: Number(id) };
     const data = await gqlFetch(ANILIST_API, isRead ? AL_MANGA_DETAIL_Q : AL_DETAIL_Q, vars, signal);
@@ -1197,19 +1213,20 @@ export async function fetchCharacterDetail(source, id, signal) {
       externalUrl: normalizeUrl(raw.url) || `https://shikimori.io/characters/${encodeURIComponent(raw.id)}`,
       externalLabel: 'Открыть на Shikimori ↗',
     };
-  } else if (source === 'jikan') {
-    const data = await jikanFetch(`/characters/${encodeURIComponent(id)}`, signal);
+  } else if (source === 'kitsu') {
+    const data = await kitsuFetch(`/characters/${encodeURIComponent(id)}`, signal);
     const raw = data?.data;
     if (!raw) throw new Error('Персонаж не найден.');
+    const a = raw.attributes || {};
     char = {
-      id: String(raw.mal_id),
-      source: 'jikan',
-      name: raw.name || 'Персонаж',
-      altNames: [raw.name_kanji].filter(Boolean),
-      image: jikanPoster(raw.images),
-      descriptionHtml: formatDescription(raw.about || ''),
-      externalUrl: normalizeUrl(raw.url) || `https://myanimelist.net/character/${encodeURIComponent(raw.mal_id)}`,
-      externalLabel: 'Открыть на MyAnimeList ↗',
+      id: String(raw.id),
+      source: 'kitsu',
+      name: a.canonicalName || a.name || 'Персонаж',
+      altNames: a.otherNames || [],
+      image: a.image?.original || PLACEHOLDER_SVG,
+      descriptionHtml: formatDescription(a.description || ''),
+      externalUrl: `https://kitsu.app`,
+      externalLabel: 'Открыть на Kitsu ↗',
     };
   } else {
     const data = await gqlFetch(ANILIST_API, AL_CHAR_Q, { id: Number(id) }, signal);

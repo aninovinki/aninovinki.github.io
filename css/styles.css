@@ -1950,33 +1950,43 @@ main {
 }
 .anime-backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: clamp(360px, 52vh, 560px);
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  background: radial-gradient(circle at 50% 20%, rgba(124, 140, 255, 0.2), #080a10 70%);
+  background: radial-gradient(circle at 50% 20%, rgba(124, 140, 255, 0.16), #080a10 76%);
 }
 .anime-backdrop img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 28%;
+  object-position: center 25%;
   opacity: 0;
-  filter: saturate(1.12);
-  transition: opacity 0.65s ease;
+  transition: opacity 0.45s ease;
 }
 .anime-backdrop img.loaded { opacity: 1; }
-.anime-backdrop img.switching { opacity: 0.2; }
+.anime-backdrop img.switching { opacity: 0.25; }
 .anime-bg-vignette {
   position: absolute;
   inset: 0;
   background: linear-gradient(
     to bottom,
-    rgba(7, 9, 14, 0.28) 0%,
-    rgba(7, 9, 14, 0.14) 24%,
-    rgba(7, 9, 14, 0.56) 56%,
-    rgba(7, 9, 14, 0.84) 100%
+    rgba(8, 10, 16, 0.34) 0%,
+    rgba(8, 10, 16, 0.08) 28%,
+    rgba(8, 10, 16, 0.62) 72%,
+    #080a10 100%
   );
+}
+@media (max-width: 760px) {
+  .anime-backdrop {
+    height: 270px;
+  }
+  .cinema-hero {
+    height: 180px;
+  }
 }
 
 .anime-topbar {
@@ -2088,10 +2098,8 @@ main {
 .full-sheet .synopsis,
 .full-sheet .rel-card,
 .full-sheet .char-card {
-  background: rgba(12, 16, 26, 0.58);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(14, 18, 30, 0.88);
+  border-color: rgba(255, 255, 255, 0.12);
   color: #eef1f8;
 }
 .full-sheet .synopsis {
@@ -2105,10 +2113,9 @@ main {
 .full-sheet .rel-title,
 .full-sheet .section-head h4 { color: #ffffff; }
 .full-sheet .genre-chip {
-  background: rgba(15, 20, 34, 0.64);
-  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(18, 23, 38, 0.88);
+  border-color: rgba(255, 255, 255, 0.15);
   color: #dde3f4;
-  backdrop-filter: blur(8px);
 }
 .full-sheet .genre-chip:hover {
   background: var(--accent-soft);
@@ -3862,11 +3869,9 @@ html.theme-fading .view-switcher {
 .drawer-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(5, 7, 13, 0.56);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(5, 7, 13, 0.62);
   opacity: 0;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.28s ease;
 }
 .drawer-panel {
   position: relative;
@@ -3878,12 +3883,89 @@ html.theme-fading .view-switcher {
   box-shadow: -18px 0 56px rgba(0, 0, 0, 0.45);
   display: flex;
   flex-direction: column;
-  transform: translateX(100%);
-  transition: transform 0.38s var(--ease);
+  transform: translate3d(100%, 0, 0);
+  will-change: transform;
+  transition: transform 0.36s var(--ease);
   overflow: hidden;
 }
 .drawer-root.is-open .drawer-backdrop { opacity: 1; }
-.drawer-root.is-open .drawer-panel { transform: translateX(0); }
+.drawer-root.is-open .drawer-panel { transform: translate3d(0, 0, 0); }
+
+@media (min-width: 761px) {
+  .drawer-mobile-only { display: none !important; }
+}
+
+/* Click-to-zoom cover poster & portrait + Click-to-copy titles */
+.sheet-poster-btn,
+.char-portrait-btn {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 16px;
+  cursor: zoom-in;
+  overflow: hidden;
+  align-self: start;
+}
+.sheet-poster-btn .sheet-poster,
+.char-portrait-btn .char-portrait {
+  display: block;
+  transition: transform 0.28s var(--ease);
+}
+.sheet-poster-btn:hover .sheet-poster,
+.char-portrait-btn:hover .char-portrait {
+  transform: scale(1.025);
+}
+.poster-zoom-badge {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: rgba(8, 10, 16, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-size: 14px;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.88);
+  transition: opacity 0.2s ease, transform 0.2s var(--ease);
+  pointer-events: none;
+}
+.sheet-poster-btn:hover .poster-zoom-badge,
+.sheet-poster-btn:focus-visible .poster-zoom-badge {
+  opacity: 1;
+  transform: scale(1);
+}
+@media (max-width: 720px) {
+  .sheet-poster-btn { max-width: 156px; }
+  .char-portrait-btn { max-width: 150px; }
+  .poster-zoom-badge { opacity: 0.85; transform: scale(1); }
+}
+
+.copyable-text {
+  cursor: pointer;
+  user-select: text;
+  -webkit-user-select: text;
+  border-radius: 8px;
+  transition: color 0.16s ease, opacity 0.16s ease;
+}
+.copyable-text:hover {
+  color: var(--accent);
+}
+.copyable-text::after {
+  content: ' ⧉';
+  font-size: 0.62em;
+  opacity: 0;
+  vertical-align: middle;
+  transition: opacity 0.16s ease;
+}
+.copyable-text:hover::after {
+  opacity: 0.72;
+}
 
 .drawer-head {
   display: flex;
