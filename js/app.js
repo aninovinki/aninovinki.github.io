@@ -1,31 +1,31 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=53';
-import { esc } from './utils.js?v=53';
+} from './constants.js?v=54';
+import { esc } from './utils.js?v=54';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=53';
+} from './storage.js?v=54';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=53';
+} from './api.js?v=54';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=53';
+} from './ui.js?v=54';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=53';
+} from './auth.js?v=54';
 
 // --- Состояние приложения ---
 const state = {
@@ -637,10 +637,8 @@ function setMediaSection(nextMedia, doReload = true) {
   state.season = '';
   state.status = '';
   state.rating = '';
-  state.search = '';
   state.listTab = 'all';
   customGenre = null;
-  $q.value = '';
   $fGenre.value = '';
   $fKind.value = '';
   $fSeason.value = '';
@@ -2182,6 +2180,21 @@ function renderAuthModal() {
     });
   });
 
+  document.getElementById('auth-pass-toggle')?.addEventListener('click', () => {
+    const inp = document.getElementById('auth-pass');
+    const btn = document.getElementById('auth-pass-toggle');
+    if (!inp || !btn) return;
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    btn.setAttribute('aria-pressed', String(show));
+    btn.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль');
+    btn.title = show ? 'Скрыть пароль' : 'Показать пароль';
+    const openIc = btn.querySelector('.eye-open');
+    const offIc = btn.querySelector('.eye-off');
+    if (openIc) openIc.hidden = show;
+    if (offIc) offIc.hidden = !show;
+  });
+
   document.getElementById('auth-form')?.addEventListener('submit', async e => {
     e.preventDefault();
     const email = document.getElementById('auth-email').value;
@@ -2243,6 +2256,7 @@ function openAuthModal() {
   renderAuthModal();
   if ($authModal.hidden) pushOverlayHistory('profile');
   $authModal.hidden = false;
+  $authModal.scrollTop = 0;
   document.body.style.overflow = 'hidden';
 }
 function closeAuthModal(fromPop = false) {
@@ -3237,6 +3251,11 @@ function wireModalTracker(detail) {
   const $scoreSel = document.getElementById('m-user-score');
   const $removeBtn = document.getElementById('m-remove-list');
   const $hint = document.getElementById('m-tracker-hint');
+  const $personalWrap = document.getElementById('m-personal-wrap');
+  const $watchDate = document.getElementById('m-watch-date');
+  const $dateToday = document.getElementById('m-date-today');
+  const $dateClear = document.getElementById('m-date-clear');
+  const $userNote = document.getElementById('m-user-note');
   if (!$statusBtn || !$statusMenu) return;
 
   const isAnnounced = detail.status === 'anons' || detail.status === 'NOT_YET_RELEASED';
@@ -3257,6 +3276,7 @@ function wireModalTracker(detail) {
     $scoreSel.hidden = !inList;
     $removeBtn.hidden = !inList;
     if ($hint) $hint.hidden = !showEp;
+    if ($personalWrap) $personalWrap.hidden = !inList;
 
     $statusBtn.className = `status-trigger ${st ? `st-${st}` : ''}`;
     const dot = $statusBtn.querySelector('.status-dot');
@@ -3286,12 +3306,53 @@ function wireModalTracker(detail) {
     if (entry) {
       $epInput.value = entry.watchedEp || 0;
       $scoreSel.value = String(entry.userScore || 0);
+      if ($watchDate) $watchDate.value = entry.watchedDate || '';
+      if ($dateClear) $dateClear.hidden = !entry.watchedDate;
+      if ($userNote && document.activeElement !== $userNote) $userNote.value = entry.userNote || '';
     } else {
       $epInput.value = 0;
       $scoreSel.value = '0';
+      if ($watchDate) $watchDate.value = '';
+      if ($dateClear) $dateClear.hidden = true;
+      if ($userNote) $userNote.value = '';
     }
     refreshCardStatusUI(detail.key, { inPlaceOnly });
   };
+
+  $watchDate?.addEventListener('change', () => {
+    const val = $watchDate.value || '';
+    const next = setListEntry(detail, { watchedDate: val });
+    syncTrackerUI(next, true);
+    showToast(val ? 'Дата сохранена' : 'Дата очищена');
+  });
+  $dateToday?.addEventListener('click', () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const next = setListEntry(detail, { watchedDate: today });
+    syncTrackerUI(next, true);
+    showToast('Поставлена сегодняшняя дата');
+  });
+  $dateClear?.addEventListener('click', () => {
+    const next = setListEntry(detail, { watchedDate: '' });
+    syncTrackerUI(next, true);
+    showToast('Дата очищена');
+  });
+  let noteSaveTimer = null;
+  const saveNoteNow = () => {
+    if (!$userNote) return;
+    const cur = getListEntry(detail.key);
+    if (!cur) return;
+    const clean = $userNote.value.slice(0, 1000);
+    if (clean === (cur.userNote || '')) return;
+    setListEntry(detail, { userNote: clean });
+  };
+  $userNote?.addEventListener('input', () => {
+    clearTimeout(noteSaveTimer);
+    noteSaveTimer = setTimeout(saveNoteNow, 500);
+  });
+  $userNote?.addEventListener('blur', () => {
+    clearTimeout(noteSaveTimer);
+    saveNoteNow();
+  });
 
   $statusBtn.addEventListener('click', e => {
     e.stopPropagation();
@@ -4065,6 +4126,133 @@ document.getElementById('drawer-guide-btn')?.addEventListener('click', () => {
   closeSideDrawer();
   openOnboardModal();
 });
+
+// --- Всплывающий предпросмотр при долгом наведении на карточку (ПК) ---
+const $hoverPreview = document.getElementById('hover-preview');
+let hpTimer = null;
+let hpCtrl = null;
+let hpActiveCard = null;
+const hpDetailCache = new Map();
+
+function hideHoverPreview() {
+  clearTimeout(hpTimer);
+  hpTimer = null;
+  if (hpCtrl) { hpCtrl.abort(); hpCtrl = null; }
+  hpActiveCard = null;
+  if (!$hoverPreview) return;
+  $hoverPreview.classList.remove('is-show');
+  $hoverPreview.hidden = true;
+}
+
+function stripPlainDesc(html) {
+  if (!html) return '';
+  return String(html)
+    .replace(/<details[\s\S]*?<\/details>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function renderHoverPreviewHTML(base, detail) {
+  const d = detail || base;
+  const title = d.title || base.title || '';
+  const poster = d.posterLarge || d.poster || base.poster || '';
+  const isRead = isReadMedia(d.mediaType || base.mediaType || state.media);
+  const studioLabel = isRead ? 'Издатель / Автор' : 'Студия';
+  const studios = (detail?.studios || []).filter(Boolean).slice(0, 2).join(', ');
+  const genres = (detail?.genres || base.genres || []).map(g => g?.ru || g).filter(Boolean).slice(0, 5);
+  const desc = stripPlainDesc(detail?.descriptionHtml || '');
+  const metaParts = [
+    d.seasonRu || '',
+    d.format || '',
+    d.statusRu || '',
+    d.episodes ? (isRead ? `${d.episodes} гл.` : `${d.episodes} эп.`) : '',
+  ].filter(Boolean);
+
+  return `
+    <div class="hp-top">
+      <img class="hp-poster" src="${esc(poster)}" alt="" loading="eager">
+      <div class="hp-head">
+        <div class="hp-title">${esc(title)}</div>
+        ${d.score ? `<span class="hp-score">★ ${Number(d.score).toFixed(1)}</span>` : ''}
+        ${metaParts.length ? `<div class="hp-meta">${esc(metaParts.join(' · '))}</div>` : ''}
+        ${studios ? `<div class="hp-studio"><span>${studioLabel}:</span> <strong>${esc(studios)}</strong></div>`
+          : (!detail ? `<div class="hp-studio hp-muted">Загрузка студии и описания…</div>` : '')}
+      </div>
+    </div>
+    ${genres.length ? `<div class="hp-genres">${genres.map(g => `<span>${esc(g)}</span>`).join('')}</div>` : ''}
+    ${desc ? `<p class="hp-desc">${esc(desc.slice(0, 220))}${desc.length > 220 ? '…' : ''}</p>` : ''}
+  `;
+}
+
+function positionHoverPreview(cardEl) {
+  if (!$hoverPreview || !cardEl) return;
+  const rect = cardEl.getBoundingClientRect();
+  const pw = 340;
+  const ph = $hoverPreview.offsetHeight || 240;
+  let left = rect.right + 12;
+  if (left + pw > window.innerWidth - 12) {
+    left = rect.left - pw - 12;
+  }
+  if (left < 12) {
+    left = Math.max(12, Math.min(window.innerWidth - pw - 12, rect.left + (rect.width - pw) / 2));
+  }
+  let top = rect.top + (rect.height - ph) / 2;
+  top = Math.max(70, Math.min(window.innerHeight - ph - 14, top));
+  $hoverPreview.style.left = `${Math.round(left)}px`;
+  $hoverPreview.style.top = `${Math.round(top)}px`;
+}
+
+const canHoverFine = () => window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+
+$grid?.addEventListener('pointerover', e => {
+  if (!canHoverFine() || !$hoverPreview || isAnyModalOpen() || document.documentElement.dataset.density === 'list') return;
+  const card = e.target.closest('article.card');
+  if (!card || card === hpActiveCard) return;
+  if (e.target.closest('.list-quick-btn, .card-progress')) return;
+  const key = card.dataset.cardKey;
+  const base = cardIndex.get(key) || getListEntry(key);
+  if (!base) return;
+
+  hideHoverPreview();
+  hpActiveCard = card;
+  hpTimer = setTimeout(() => {
+    if (hpActiveCard !== card || isAnyModalOpen()) return;
+    const openBtn = card.querySelector('.card-open');
+    const src = openBtn?.dataset.source || base.source;
+    const id = openBtn?.dataset.id || base.id;
+    const mt = openBtn?.dataset.media || base.mediaType || state.media;
+    const byMal = openBtn?.dataset.byMal === '1';
+    const dKey = `${src}:${mt}:${id}`;
+    const cached = hpDetailCache.get(dKey) || null;
+
+    $hoverPreview.innerHTML = renderHoverPreviewHTML(base, cached);
+    $hoverPreview.hidden = false;
+    positionHoverPreview(card);
+    requestAnimationFrame(() => $hoverPreview.classList.add('is-show'));
+
+    if (!cached && src && id) {
+      hpCtrl = new AbortController();
+      fetchAnimeDetail(src, id, hpCtrl.signal, { mediaType: mt, byMalId: byMal })
+        .then(detail => {
+          hpDetailCache.set(dKey, detail);
+          if (hpActiveCard !== card || $hoverPreview.hidden) return;
+          $hoverPreview.innerHTML = renderHoverPreviewHTML(base, detail);
+          positionHoverPreview(card);
+        })
+        .catch(() => {});
+    }
+  }, 460);
+});
+
+$grid?.addEventListener('pointerout', e => {
+  if (!hpActiveCard) return;
+  const next = e.relatedTarget;
+  if (next && hpActiveCard.contains(next)) return;
+  hideHoverPreview();
+});
+$grid?.addEventListener('click', hideHoverPreview, true);
+window.addEventListener('scroll', hideHoverPreview, { passive: true });
 
 // --- Старт ---
 initStarPicker();

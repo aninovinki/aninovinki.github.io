@@ -1,4 +1,4 @@
-import { RU_SEASON } from './constants.js?v=53';
+import { RU_SEASON } from './constants.js?v=54';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -103,4 +103,261 @@ export function scoreClass(score) {
   if (score >= 8) return 'high';
   if (score >= 6.8) return 'mid';
   return 'low';
+}
+
+
+// --- Умный поиск: раскладка клавиатуры, транслитерация, опечатки, сокращения и релевантность ---
+const EN_KEYS = "`qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+const RU_KEYS = "ёйцукенгшщзхъфывапролджэячсмитьбю";
+const EN_TO_RU_KEY = Object.fromEntries([...EN_KEYS].map((c, i) => [c, RU_KEYS[i]]));
+const RU_TO_EN_KEY = Object.fromEntries([...RU_KEYS].map((c, i) => [c, EN_KEYS[i]]));
+
+export function swapKeyboardLayout(str) {
+  const s = String(str || '').toLowerCase();
+  const hasRu = /[а-яё]/.test(s);
+  const hasEn = /[a-z]/.test(s);
+  if (hasRu && !hasEn) return [...s].map(c => RU_TO_EN_KEY[c] || c).join('');
+  if (hasEn && !hasRu) return [...s].map(c => EN_TO_RU_KEY[c] || c).join('');
+  return '';
+}
+
+const RU_TRANS_MAP = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z',
+  и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r',
+  с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch',
+  ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
+};
+
+export function ruToLatin(str) {
+  return [...String(str || '').toLowerCase()].map(c => RU_TRANS_MAP[c] ?? c).join('');
+}
+
+export function latinToRu(str) {
+  let s = String(str || '').toLowerCase();
+  const pairs = [
+    ['shch', 'щ'], ['sch', 'щ'], ['zh', 'ж'], ['ch', 'ч'], ['sh', 'ш'],
+    ['yu', 'ю'], ['ya', 'я'], ['yo', 'ё'], ['ts', 'ц'], ['kh', 'х'],
+    ['ph', 'ф'], ['th', 'т'], ['oo', 'у'], ['ee', 'и'],
+  ];
+  for (const [a, b] of pairs) s = s.replaceAll(a, b);
+  const single = {
+    a: 'а', b: 'б', c: 'к', d: 'д', e: 'е', f: 'ф', g: 'г', h: 'х', i: 'и',
+    j: 'дж', k: 'к', l: 'л', m: 'м', n: 'н', o: 'о', p: 'п', q: 'к', r: 'р',
+    s: 'с', t: 'т', u: 'у', v: 'в', w: 'в', x: 'кс', y: 'й', z: 'з',
+  };
+  return [...s].map(c => single[c] ?? c).join('');
+}
+
+export function normalizeSearchText(str) {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[^a-zа-я0-9\s]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function editDistance(a, b, maxDist = 2) {
+  if (a === b) return 0;
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > maxDist) return maxDist + 1;
+  let prev = Array.from({ length: lb + 1 }, (_, i) => i);
+  for (let i = 1; i <= la; i++) {
+    const cur = [i];
+    let rowMin = i;
+    for (let j = 1; j <= lb; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      const val = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      cur.push(val);
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return maxDist + 1;
+    prev = cur;
+  }
+  return prev[lb];
+}
+
+// Популярные народные названия, сокращения и частые опечатки -> точные названия для API
+const SEARCH_ALIASES = [
+  [['магичка', 'магическая битва', 'дзюдзюцу', 'jujutsu', 'jjk'], 'Jujutsu Kaisen', 'Магическая битва'],
+  [['клинок', 'крд', 'истребитель демонов', 'киметсу', 'kimetsu', 'demon slayer'], 'Kimetsu no Yaiba', 'Клинок, рассекающий демонов'],
+  [['атака титанов', 'титаны', 'вторжение гигантов', 'ат', 'aot', 'shingeki', 'attack on titan'], 'Shingeki no Kyojin', 'Атака титанов'],
+  [['ванпис', 'ван пис', 'onepiece', 'one piece', 'луффи'], 'One Piece', 'Ван-Пис'],
+  [['джоджо', 'жожо', 'джо джо', 'jojo', 'джостар'], 'JoJo no Kimyou na Bouken', 'Невероятное приключение ДжоДжо'],
+  [['соло левелинг', 'сололевелинг', 'поднятие уровня', 'соло', 'solo leveling'], 'Solo Leveling', 'Поднятие уровня в одиночку'],
+  [['фармацевт', 'аптекарь', 'аптекарша', 'монолог фармацевта', 'маомао', 'kusuriya'], 'Kusuriya no Hitorigoto', 'Монолог фармацевта'],
+  [['бензопила', 'человек бензопила', 'чб', 'chainsaw', 'chainsaw man', 'денджи'], 'Chainsaw Man', 'Человек-бензопила'],
+  [['фрирен', 'фререн', 'провожающая', 'frieren'], 'Sousou no Frieren', 'Провожающая в последний путь Фрирен'],
+  [['наруто', 'наурто', 'naruto'], 'Naruto', 'Наруто'],
+  [['боруто', 'boruto'], 'Boruto', 'Боруто'],
+  [['блич', 'блыч', 'bleach', 'ичиго'], 'Bleach', 'Блич'],
+  [['берсерк', 'берсрек', 'берсер', 'berserk', 'гатс'], 'Berserk', 'Берсерк'],
+  [['слизь', 'перерождение в слизь', 'римуру', 'tensura'], 'Tensei shitara Slime Datta Ken', 'О моём перерождении в слизь'],
+  [['безработный', 'реинкарнация безработного', 'мушоку', 'mushoku'], 'Mushoku Tensei', 'Реинкарнация безработного'],
+  [['токийский гуль', 'гуль', 'канеки', 'tokyo ghoul'], 'Tokyo Ghoul', 'Токийский гуль'],
+  [['тетрадь смерти', 'тетрадка', 'death note', 'лайт'], 'Death Note', 'Тетрадь смерти'],
+  [['стальной алхимик', 'алхимик', 'fmab', 'fullmetal'], 'Fullmetal Alchemist', 'Стальной алхимик'],
+  [['хантер', 'охотник', 'hxh', 'hunter x hunter'], 'Hunter x Hunter', 'Охотник х Охотник'],
+  [['мга', 'моя геройская', 'геройская академия', 'mha', 'bnha'], 'Boku no Hero Academia', 'Моя геройская академия'],
+  [['сао', 'мастера меча', 'sao', 'sword art'], 'Sword Art Online', 'Мастера меча онлайн'],
+  [['ре зеро', 'резеро', 're zero', 'rezero'], 'Re:Zero', 'Re:Zero'],
+  [['ванпанчмен', 'ванпанч', 'сайтама', 'opm', 'one punch'], 'One Punch Man', 'Ванпанчмен'],
+  [['код гиас', 'код гиасс', 'лелуш', 'code geass'], 'Code Geass', 'Код Гиас'],
+  [['семья шпиона', 'шпион', 'аня форджер', 'spy x family'], 'Spy x Family', 'Семья шпиона'],
+  [['блю лок', 'синяя тюрьма', 'bluelock', 'blue lock'], 'Blue Lock', 'Синяя тюрьма'],
+  [['волейбол', 'хайкью', 'haikyuu', 'haikyu'], 'Haikyuu', 'Волейбол!!'],
+  [['дандадан', 'дан да дан', 'dandadan'], 'Dandadan', 'Дандадан'],
+  [['оверлорд', 'повелитель', 'айнз', 'overlord'], 'Overlord', 'Повелитель'],
+  [['кагуя', 'госпожа кагуя', 'kaguya'], 'Kaguya-sama', 'Госпожа Кагуя'],
+  [['доктор стоун', 'стоун', 'сенку', 'dr stone'], 'Dr. Stone', 'Доктор Стоун'],
+  [['класс превосходства', 'аянокоджи', 'cote'], 'Youkoso Jitsuryoku', 'Добро пожаловать в класс превосходства'],
+  [['токийские мстители', 'мстители', 'tokyo revengers'], 'Tokyo Revengers', 'Токийские мстители'],
+  [['евангелион', 'ева', 'evangelion'], 'Evangelion', 'Евангелион'],
+  [['врата штейна', 'штейн', 'steins gate'], 'Steins;Gate', 'Врата Штейна'],
+  [['винланд', 'сага о винланде', 'торфинн', 'vinland'], 'Vinland Saga', 'Сага о Винланде'],
+  [['черный клевер', 'клевер', 'аста', 'black clover'], 'Black Clover', 'Чёрный клевер'],
+  [['хвост феи', 'фейри тейл', 'fairy tail'], 'Fairy Tail', 'Хвост Феи'],
+  [['всеведущий читатель', 'читатель', 'orv', 'omniscient reader'], 'Omniscient Reader', 'Всеведущий читатель'],
+  [['начало после конца', 'tbate', 'beginning after the end'], 'The Beginning After the End', 'Начало после конца'],
+  [['повелитель тайн', 'лотм', 'lotm', 'lord of mysteries'], 'Lord of the Mysteries', 'Повелитель тайн'],
+];
+
+function matchAlias(normQ, preferRu = true) {
+  if (!normQ || normQ.length < 2) return null;
+  for (const [keys, enTitle, ruTitle] of SEARCH_ALIASES) {
+    for (const k of keys) {
+      if (normQ === k) return preferRu ? ruTitle : enTitle;
+      if (normQ.length >= 4 && k.length >= 4 && editDistance(normQ, k, normQ.length >= 7 ? 2 : 1) <= (normQ.length >= 7 ? 2 : 1)) {
+        return preferRu ? ruTitle : enTitle;
+      }
+    }
+  }
+  return null;
+}
+
+const STOP_WORDS = new Set(['в', 'на', 'и', 'о', 'по', 'с', 'из', 'к', 'не', 'про', 'мой', 'моя', 'мое', 'моем', 'the', 'of', 'in', 'no', 'to', 'a', 'an']);
+
+export function expandSearchCandidates(rawQuery, source = 'shiki') {
+  const clean = String(rawQuery || '').trim().replace(/\s+/g, ' ');
+  if (!clean) return [];
+  const preferRu = source === 'shiki';
+  const out = [];
+  const seen = new Set();
+  const push = q => {
+    const v = String(q || '').trim();
+    if (!v || v.length < 2) return;
+    const key = v.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(v);
+  };
+
+  const norm = normalizeSearchText(clean);
+  const swapped = swapKeyboardLayout(clean);
+  const normSwapped = normalizeSearchText(swapped);
+
+  // 1. Сначала точное совпадение с народными сокращениями/алиасами (или их раскладкой)
+  const alias1 = matchAlias(norm, preferRu);
+  const alias2 = normSwapped ? matchAlias(normSwapped, preferRu) : null;
+  if (alias1) push(alias1);
+  if (alias2) push(alias2);
+
+  // 2. Исходный запрос (для AniList/Kitsu при кириллице сначала пробуем транслит/алиас)
+  if (!preferRu && /[а-яё]/i.test(clean)) {
+    const enAlias = matchAlias(norm, false);
+    if (enAlias) push(enAlias);
+    push(ruToLatin(clean));
+  }
+  push(clean);
+
+  // 3. Ошибочная раскладка клавиатуры (например «yfhenj» -> «наруто»)
+  if (swapped && swapped !== clean.toLowerCase()) {
+    push(swapped);
+    if (!preferRu && /[а-яё]/i.test(swapped)) push(ruToLatin(swapped));
+  }
+
+  // 4. Транслитерация RU <-> EN
+  if (/[а-яё]/i.test(clean)) {
+    push(ruToLatin(clean));
+  } else if (/[a-z]/i.test(clean)) {
+    push(latinToRu(clean));
+  }
+
+  // 5. Если введено несколько слов — пробуем самое длинное значимое слово (спасает при ошибке в одном из слов)
+  const words = norm.split(' ').filter(w => w.length >= 3 && !STOP_WORDS.has(w));
+  if (words.length >= 2) {
+    const sortedWords = [...words].sort((a, b) => b.length - a.length);
+    push(sortedWords[0]);
+    if (sortedWords[1] && sortedWords[1].length >= 4) push(sortedWords[1]);
+    if (/[а-яё]/i.test(sortedWords[0])) push(ruToLatin(sortedWords[0]));
+  }
+
+  // 6. Корень слова без последних 1–2 букв (спасает при падежах и опечатке в конце слова)
+  const mainWord = (words[0] || norm);
+  if (mainWord.length >= 5) {
+    push(mainWord.slice(0, -1));
+    if (mainWord.length >= 7) push(mainWord.slice(0, -2));
+  }
+
+  return out.slice(0, 6);
+}
+
+export function fuzzyTitleScore(item, rawQuery) {
+  const normQ = normalizeSearchText(rawQuery);
+  if (!normQ) return 1;
+  const swappedQ = normalizeSearchText(swapKeyboardLayout(rawQuery));
+  const latQ = /[а-яё]/.test(normQ) ? normalizeSearchText(ruToLatin(normQ)) : '';
+  const ruQ = /[a-z]/.test(normQ) ? normalizeSearchText(latinToRu(normQ)) : '';
+  const aliasRu = matchAlias(normQ, true) || (swappedQ ? matchAlias(swappedQ, true) : '');
+  const aliasEn = matchAlias(normQ, false) || (swappedQ ? matchAlias(swappedQ, false) : '');
+
+  const queries = [normQ, swappedQ, latQ, ruQ, normalizeSearchText(aliasRu), normalizeSearchText(aliasEn)]
+    .filter((v, i, a) => v && a.indexOf(v) === i);
+
+  const fields = [item.title, item.titleRu, item.titleEn, item.origTitle]
+    .map(normalizeSearchText)
+    .filter(Boolean);
+
+  let best = 0;
+  for (const q of queries) {
+    const qWords = q.split(' ').filter(w => w.length >= 2);
+    for (const f of fields) {
+      if (f === q) best = Math.max(best, 1000);
+      else if (f.startsWith(q)) best = Math.max(best, 860);
+      else if (f.includes(q)) best = Math.max(best, 720);
+
+      const fWords = f.split(' ').filter(Boolean);
+      if (qWords.length) {
+        let matched = 0;
+        let wordScore = 0;
+        for (const qw of qWords) {
+          let wBest = 0;
+          for (const fw of fWords) {
+            if (fw === qw) { wBest = Math.max(wBest, 120); break; }
+            if (fw.startsWith(qw) || (qw.length >= 4 && fw.includes(qw))) {
+              wBest = Math.max(wBest, 95);
+            } else if (qw.length >= 4 && fw.length >= 4) {
+              const maxD = qw.length >= 7 ? 2 : 1;
+              const d = editDistance(qw, fw, maxD);
+              if (d <= maxD) wBest = Math.max(wBest, 80 - d * 18);
+              else if (fw.length > qw.length) {
+                const dPref = editDistance(qw, fw.slice(0, qw.length), 1);
+                if (dPref <= 1) wBest = Math.max(wBest, 68);
+              }
+            }
+          }
+          if (wBest > 0) {
+            matched += 1;
+            wordScore += wBest;
+          }
+        }
+        if (matched > 0) {
+          const ratio = matched / qWords.length;
+          best = Math.max(best, Math.round(wordScore * (0.55 + 0.45 * ratio)));
+        }
+      }
+    }
+  }
+  return best;
 }

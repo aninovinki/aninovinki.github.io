@@ -2,8 +2,11 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=53';
-import { formatDate, formatDescription, formatSeasonStr, normalizeUrl } from './utils.js?v=53';
+} from './constants.js?v=54';
+import {
+  formatDate, formatDescription, formatSeasonStr, normalizeUrl,
+  expandSearchCandidates, fuzzyTitleScore,
+} from './utils.js?v=54';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -1053,14 +1056,10 @@ function getShikiMangaKind(params) {
   return 'manga,one_shot,doujin';
 }
 
-export async function fetchCatalogPage(params, signal) {
+async function fetchCatalogPageRaw(params, signal) {
   const media = params.media || 'anime';
   const isRead = isReadMedia(media);
   const views = getViewsForMedia(media);
-  const cacheKey = JSON.stringify({ ...params, media });
-  const hit = cacheGet(listCache, cacheKey);
-  if (hit) return hit;
-
   const scoreNum = params.minScore ? Number(params.minScore) : 0;
 
   let result;
@@ -1156,6 +1155,76 @@ export async function fetchCatalogPage(params, signal) {
       items: (page.media || []).map(isRead ? normalizeAlMangaCard : normalizeAlCard),
       hasNext: Boolean(page.pageInfo?.hasNextPage),
     };
+  }
+
+  return result;
+}
+
+export async function fetchCatalogPage(params, signal) {
+  const media = params.media || 'anime';
+  const cacheKey = JSON.stringify({ ...params, media });
+  const hit = cacheGet(listCache, cacheKey);
+  if (hit) return hit;
+
+  const rawSearch = String(params.search || '').trim();
+  let result;
+
+  if (rawSearch && params.page === 1) {
+    const candidates = expandSearchCandidates(rawSearch, params.source);
+    const merged = [];
+    const seen = new Set();
+    let hasNext = false;
+
+    const addUnique = items => {
+      for (const it of items) {
+        if (seen.has(it.key)) continue;
+        seen.add(it.key);
+        merged.push(it);
+      }
+    };
+
+    for (let i = 0; i < candidates.length; i++) {
+      if (signal?.aborted) break;
+      const q = candidates[i];
+      try {
+        const res = await fetchCatalogPageRaw({ ...params, media, search: q }, signal);
+        addUnique(res.items || []);
+        if (i === 0) hasNext = Boolean(res.hasNext);
+        if (merged.length >= 6) break;
+      } catch (err) {
+        if (err?.name === 'AbortError') throw err;
+      }
+    }
+
+    // Если основной источник ничего не нашёл — пробуем резервный (Shikimori <-> AniList)
+    if (!merged.length && !signal?.aborted) {
+      const altSource = params.source === 'shiki' ? 'anilist' : 'shiki';
+      const altCands = expandSearchCandidates(rawSearch, altSource).slice(0, 2);
+      for (const q of altCands) {
+        try {
+          const res = await fetchCatalogPageRaw({ ...params, media, source: altSource, search: q }, signal);
+          addUnique(res.items || []);
+          if (merged.length >= 6) break;
+        } catch (err) {
+          if (err?.name === 'AbortError') throw err;
+        }
+      }
+    }
+
+    // Поднимаем наиболее релевантные совпадения вверх при сортировке по умолчанию
+    if (params.sort === 'default' && merged.length > 1) {
+      merged.sort((a, b) => {
+        const sa = fuzzyTitleScore(a, rawSearch);
+        const sb = fuzzyTitleScore(b, rawSearch);
+        if (sb !== sa) return sb - sa;
+        return (b.score || 0) - (a.score || 0);
+      });
+    }
+
+    result = { items: merged.slice(0, PER_PAGE), hasNext };
+  } else {
+    const effSearch = rawSearch ? (expandSearchCandidates(rawSearch, params.source)[0] || rawSearch) : '';
+    result = await fetchCatalogPageRaw({ ...params, media, search: effSearch }, signal);
   }
 
   cacheSet(listCache, cacheKey, result);

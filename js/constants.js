@@ -132,7 +132,7 @@ export const RU_RELATION = {
 export const LIST_STATUSES = [
   { id: 'watching',  label: 'Смотрю',      short: 'Смотрю',    readLabel: 'Читаю',     readShort: 'Читаю' },
   { id: 'planned',   label: 'В планах',    short: 'В планах',  readLabel: 'В планах',  readShort: 'В планах' },
-  { id: 'completed', label: 'Просмотрено', short: 'Готово',    readLabel: 'Прочитано', readShort: 'Прочитано' },
+  { id: 'completed', label: 'Просмотрено', short: 'Просмотрено', readLabel: 'Прочитано', readShort: 'Прочитано' },
   { id: 'on_hold',   label: 'Отложено',    short: 'Отложено',  readLabel: 'Отложено',  readShort: 'Отложено' },
   { id: 'dropped',   label: 'Брошено',     short: 'Брошено',   readLabel: 'Брошено',   readShort: 'Брошено' },
 ];

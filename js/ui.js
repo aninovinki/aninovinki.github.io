@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=53';
+} from './constants.js?v=54';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=53';
-import { getListEntry } from './storage.js?v=53';
+} from './utils.js?v=54';
+import { getListEntry } from './storage.js?v=54';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -572,6 +572,10 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
         <label class="auth-field">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
           <input type="password" id="auth-pass" placeholder="Пароль (минимум 6 символов)" required minlength="6" autocomplete="${isReg ? 'new-password' : 'current-password'}">
+          <button type="button" class="auth-eye-btn" id="auth-pass-toggle" aria-label="Показать пароль" aria-pressed="false" title="Показать пароль">
+            <svg class="eye-open" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            <svg class="eye-off" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-7 0-11-7-11-7a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 5c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+          </button>
         </label>
         <button class="btn-primary auth-submit-btn" type="submit" id="auth-submit">${isReg ? 'Создать аккаунт' : 'Войти'}</button>
       </form>
@@ -753,6 +757,15 @@ export function renderModalFull(d) {
           </div>
           <div class="tracker-hint" id="m-tracker-hint" ${showEpControls ? '' : 'hidden'}>
             ${isRead ? '«Главы» — ваш личный счётчик: сколько глав вы уже прочитали.' : '«Серии» — ваш личный счётчик: сколько серий этого аниме вы уже посмотрели.'}
+          </div>
+          <div class="tracker-personal" id="m-personal-wrap" ${listStatus ? '' : 'hidden'}>
+            <div class="personal-date-row">
+              <label class="personal-lbl" for="m-watch-date">${isRead ? 'Дата прочтения:' : 'Дата просмотра:'}</label>
+              <input type="date" class="personal-date-input" id="m-watch-date" value="${esc(entry?.watchedDate || '')}">
+              <button type="button" class="mini-pill-btn" id="m-date-today">Сегодня</button>
+              <button type="button" class="mini-pill-btn" id="m-date-clear" ${entry?.watchedDate ? '' : 'hidden'}>Сбросить</button>
+            </div>
+            <textarea class="personal-note-input" id="m-user-note" rows="2" maxlength="1000" placeholder="Личная заметка или мнение о тайтле (видно только вам)…">${esc(entry?.userNote || '')}</textarea>
           </div>
         </div>
 
