@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <script>try{var t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg.search-icon{width:16px;height:16px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=32">
+  <link rel="stylesheet" href="css/styles.css?v=33">
 </head>
 <body>
 <div class="ambient-bg" id="ambient-bg" aria-hidden="true">
@@ -626,8 +626,8 @@
         <button type="button" class="subtab" data-fb-topic="Вопрос" aria-selected="false">Вопрос</button>
         <button type="button" class="subtab" data-fb-topic="Другое" aria-selected="false">Другое</button>
       </div>
-      <input type="text" id="fb-contact" maxlength="100" placeholder="Ваш ник или Telegram для ответа (необязательно)">
-      <textarea id="fb-text" rows="4" maxlength="1200" required placeholder="Опишите идею, ошибку или вопрос…"></textarea>
+      <input type="text" id="fb-contact" maxlength="100" placeholder="Ваш Telegram или ник для ответа (необязательно)">
+      <textarea id="fb-text" rows="3" maxlength="1200" required placeholder="Опишите идею, ошибку или вопрос…"></textarea>
       <div class="fb-foot">
         <span class="fb-counter" id="fb-counter">0 / 1200</span>
         <button type="submit" class="btn-primary" id="fb-submit">Отправить сообщение</button>
@@ -640,6 +640,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=32"></script>
+<script type="module" src="js/app.js?v=33"></script>
 </body>
 </html>

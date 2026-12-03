@@ -1,29 +1,29 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=32';
-import { esc } from './utils.js?v=32';
+} from './constants.js?v=33';
+import { esc } from './utils.js?v=33';
 import {
   userList, getListEntry, setListEntry,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=32';
+} from './storage.js?v=33';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList,
-} from './api.js?v=32';
+} from './api.js?v=33';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=32';
+} from './ui.js?v=33';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
-} from './auth.js?v=32';
+} from './auth.js?v=33';
 
 // --- Состояние приложения ---
 const state = {
@@ -1789,18 +1789,18 @@ function renderAuthModal() {
   // Переключатель Аниме / Манга / Манхва / Маньхуа прямо в профиле
   $authBody.querySelectorAll('[data-profile-media]').forEach(btn => {
     btn.addEventListener('click', () => {
-      profileFilter = { media: btn.dataset.profileMedia || 'all', genre: '', status: '' };
+      profileFilter = { media: btn.dataset.profileMedia || 'all', genre: '', status: '', showAll: false };
       renderAuthModal();
     });
   });
 
-  // Фильтр по любимому жанру прямо в профиле
+  // Фильтр по любимому жанру (включая кнопку «Все») прямо в профиле
   $authBody.querySelectorAll('[data-profile-genre]').forEach(btn => {
     btn.addEventListener('click', () => {
-      const g = btn.dataset.profileGenre;
-      profileFilter = profileFilter.genre === g
-        ? { ...profileFilter, genre: '', status: '' }
-        : { ...profileFilter, genre: g, status: '' };
+      const g = btn.dataset.profileGenre || '';
+      profileFilter = (!g || profileFilter.genre === g)
+        ? { ...profileFilter, genre: '', status: '', showAll: false }
+        : { ...profileFilter, genre: g, status: '', showAll: false };
       renderAuthModal();
     });
   });
@@ -1810,14 +1810,34 @@ function renderAuthModal() {
     btn.addEventListener('click', () => {
       const st = btn.dataset.profileStatus;
       profileFilter = profileFilter.status === st
-        ? { ...profileFilter, genre: '', status: '' }
-        : { ...profileFilter, genre: '', status: st };
+        ? { ...profileFilter, genre: '', status: '', showAll: false }
+        : { ...profileFilter, genre: '', status: st, showAll: false };
       renderAuthModal();
     });
   });
 
+  // Размер карточек тайтлов в профиле (Мелкие / Средние / Крупные) — переключается на месте!
+  $authBody.querySelectorAll('[data-profile-size]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const sz = btn.dataset.profileSize || 'medium';
+      setProfilePatch({ profileCardSize: sz });
+      const grid = document.getElementById('profile-recent-grid');
+      if (grid) grid.className = `profile-recent-grid size-${sz}`;
+      $authBody.querySelectorAll('[data-profile-size]').forEach(b => {
+        const active = b.dataset.profileSize === sz;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+    });
+  });
+
+  document.getElementById('profile-show-all')?.addEventListener('click', () => {
+    profileFilter = { ...profileFilter, showAll: true };
+    renderAuthModal();
+  });
+
   document.getElementById('profile-filter-clear')?.addEventListener('click', () => {
-    profileFilter = { ...profileFilter, genre: '', status: '' };
+    profileFilter = { ...profileFilter, genre: '', status: '', showAll: false };
     renderAuthModal();
   });
 

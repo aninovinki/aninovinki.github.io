@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=32';
+} from './constants.js?v=33';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=32';
-import { getListEntry } from './storage.js?v=32';
+} from './utils.js?v=33';
+import { getListEntry } from './storage.js?v=33';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -350,19 +350,23 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
     const showGenres = profile?.showGenres !== false;
     const showRecent = profile?.showRecent !== false;
 
-    let shownItems = allItems;
+    const cardSize = ['small', 'medium', 'large'].includes(profile?.profileCardSize) ? profile.profileCardSize : 'medium';
+    const showAllItems = Boolean(profileFilter?.showAll);
+
+    let filteredItems = allItems;
     let listTitle = activeMedia === 'all'
-      ? 'Последние в ваших списках'
-      : `Ваши тайтлы: ${secNames[activeMedia] || activeMedia}`;
+      ? `Все ваши тайтлы (${allItems.length})`
+      : `Ваши тайтлы: ${secNames[activeMedia] || activeMedia} (${allItems.length})`;
     if (activeGenre) {
-      shownItems = allItems.filter(it => (it.genres || []).some(g => (g?.ru || g) === activeGenre));
-      listTitle = `Жанр «${activeGenre}» (${shownItems.length})`;
+      filteredItems = allItems.filter(it => (it.genres || []).some(g => (g?.ru || g) === activeGenre));
+      listTitle = `Жанр «${activeGenre}» (${filteredItems.length})`;
     } else if (activeStatus) {
-      shownItems = allItems.filter(it => it.listStatus === activeStatus);
-      listTitle = `${getStatusLabel(activeStatus, isReadTab)} (${shownItems.length})`;
-    } else {
-      shownItems = allItems.slice(0, 12);
+      filteredItems = allItems.filter(it => it.listStatus === activeStatus);
+      listTitle = `${getStatusLabel(activeStatus, isReadTab)} (${filteredItems.length})`;
     }
+    const PAGE_LIMIT = 48;
+    const hasMoreItems = !showAllItems && filteredItems.length > PAGE_LIMIT;
+    const shownItems = hasMoreItems ? filteredItems.slice(0, PAGE_LIMIT) : filteredItems;
 
     return `
       <div class="profile-fullpage ${showBanner ? '' : 'no-banner'}" id="profile-fullpage">
@@ -442,6 +446,9 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
                 <span class="section-hint">Нажмите на жанр, чтобы посмотреть ваши тайтлы</span>
               </div>
               <div class="profile-genres-row">
+                <button type="button" class="genre-chip profile-genre-btn ${!activeGenre ? 'active' : ''}" data-profile-genre="">
+                  Все · ${allItems.length}
+                </button>
                 ${topGenres.map(([g, cnt]) => `
                   <button type="button" class="genre-chip profile-genre-btn ${activeGenre === g ? 'active' : ''}" data-profile-genre="${esc(g)}">
                     ${esc(g)} · ${cnt}
@@ -453,25 +460,35 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
             <div class="profile-block" id="prof-sec-recent" ${(showRecent || activeGenre || activeStatus) ? '' : 'hidden'}>
               <div class="profile-block-head">
                 <h4>${esc(listTitle)}</h4>
-                <div style="display:flex;gap:10px;align-items:center">
+                <div class="profile-list-controls">
+                  <div class="profile-size-switcher" role="group" aria-label="Размер карточек в профиле">
+                    <button type="button" class="size-chip ${cardSize === 'small' ? 'active' : ''}" data-profile-size="small" aria-pressed="${cardSize === 'small'}">Мелкие</button>
+                    <button type="button" class="size-chip ${cardSize === 'medium' ? 'active' : ''}" data-profile-size="medium" aria-pressed="${cardSize === 'medium'}">Средние</button>
+                    <button type="button" class="size-chip ${cardSize === 'large' ? 'active' : ''}" data-profile-size="large" aria-pressed="${cardSize === 'large'}">Крупные</button>
+                  </div>
                   ${activeGenre ? `<button type="button" class="link-btn" data-profile-genre-catalog="${esc(activeGenre)}">Найти ещё в каталоге →</button>` : ''}
                   ${(activeGenre || activeStatus) ? '<button type="button" class="link-btn" id="profile-filter-clear">✕ Сбросить</button>' : ''}
                 </div>
               </div>
               ${shownItems.length ? `
-                <div class="profile-recent-grid">
+                <div class="profile-recent-grid size-${esc(cardSize)}" id="profile-recent-grid">
                   ${shownItems.map(it => {
                     const isRead = isReadMedia(it.mediaType);
+                    const secTag = secNames[it.mediaType || 'anime'] || 'Аниме';
                     return `
                     <button type="button" class="profile-mini-card" data-profile-open="${esc(it.key)}">
-                      <img src="${esc(it.poster || PLACEHOLDER_SVG)}" alt="${esc(it.titleRu || it.title)}" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+                      <span class="pmc-poster-wrap">
+                        <img src="${esc(it.poster || PLACEHOLDER_SVG)}" alt="${esc(it.titleRu || it.title)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+                        ${it.userScore ? `<span class="pmc-score">★ ${it.userScore}</span>` : ''}
+                      </span>
                       <span class="pmc-info">
                         <span class="pmc-title">${esc(it.titleRu || it.title)}</span>
-                        <span class="pmc-meta">${esc(getStatusLabel(it.listStatus, isRead))}${it.watchedEp ? ` · ${it.watchedEp} ${isRead ? 'гл.' : 'эп.'}` : ''}${it.userScore ? ` · ★ ${it.userScore}` : ''}</span>
+                        <span class="pmc-meta">${activeMedia === 'all' ? `${esc(secTag)} · ` : ''}${esc(getStatusLabel(it.listStatus, isRead))}${it.watchedEp ? ` · ${it.watchedEp} ${isRead ? 'гл.' : 'эп.'}` : ''}${it.userScore ? ` · ★ ${it.userScore}` : ''}</span>
                       </span>
                     </button>`;
                   }).join('')}
-                </div>` : '<p class="heading-sub">В этой выборке пока нет тайтлов.</p>'}
+                </div>
+                ${hasMoreItems ? `<div class="profile-more-wrap"><button type="button" class="btn-secondary" id="profile-show-all">Показать все (${filteredItems.length})</button></div>` : ''}` : '<p class="heading-sub">В этой выборке пока нет тайтлов.</p>'}
             </div>` : ''}
         </div>
       </div>`;
