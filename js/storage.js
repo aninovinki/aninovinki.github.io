@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP } from './constants.js?v=92';
-import { parseLibTitleUrl, safeImageUrl } from './utils.js?v=92';
+import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=93';
+import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=93';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -55,6 +55,9 @@ function normalizeEntry(k, raw) {
 
   const titleRu = raw.titleRu || (raw.source === 'shiki' ? raw.title : '');
   const titleEn = raw.titleEn || (raw.source === 'anilist' ? raw.title : (raw.origTitle || raw.title || ''));
+  const pilot = isSaekanoPilot({ key });
+  const episodes = pilot ? 1 : progressCount(raw.episodes);
+  const watchedEp = progressCount(raw.watchedEp);
 
   return {
     ...raw,
@@ -66,8 +69,10 @@ function normalizeEntry(k, raw) {
     titleRu: titleRu || '',
     titleEn: titleEn || '',
     score: finiteNumber(raw.score, null),
-    episodes: Math.max(0, Math.trunc(finiteNumber(raw.episodes))),
-    watchedEp: Math.max(0, Math.trunc(finiteNumber(raw.watchedEp))),
+    status: pilot ? 'released' : raw.status,
+    episodes,
+    episodesAired: pilot ? 1 : progressCount(raw.episodesAired),
+    watchedEp: episodes ? Math.min(watchedEp, episodes) : watchedEp,
     userScore: Math.max(0, Math.min(10, finiteNumber(raw.userScore))),
     watchedDate: typeof raw.watchedDate === 'string' ? raw.watchedDate.slice(0, 10) : '',
     userNote: typeof raw.userNote === 'string' ? raw.userNote.slice(0, 1000) : '',
@@ -304,8 +309,8 @@ export function setListEntry(item, patch, save = true) {
     score: item.score ?? prev.score,
     status: item.status || prev.status,
     statusRu: item.statusRu || prev.statusRu,
-    episodes: item.episodes ?? prev.episodes,
-    episodesAired: item.episodesAired ?? prev.episodesAired,
+    episodes: progressCount(item.episodes) || progressCount(prev.episodes),
+    episodesAired: progressCount(item.episodesAired) || progressCount(prev.episodesAired),
     volumes: item.volumes ?? prev.volumes,
     nextEpisodeAt: item.nextEpisodeAt ?? prev.nextEpisodeAt ?? null,
     notifyEp: prev.notifyEp !== false,
@@ -315,11 +320,13 @@ export function setListEntry(item, patch, save = true) {
     updatedAt: now,
   };
 
+  if (isSaekanoPilot(item)) Object.assign(next, { episodes: 1, episodesAired: 1, status: 'released' });
+
   // Если выбрали «Просмотрено» и известно число эпизодов — выставим прогресс
-  if (patch.listStatus === 'completed' && next.episodes && next.watchedEp < next.episodes) {
+  if (patch.listStatus === 'completed' && patch.watchedEp === undefined && next.episodes && progressLimit(next) === next.episodes) {
     next.watchedEp = next.episodes;
   }
-  if (next.watchedEp < 0) next.watchedEp = 0;
+  next.watchedEp = progressCount(next.watchedEp);
   if (next.episodes && next.watchedEp > next.episodes) next.watchedEp = next.episodes;
 
   if (patch.watchedDate !== undefined) {
@@ -337,6 +344,15 @@ export function setListEntry(item, patch, save = true) {
     persistList();
   }
   return next;
+}
+
+export function setListProgress(item, value) {
+  const entry = getListEntry(item.key);
+  if (!entry || !Number.isSafeInteger(value)) return entry;
+  const current = entry.watchedEp || 0;
+  const limit = progressLimit(entry);
+  const watchedEp = Math.max(0, Math.min(value, Math.max(current, limit ?? 0)));
+  return watchedEp === current ? entry : setListEntry(item, { watchedEp });
 }
 
 // --- Уведомления о выходе новых серий ---
@@ -775,20 +791,41 @@ function normalizeOneTierList(raw, fallbackId = 'default', fallbackName = 'Ос�
   };
 }
 
+export function tierCharacterSection(character) {
+  const media = character?.fromTitle?.mediaType || character?.mediaType;
+  return isReadMedia(media) ? media : 'anime';
+}
+
+export function tierCharacterKey(character) {
+  return `${tierCharacterSection(character)}:${character.source || 'shiki'}:${character.id}`;
+}
+
 function readTierStore() {
   const raw = readJSON(TIERLIST_KEY, null);
   const savedChars = {};
+  const oldKeys = new Map();
   if (raw?.savedChars && typeof raw.savedChars === 'object') {
     for (const [k, v] of Object.entries(raw.savedChars)) {
-      if (isSafeKey(k) && v && v.id && v.name) savedChars[k] = v;
+      if (!isSafeKey(k) || !v?.id || !v.name) continue;
+      const key = tierCharacterKey(v);
+      oldKeys.set(k, key);
+      savedChars[key] = { ...v, key, mediaType: tierCharacterSection(v) };
     }
   }
-  const dismissedChars = Array.isArray(raw?.dismissedChars) ? raw.dismissedChars.filter(k => typeof k === 'string') : [];
+  const dismissedChars = Array.isArray(raw?.dismissedChars)
+    ? raw.dismissedChars.filter(k => typeof k === 'string').map(k => oldKeys.get(k) || (k.split(':').length === 2 ? `anime:${k}` : k)) : [];
   let lists = [];
   if (Array.isArray(raw?.lists) && raw.lists.length) {
     lists = raw.lists.map((l, idx) => normalizeOneTierList(l, `tl_${idx}`, `Тир-лист ${idx + 1}`));
   } else {
     lists = [normalizeOneTierList(raw, 'default', 'Основной тир-лист')];
+  }
+  for (const list of lists) {
+    for (const tier of list.tierDefs.characters) {
+      list.characters[tier.id] = list.characters[tier.id].map(key => oldKeys.get(key) || key);
+    }
+    list.characters = normalizeTierBuckets(list.characters, list.tierDefs.characters);
+    list.poolChars = [...new Set(list.poolChars.map(key => oldKeys.get(key) || key))];
   }
   const activeListId = lists.some(l => l.id === raw?.activeListId) ? raw.activeListId : lists[0].id;
   return { lists, activeListId, savedChars, dismissedChars };
@@ -909,10 +946,16 @@ export function setTierPlacement(kind, itemKey, targetTier, insertBeforeKey = nu
   return tl;
 }
 
-export function resetTierList(kind) {
+export function resetTierList(kind, media = 'anime') {
   if (kind !== 'titles' && kind !== 'characters') return getTierList();
   const tl = getTierList();
-  tl[kind] = emptyTierBuckets(tl.tierDefs[kind]);
+  if (kind === 'characters') {
+    for (const tier of tl.tierDefs.characters) {
+      tl.characters[tier.id] = tl.characters[tier.id].filter(key => tierCharacterSection(tl.savedChars[key]) !== media);
+    }
+  } else {
+    tl.titles = emptyTierBuckets(tl.tierDefs.titles);
+  }
   saveTierList(tl);
   return tl;
 }
@@ -948,15 +991,15 @@ export function isCharSavedForTier(charKey, tl = getTierList()) {
   const title = character.fromTitle;
   return Boolean(title?.id && tl.poolTitles.some(key => {
     const entry = userList[key];
-    return entry && (
+    return entry && entry.mediaType === tierCharacterSection(character) && (
       title.key === key || String(entry.shikiId || entry.malId || entry.id) === String(title.id)
     );
   }));
 }
 
 export function toggleCharForTier(ch) {
-  const key = ch?.key || (ch?.source && ch?.id ? `${ch.source}:${ch.id}` : '');
-  if (!isSafeKey(key)) return { saved: false, tierList: getTierList() };
+  if (!ch?.id) return { saved: false, tierList: getTierList() };
+  const key = tierCharacterKey(ch);
   const tl = getTierList();
   if (isCharSavedForTier(key, tl)) {
     delete tl.savedChars[key];
@@ -976,7 +1019,7 @@ export function toggleCharForTier(ch) {
     source: ch.source || 'shiki',
     name: ch.name || 'Персонаж',
     image: ch.image || '',
-    mediaType: ch.mediaType || '',
+    mediaType: tierCharacterSection(ch),
     fromTitle: ch.fromTitle || null,
   };
   saveTierList(tl);
@@ -989,8 +1032,9 @@ export function addCharsBatchForTier(chars) {
   const dismissed = new Set(tl.dismissedChars);
   let changed = false;
   for (const ch of chars) {
-    const key = ch?.key || (ch?.source && ch?.id ? `${ch.source}:${ch.id}` : '');
-    if (!isSafeKey(key) || dismissed.has(key)) continue;
+    if (!ch?.id) continue;
+    const key = tierCharacterKey(ch);
+    if (dismissed.has(key)) continue;
     if (tl.savedChars[key]) {
       if (!tl.savedChars[key].fromTitle && ch.fromTitle) {
         tl.savedChars[key].fromTitle = ch.fromTitle;
@@ -1004,7 +1048,7 @@ export function addCharsBatchForTier(chars) {
       source: ch.source || 'shiki',
       name: ch.name || 'Персонаж',
       image: ch.image || '',
-      mediaType: ch.mediaType || '',
+      mediaType: tierCharacterSection(ch),
       fromTitle: ch.fromTitle || null,
     };
     changed = true;

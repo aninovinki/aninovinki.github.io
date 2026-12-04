@@ -1,4 +1,4 @@
-import { LIB_SITES, parseLibTitleUrl, safeImageUrl } from './utils.js?v=92';
+import { LIB_SITES, parseLibTitleUrl, safeImageUrl } from './utils.js?v=93';
 
 const API_URL = 'https://api.cdnlibs.org/api';
 const SITES = new Map(Object.entries(LIB_SITES).map(([host, site]) => [site.id, { ...site, host }]));
@@ -89,6 +89,31 @@ export async function fetchLibTitleInfo(externalUrl, signal) {
     names: [data?.name, data?.rus_name, data?.eng_name].filter(name => typeof name === 'string' && name.trim()),
     year: Number(String(data?.releaseDate || '').slice(0, 4)) || null,
   };
+}
+
+export async function fetchLibChapterCount(externalUrl, signal) {
+  const title = parseLibTitleUrl(externalUrl);
+  if (!title || title.mediaType === 'anime') return 0;
+  const url = new URL(title.externalUrl);
+  const slug = url.pathname.split('/').pop();
+  const answer = await getPublicData(`/manga/${slug}/chapters`, null, LIB_SITES[url.hostname].id, signal);
+  // Нумерация может начинаться заново в каждом томе.
+  return Array.isArray(answer.data) ? new Set(answer.data.filter(chapter => chapter?.id).map(chapter => String(chapter.id))).size : 0;
+}
+
+export async function findLibReadingTitle(item, signal) {
+  const host = item.mediaType === 'ranobe' ? 'ranobelib.me' : 'mangalib.me';
+  const site = LIB_SITES[host];
+  const normalize = name => String(name || '').normalize('NFKC').toLowerCase().trim();
+  const names = [...new Set([item.titleRu, item.origTitle, item.title, item.titleEn].map(normalize).filter(Boolean))];
+  if (!names.length) return '';
+  const answer = await getPublicData('/manga', { q: names[0] }, site.id, signal);
+  const types = { manga: 'манга', manhwa: 'манхва', manhua: 'маньхуа' };
+  const expectedType = types[item.mediaType];
+  const matches = (Array.isArray(answer.data) ? answer.data : []).filter(media =>
+    Number(media?.site) === site.id && (!expectedType || normalize(media.type?.label) === expectedType)
+    && [media.name, media.rus_name, media.eng_name].some(name => names.includes(normalize(name))));
+  return matches.length === 1 ? parseLibTitleUrl(`https://${host}/ru/${site.path}/${matches[0].slug_url}`)?.externalUrl || '' : '';
 }
 
 function normalizeBookmark(bookmark, site, folders) {

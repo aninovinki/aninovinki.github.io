@@ -1,14 +1,20 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=92';
+} from './constants.js?v=93';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
-  weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=92';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier } from './storage.js?v=92';
+  weekdayMon, WEEKDAYS_RU, progressLimit, progressLimitLabel,
+} from './utils.js?v=93';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey } from './storage.js?v=93';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
+}
+
+export function readingChapterBadge(item) {
+  const limit = progressLimit(item);
+  if (limit === null) return 'Главы: число неизвестно';
+  return limit === Number(item.episodes) ? `${limit} гл.` : `Доступно ${limit} гл.`;
 }
 
 export function renderSkeletons(count = 12) {
@@ -50,7 +56,7 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
   const openByMal = Boolean(showListControls && openSource === 'anilist' && !item.alId && (item.malId || item.shikiId));
 
   const epBadge = isRead
-    ? (item.episodes ? `${esc(item.episodes)} гл.` : (item.volumes ? `${item.volumes} т.` : item.statusRu))
+    ? readingChapterBadge(item)
     : (item.status === 'ongoing' || item.status === 'RELEASING'
       ? (item.episodesAired ? `Вышло ${item.episodesAired}${item.episodes ? ` из ${esc(item.episodes)}` : ''} эп.` : 'Онгоинг')
       : (item.episodes ? `${esc(item.episodes)} эп.` : item.statusRu));
@@ -60,7 +66,7 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
 
   const isAnnounced = item.status === 'anons' || item.status === 'NOT_YET_RELEASED';
   const watched = Math.max(0, Number(entry?.watchedEp) || 0);
-  const total = Math.max(0, Number(entry?.episodes) || 0);
+  const limit = progressLimit(entry);
 
   const notifyOn = entry?.notifyEp !== false;
   const listActions = `<div class="card-list-actions">
@@ -78,13 +84,13 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
         </div>`
       : `<div class="card-progress">
           <div class="prog-info prog-info-editable">
-            <span class="prog-ep">${isRead ? 'Главы' : 'Серии'}<span class="prog-total"${total ? '' : ' hidden'}> · всего ${total}</span></span>
+            <span class="prog-ep">${isRead ? 'Главы' : 'Серии'}<span class="prog-total"> · ${progressLimitLabel(entry)}</span></span>
             ${entry.userScore ? `<span class="prog-rate">Оценка: ★ ${esc(entry.userScore)}</span>` : ''}
           </div>
           <div class="prog-btns" role="group" aria-label="${isRead ? 'Прогресс чтения' : 'Прогресс просмотра'}">
             <button class="prog-step" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Убавить одну главу' : 'Убавить одну серию'}"${watched === 0 ? ' disabled' : ''}>−</button>
             <input class="prog-value" type="text" inputmode="numeric" maxlength="15" autocomplete="off" data-ep-value="${esc(item.key)}" value="${watched}" aria-label="${isRead ? 'Сколько глав прочитано' : 'Сколько серий просмотрено'}" title="Нажмите, чтобы ввести число">
-            <button class="prog-step prog-step-add" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Отметить ещё одну главу' : 'Отметить ещё одну серию'}"${total && watched >= total ? ' disabled' : ''}>+</button>
+            <button class="prog-step prog-step-add" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Отметить ещё одну главу' : 'Отметить ещё одну серию'}"${limit === null || watched >= limit ? ' disabled' : ''}>+</button>
           </div>
           ${listActions}
         </div>`
@@ -660,9 +666,9 @@ export function renderCharacterSkeleton(preview) {
 }
 
 export function renderCharacterFull(ch, roleText = '', fromTitle = null) {
-  const chKey = `${ch.source || 'shiki'}:${ch.id}`;
-  const inTier = isCharSavedForTier(chKey);
   const ft = fromTitle || ch.fromTitle || null;
+  const chKey = tierCharacterKey({ ...ch, fromTitle: ft });
+  const inTier = isCharSavedForTier(chKey);
   return `
     <div class="char-layout">
       <button type="button" class="char-portrait-btn" data-open-poster="${esc(ch.image)}" aria-label="Открыть портрет в полном размере" title="Нажмите, чтобы увеличить">
@@ -741,7 +747,7 @@ export function renderModalFull(d) {
 
   const countdown = isRead ? null : formatCountdown(d.nextEpisodeAt);
   const epValue = isRead
-    ? (d.episodes || '—')
+    ? (progressLimit(d) === Number(d.episodes) && d.episodes ? d.episodes : progressLimitLabel(d))
     : (d.status === 'ongoing' || d.status === 'RELEASING'
       ? (d.episodesAired ? `${d.episodesAired}${d.episodes ? ` из ${esc(d.episodes)}` : ''}` : (d.episodes || '—'))
       : (d.episodes || '—'));
@@ -836,7 +842,7 @@ export function renderModalFull(d) {
               <span>${isRead ? 'Главы:' : 'Серии:'}</span>
               <button type="button" class="mini-btn" id="m-ep-dec" aria-label="${isRead ? 'Минус глава' : 'Минус серия'}">−</button>
               <input type="text" inputmode="numeric" pattern="[0-9]*" id="m-ep-input" value="${esc(watchedEp)}" aria-label="${isRead ? 'Сколько глав вы уже прочитали' : 'Сколько серий вы уже посмотрели'}">
-              ${d.episodes ? `<span>/ ${esc(d.episodes)}</span>` : ''}
+              <span id="m-ep-limit">${progressLimit(d) === null ? '' : `/ ${progressLimit(d)}`}</span>
               <button type="button" class="mini-btn" id="m-ep-inc" aria-label="${isRead ? 'Плюс глава' : 'Плюс серия'}">+</button>
             </div>
 

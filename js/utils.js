@@ -1,4 +1,4 @@
-import { PLACEHOLDER_SVG, RU_SEASON } from './constants.js?v=92';
+import { PLACEHOLDER_SVG, RU_SEASON } from './constants.js?v=93';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,10 +40,15 @@ export function libCoverUrl(value, full = false) {
 }
 
 export function posterSources(item, full = false) {
+  if (isSaekanoPilot(item)) return { src: './assets/posters/saekano-pilot.webp', fallback: '' };
   const poster = safeImageUrl(item?.poster);
   const large = safeImageUrl(item?.posterLarge) || libCoverUrl(poster, true);
   const src = (full ? large || poster : poster || large) || PLACEHOLDER_SVG;
   return { src, fallback: src === large && poster !== large ? poster : '' };
+}
+
+export function isSaekanoPilot(item) {
+  return item?.key === 'lib:animelib.org:9797' || item?.key === 'mal:29317';
 }
 
 export const LIB_SITES = {
@@ -90,6 +95,28 @@ export function makeManualListCard(name, mediaType = 'anime') {
 
 export function episodeNotificationLabel(enabled) {
   return enabled ? 'Отключить уведомления о сериях' : 'Включить уведомления о сериях';
+}
+
+export function progressCount(value) {
+  const count = Number(value);
+  return Number.isSafeInteger(count) && count > 0 ? count : 0;
+}
+
+export function progressLimit(item) {
+  const total = progressCount(item?.episodes);
+  const available = progressCount(item?.episodesAired);
+  const status = String(item?.status || '').toLowerCase();
+  if (['anons', 'not_yet_released', 'upcoming', 'unreleased'].includes(status)) return null;
+  if (total && ['released', 'finished'].includes(status)) return total;
+  if (available) return total ? Math.min(total, available) : available;
+  if (['ongoing', 'releasing', 'hiatus'].includes(status)) return null;
+  return total || null;
+}
+
+export function progressLimitLabel(item) {
+  const limit = progressLimit(item);
+  if (limit === null) return 'число неизвестно';
+  return limit === progressCount(item.episodes) ? `всего ${limit}` : `доступно ${limit}`;
 }
 
 // Безопасный парсер Shikimori BBCode -> HTML (HTML экранируется заранее!)
