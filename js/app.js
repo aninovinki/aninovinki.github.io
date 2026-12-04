@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=75';
-import { esc, formatCountdown } from './utils.js?v=75';
+} from './constants.js?v=76';
+import { esc, formatCountdown } from './utils.js?v=76';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -15,23 +15,23 @@ import {
   TIER_IDS, getTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   toggleTierListPoolItem, getWheelItems, saveWheelItems,
-} from './storage.js?v=75';
+} from './storage.js?v=76';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=75';
+} from './api.js?v=76';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=75';
+} from './ui.js?v=76';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=75';
+} from './auth.js?v=76';
 
 // --- Состояние приложения ---
 const state = {
@@ -5347,12 +5347,31 @@ const WHEEL_PALETTE = [
   '#22c55e', '#eab308', '#ef4444', '#3b82f6',
   '#a855f7', '#14b8a6', '#f97316', '#ec4899',
 ];
+const WHEEL_SPACE_PALETTE = [
+  '#1e1b4b', '#312e81', '#1e3a8a', '#3b0764',
+  '#172554', '#4c1d95', '#0f172a', '#2e1065',
+];
+const wheelImgCache = new Map();
 const wheelState = {
   items: getWheelItems(),
   angle: 0,
   spinning: false,
   searchResults: [],
+  mode: 'normal', // 'normal' | 'elimination'
+  style: 'covers', // 'covers' | 'classic' | 'space'
 };
+
+function getWheelPosterImg(url) {
+  if (!url) return null;
+  const cached = wheelImgCache.get(url);
+  if (cached) return cached.complete && cached.naturalWidth > 0 ? cached : null;
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => { if ($wheelModal && !$wheelModal.hidden) drawWheel(); };
+  img.src = url;
+  wheelImgCache.set(url, img);
+  return null;
+}
 
 function getPointedWheelItem() {
   const items = wheelState.items;
@@ -5367,7 +5386,7 @@ function getPointedWheelItem() {
 function drawWheel() {
   if (!$wheelCanvas) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const size = 440;
+  const size = 520;
   if ($wheelCanvas.width !== size * dpr || $wheelCanvas.height !== size * dpr) {
     $wheelCanvas.width = size * dpr;
     $wheelCanvas.height = size * dpr;
@@ -5383,13 +5402,13 @@ function drawWheel() {
   if (!items.length) {
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(20, 24, 38, 0.9)';
+    ctx.fillStyle = 'rgba(20, 24, 38, 0.92)';
     ctx.fill();
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
     ctx.stroke();
     ctx.fillStyle = '#a8b3cf';
-    ctx.font = '600 15px system-ui, sans-serif';
+    ctx.font = '600 16px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('Добавьте от 2 тайтлов →', cx, cy);
@@ -5398,56 +5417,90 @@ function drawWheel() {
   }
 
   const slice = (Math.PI * 2) / items.length;
+  const pal = wheelState.style === 'space' ? WHEEL_SPACE_PALETTE : WHEEL_PALETTE;
   for (let i = 0; i < items.length; i++) {
     const start = wheelState.angle + i * slice;
     const end = start + slice;
     const mid = start + slice / 2;
+    const posterImg = wheelState.style === 'covers' ? getWheelPosterImg(items[i].poster) : null;
 
+    ctx.save();
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, r, start, end);
     ctx.closePath();
-    ctx.fillStyle = WHEEL_PALETTE[i % WHEEL_PALETTE.length];
+    ctx.fillStyle = pal[i % pal.length];
     ctx.fill();
+
+    if (posterImg) {
+      ctx.clip();
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(mid);
+      const iw = posterImg.naturalWidth || 1;
+      const ih = posterImg.naturalHeight || 1;
+      const boxW = r;
+      const boxH = Math.max(r * 0.95, 2 * r * Math.sin(Math.min(Math.PI / 2, slice / 2)) + 20);
+      const scale = Math.max(boxW / iw, boxH / ih);
+      const dw = iw * scale;
+      const dh = ih * scale;
+      ctx.drawImage(posterImg, r * 0.52 - dw / 2, -dh / 2, dw, dh);
+      // Тёмная подложка для читаемости текста поверх обложки
+      const shade = ctx.createLinearGradient(0, 0, r, 0);
+      shade.addColorStop(0, 'rgba(10, 12, 20, 0.72)');
+      shade.addColorStop(0.65, 'rgba(10, 12, 20, 0.42)');
+      shade.addColorStop(1, 'rgba(10, 12, 20, 0.58)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, -boxH, r + 10, boxH * 2);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Разделительная белая линия
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, start, end);
+    ctx.closePath();
     ctx.lineWidth = 1.6;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.strokeStyle = wheelState.style === 'space' ? 'rgba(167, 139, 250, 0.75)' : 'rgba(255, 255, 255, 0.88)';
     ctx.stroke();
 
+    // Название сектора
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(mid);
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-    ctx.shadowBlur = 4;
-    const fontSize = items.length > 16 ? 11 : items.length > 10 ? 12.5 : 14;
-    ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
-    const maxChars = items.length > 14 ? 15 : 19;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+    ctx.shadowBlur = 6;
+    const fontSize = items.length > 16 ? 11.5 : items.length > 10 ? 13 : 15;
+    ctx.font = `800 ${fontSize}px system-ui, -apple-system, sans-serif`;
+    const maxChars = items.length > 14 ? 16 : 21;
     const rawTitle = items[i].title || '';
     const label = rawTitle.length > maxChars ? `${rawTitle.slice(0, maxChars - 1)}…` : rawTitle;
-    ctx.fillText(label, r - 14, 0, r - 56);
+    ctx.fillText(label, r - 16, 0, r - 64);
     ctx.restore();
   }
 
-  // Тонкий белый внешний обод (в стиле PointAuc)
+  // Тонкий белый внешний обод
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.lineWidth = 2.5;
-  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.8;
+  ctx.strokeStyle = wheelState.style === 'space' ? '#a78bfa' : '#ffffff';
   ctx.stroke();
 
   // Центральный круг
   ctx.beginPath();
-  ctx.arc(cx, cy, 26, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 30, 0, Math.PI * 2);
   ctx.fillStyle = '#141827';
   ctx.fill();
   ctx.lineWidth = 2.5;
-  ctx.strokeStyle = '#ffffff';
+  ctx.strokeStyle = wheelState.style === 'space' ? '#a78bfa' : '#ffffff';
   ctx.stroke();
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 13px system-ui, sans-serif';
+  ctx.font = '800 14px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(items.length), cx, cy + 0.5);
@@ -5533,16 +5586,37 @@ function spinWheel() {
     }
     const winner = getPointedWheelItem();
     if (winner && $wheelWinner) {
-      $wheelWinner.innerHTML = `
-        ${winner.poster ? `<img src="${esc(winner.poster)}" alt="${esc(winner.title)}">` : ''}
-        <span class="wheel-win-lbl">Победитель</span>
-        <strong class="wheel-win-title">${esc(winner.title)}</strong>
-        <div class="wheel-win-actions">
-          <button type="button" class="btn-primary" id="wheel-open-winner" data-w-source="${esc(winner.source)}" data-w-id="${esc(winner.id)}" data-w-media="${esc(winner.mediaType)}">Открыть</button>
-          <button type="button" class="btn-danger" data-wheel-del="${esc(winner.key)}">Удалить лот</button>
-          <button type="button" class="btn-secondary" id="wheel-hide-winner">Скрыть</button>
-        </div>`;
-      $wheelWinner.hidden = false;
+      if (wheelState.mode === 'elimination' && wheelState.items.length > 2) {
+        wheelState.items = saveWheelItems(wheelState.items.filter(x => x.key !== winner.key));
+        renderWheelUI();
+        $wheelWinner.innerHTML = `
+          ${winner.poster ? `<img src="${esc(winner.poster)}" alt="${esc(winner.title)}">` : ''}
+          <span class="wheel-win-lbl is-elim">Выбыл (осталось ${wheelState.items.length})</span>
+          <strong class="wheel-win-title">${esc(winner.title)}</strong>
+          <div class="wheel-win-actions">
+            <button type="button" class="btn-primary" id="wheel-spin-again">Крутить дальше</button>
+            <button type="button" class="btn-secondary" id="wheel-hide-winner">Скрыть</button>
+          </div>`;
+        $wheelWinner.hidden = false;
+      } else {
+        const finalWinner = wheelState.mode === 'elimination' && wheelState.items.length === 2
+          ? (wheelState.items.find(x => x.key !== winner.key) || winner)
+          : winner;
+        if (wheelState.mode === 'elimination' && wheelState.items.length === 2) {
+          wheelState.items = saveWheelItems([finalWinner]);
+          renderWheelUI();
+        }
+        $wheelWinner.innerHTML = `
+          ${finalWinner.poster ? `<img src="${esc(finalWinner.poster)}" alt="${esc(finalWinner.title)}">` : ''}
+          <span class="wheel-win-lbl">Победитель</span>
+          <strong class="wheel-win-title">${esc(finalWinner.title)}</strong>
+          <div class="wheel-win-actions">
+            <button type="button" class="btn-primary" id="wheel-open-winner" data-w-source="${esc(finalWinner.source)}" data-w-id="${esc(finalWinner.id)}" data-w-media="${esc(finalWinner.mediaType)}">Открыть</button>
+            <button type="button" class="btn-danger" data-wheel-del="${esc(finalWinner.key)}">Удалить лот</button>
+            <button type="button" class="btn-secondary" id="wheel-hide-winner">Скрыть</button>
+          </div>`;
+        $wheelWinner.hidden = false;
+      }
     }
   };
   requestAnimationFrame(tick);
@@ -5638,6 +5712,24 @@ $wheelModal?.addEventListener('click', e => {
     wheelState.items = saveWheelItems(wheelState.items.filter(x => x.key !== delBtn.dataset.wheelDel));
     if ($wheelWinner) $wheelWinner.hidden = true;
     renderWheelUI();
+    return;
+  }
+  if (e.target.closest('#wheel-spin-again')) {
+    if ($wheelWinner) $wheelWinner.hidden = true;
+    spinWheel();
+    return;
+  }
+  const modeBtn = e.target.closest('[data-wheel-mode]');
+  if (modeBtn) {
+    wheelState.mode = modeBtn.dataset.wheelMode === 'elimination' ? 'elimination' : 'normal';
+    document.querySelectorAll('[data-wheel-mode]').forEach(b => b.classList.toggle('is-active', b === modeBtn));
+    return;
+  }
+  const styleBtn = e.target.closest('[data-wheel-style]');
+  if (styleBtn) {
+    wheelState.style = ['covers', 'classic', 'space'].includes(styleBtn.dataset.wheelStyle) ? styleBtn.dataset.wheelStyle : 'covers';
+    document.querySelectorAll('[data-wheel-style]').forEach(b => b.classList.toggle('is-active', b === styleBtn));
+    drawWheel();
     return;
   }
   if (e.target.closest('#wheel-hide-winner')) {
