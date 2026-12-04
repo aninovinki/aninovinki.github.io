@@ -7420,3 +7420,7 @@ html[data-theme="light"] .wheel-sheet .util-head h3 {
 .transfer-options button { min-height:42px; padding:6px 12px; border:0; border-radius:6px; background:transparent; color:var(--text); font:inherit; text-align:left; cursor:pointer; }
 .transfer-options button:hover, .transfer-options button:focus-visible { background:var(--surface-2); }
 .mylist-io:has(.transfer-menu[open]), .profile-identity-actions:has(.transfer-menu[open]) { align-items:flex-start; }
+
+.tl-section-controls, .tl-section-controls label { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.tl-section-controls label { font-size:.85rem; color:var(--text-dim); }
+.tl-section-controls select { color:var(--text); background:var(--surface-2); }

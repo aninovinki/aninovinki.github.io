@@ -12,7 +12,7 @@ import {
   getSavedTheme, saveTheme, getSavedSource, saveSource,
   getNotifState, saveNotifState, getUnreadNotifCount, markAllNotifsRead,
   markNotifRead, clearAllNotifs, toggleEntryNotify, disableAllEntryNotifications,
-  TIER_IDS, getTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
+  TIER_IDS, getTierList, saveTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   changeTierTitle, toggleTierListPoolItem, isCharSavedForTier, tierCharacterSection, tierCharacterKey, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
@@ -5703,6 +5703,7 @@ setInterval(() => { checkNewEpisodes({ manual: false }); }, 1000 * 60 * 15);
 const $tierlistWrap = document.getElementById('tierlist-wrap');
 const tierState = {
   mode: 'titles', // 'titles' | 'characters'
+  listSection: 'all',
   scope: 'section', // 'section' | 'all'
   cardSize: (localStorage.getItem('aninovinki_tl_size_v1') || 'md'),
   dragKey: null,
@@ -5724,6 +5725,15 @@ function getTierSourceMap() {
       tierCharacterSection(character) === state.media && isCharSavedForTier(key, tl)));
   }
   return new Map(tierTitles(tl).filter(item => tierState.scope === 'all' || item.mediaType === state.media).map(item => [item.key, item]));
+}
+
+function matchesTierSection(item) {
+  const section = tierState.listSection;
+  return section === 'all' || (section === 'favorite' ? Boolean(item.favorite) : item.listStatus === section);
+}
+
+function tierSectionEntries() {
+  return tierState.scope === 'all' ? Object.values(userList) : getSectionEntries(state.media);
 }
 
 function tierTitles(tl) {
@@ -5809,7 +5819,13 @@ function renderTierListView() {
   if (kind === 'characters') {
     syncCharsFromUserList();
   }
-  const itemMap = getTierSourceMap();
+  const included = getTierSourceMap();
+  const itemMap = kind === 'titles' ? new Map([...included].filter(([, item]) => matchesTierSection(item))) : included;
+  const candidatesToAdd = kind === 'titles' ? tierSectionEntries().filter(item => matchesTierSection(item) && !included.has(item.key)) : [];
+  const sections = [
+    { id: 'all', label: 'Все' }, { id: 'favorite', label: 'Любимое' },
+    ...LIST_STATUSES.map(s => ({ id: s.id, label: isReadMedia(state.media) ? s.readLabel : s.label })),
+  ];
   const defs = tl.tierDefs[kind];
   const buckets = tl[kind];
   const placedSet = new Set();
@@ -5865,10 +5881,16 @@ function renderTierListView() {
         <button type="button" class="mini-pill-btn" data-tl-reset="1">Сбросить тиры</button>
       </div>
     </div>
+    ${kind === 'titles' ? `<div class="tl-section-controls">
+      <label>Раздел списка <select id="tl-list-section" class="pill-btn">
+        ${sections.map(s => `<option value="${s.id}"${s.id === tierState.listSection ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}
+      </select></label>
+      ${candidatesToAdd.length ? `<button type="button" class="mini-pill-btn" data-tl-add-section>Добавить из раздела (${candidatesToAdd.length})</button>` : ''}
+    </div>` : ''}
     ${tl.id !== 'default' && tierState.showPoolPicker ? (() => {
       const candidates = kind === 'characters'
         ? sectionChars
-        : (tierState.scope === 'all' ? Object.values(userList) : getSectionEntries(state.media));
+        : tierSectionEntries().filter(matchesTierSection);
       const allowed = new Set(kind === 'characters' ? (tl.poolChars || []) : (tl.poolTitles || []));
       return `
         <div class="tl-picker-panel">
@@ -5939,6 +5961,7 @@ function renderTierListView() {
   const emptyHint = itemMap.size === 0
     ? (kind === 'characters'
       ? '<p class="tl-empty">Пока нет добавленных персонажей. Добавьте тайтлы в список — их герои появятся здесь автоматически, или найдите персонажа через поиск выше.</p>'
+      : tierState.listSection !== 'all' ? '<p class="tl-empty">В этом разделе тир-листа пока нет тайтлов.</p>'
       : '<p class="tl-empty">Найдите первый тайтл через поиск над тирами.</p>')
     : (poolItems.length === 0 ? '<p class="tl-empty">Все элементы распределены по тирам!</p>' : '');
 
@@ -6040,6 +6063,7 @@ $tierlistWrap?.addEventListener('input', event => {
         button.setAttribute('aria-label', (button.disabled ? 'Уже в тир-листе — ' : 'Добавить — ') + title);
         button.onclick = () => {
           changeTierTitle(item, true);
+          if (!matchesTierSection(getListEntry(item.key) || item)) tierState.listSection = 'all';
           const search = input.closest('.tl-title-search');
           renderTierListView();
           $tierlistWrap.querySelector('.tl-title-search').replaceWith(search);
@@ -6055,6 +6079,13 @@ $tierlistWrap?.addEventListener('input', event => {
       if (input.isConnected && !controller.signal.aborted) results.textContent = 'Не удалось загрузить результаты';
     }
   }, 280);
+});
+
+$tierlistWrap?.addEventListener('change', event => {
+  if (event.target.id !== 'tl-list-section') return;
+  tierState.listSection = event.target.value;
+  renderTierListView();
+  document.getElementById('tl-list-section')?.focus();
 });
 
 $tierlistWrap?.addEventListener('click', e => {
@@ -6077,6 +6108,15 @@ $tierlistWrap?.addEventListener('click', e => {
   const modeBtn = e.target.closest('[data-tl-mode]');
   if (modeBtn) {
     tierState.mode = modeBtn.dataset.tlMode === 'characters' ? 'characters' : 'titles';
+    renderTierListView();
+    return;
+  }
+  if (e.target.closest('[data-tl-add-section]')) {
+    const tl = getTierList();
+    const keys = new Set(tierSectionEntries().filter(matchesTierSection).map(item => item.key));
+    tl.hiddenTitles = tl.hiddenTitles.filter(key => !keys.has(key));
+    tl.poolTitles = [...new Set([...tl.poolTitles, ...keys])];
+    saveTierList(tl);
     renderTierListView();
     return;
   }
