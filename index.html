@@ -20,16 +20,16 @@
   <link rel="dns-prefetch" href="https://shikimori.one">
   <link rel="dns-prefetch" href="https://desu.shikimori.io">
   <link rel="dns-prefetch" href="https://www.gstatic.com">
-  <link rel="modulepreload" href="js/app.js?v=81">
-  <link rel="modulepreload" href="js/constants.js?v=81">
-  <link rel="modulepreload" href="js/utils.js?v=81">
-  <link rel="modulepreload" href="js/storage.js?v=81">
-  <link rel="modulepreload" href="js/api.js?v=81">
-  <link rel="modulepreload" href="js/ui.js?v=81">
-  <link rel="modulepreload" href="js/auth.js?v=81">
+  <link rel="modulepreload" href="js/app.js?v=82">
+  <link rel="modulepreload" href="js/constants.js?v=82">
+  <link rel="modulepreload" href="js/utils.js?v=82">
+  <link rel="modulepreload" href="js/storage.js?v=82">
+  <link rel="modulepreload" href="js/api.js?v=82">
+  <link rel="modulepreload" href="js/ui.js?v=82">
+  <link rel="modulepreload" href="js/auth.js?v=82">
   <script>try{var r=document.documentElement,t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')r.dataset.theme=t;var p=JSON.parse(localStorage.getItem('aninovinki_profile_v1')||'null');if(p){if(p.accent&&/^[a-z]{3,16}$/.test(p.accent)&&p.accent!=='indigo')r.dataset.accent=p.accent;if(p.density==='list'||p.density==='grid')r.dataset.density=p.density;}}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}body{opacity:0}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=81">
+  <link rel="stylesheet" href="css/styles.css?v=82">
   <noscript><style>body{opacity:1!important}</style></noscript>
 </head>
 <body>
@@ -910,10 +910,12 @@
         </div>
         <div class="wheel-controls-bar">
           <button type="button" class="btn-primary wheel-spin-btn" id="wheel-spin-btn">Крутить [Пробел]</button>
-          <label class="wheel-dur-pill" title="Длительность вращения (сек.)">
-            <span>Сек:</span>
-            <input type="number" id="wheel-duration" min="2" max="30" value="5">
-          </label>
+          <div class="wheel-dur-pill" title="Длительность вращения (от 0.5 до 30 сек.)">
+            <button type="button" class="wheel-dur-step" id="wheel-dur-dec" aria-label="Уменьшить время">−</button>
+            <input type="number" id="wheel-duration" min="0.5" max="30" step="0.5" value="5" aria-label="Длительность в секундах">
+            <span class="wheel-dur-unit">сек</span>
+            <button type="button" class="wheel-dur-step" id="wheel-dur-inc" aria-label="Увеличить время">+</button>
+          </div>
         </div>
         <div class="wheel-modes-row">
           <div class="wheel-seg" id="wheel-mode-seg" role="group" aria-label="Режим колеса">
@@ -969,6 +971,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=81"></script>
+<script type="module" src="js/app.js?v=82"></script>
 </body>
 </html>

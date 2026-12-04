@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=81';
-import { esc, formatCountdown } from './utils.js?v=81';
+} from './constants.js?v=82';
+import { esc, formatCountdown } from './utils.js?v=82';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -16,23 +16,23 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   toggleTierListPoolItem, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=81';
+} from './storage.js?v=82';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=81';
+} from './api.js?v=82';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=81';
+} from './ui.js?v=82';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=81';
+} from './auth.js?v=82';
 
 // --- Состояние приложения ---
 const state = {
@@ -5690,9 +5690,9 @@ function spinWheel() {
     $wheelSpinBtn.textContent = 'Крутимся…';
   }
 
-  const sec = Math.max(2, Math.min(30, Number($wheelDuration?.value) || 5));
+  const sec = Math.max(0.5, Math.min(30, Number($wheelDuration?.value) || 5));
   const startAngle = wheelState.angle;
-  const extraSpins = (Math.max(4, sec) + Math.random() * 3) * Math.PI * 2;
+  const extraSpins = (Math.max(2, sec * 1.1) + Math.random() * 2.5) * Math.PI * 2;
   const targetAngle = startAngle + extraSpins;
   const dur = sec * 1000;
   const t0 = performance.now();
@@ -5901,6 +5901,21 @@ $wheelToggleSide?.addEventListener('click', () => {
   const layout = $wheelModal?.querySelector('.wheel-layout');
   layout?.classList.toggle('is-side-hidden', wheelState.sideHidden);
   $wheelToggleSide.textContent = wheelState.sideHidden ? 'Показать панель' : 'Скрыть панель';
+});
+
+const stepWheelDur = delta => {
+  if (!$wheelDuration) return;
+  const cur = Number($wheelDuration.value) || 5;
+  const next = Math.max(0.5, Math.min(30, Math.round((cur + delta) * 2) / 2));
+  $wheelDuration.value = String(next);
+};
+document.getElementById('wheel-dur-dec')?.addEventListener('click', () => {
+  const cur = Number($wheelDuration?.value) || 5;
+  stepWheelDur(cur <= 2 ? -0.5 : -1);
+});
+document.getElementById('wheel-dur-inc')?.addEventListener('click', () => {
+  const cur = Number($wheelDuration?.value) || 5;
+  stepWheelDur(cur < 2 ? 0.5 : 1);
 });
 
 $shareModal?.addEventListener('change', e => {
