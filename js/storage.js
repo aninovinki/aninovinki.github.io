@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP } from './constants.js?v=76';
-import { safeImageUrl } from './utils.js?v=76';
+import { LIST_STATUS_MAP } from './constants.js?v=77';
+import { safeImageUrl } from './utils.js?v=77';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -478,6 +478,8 @@ const DEFAULT_PROFILE = {
   avatar: '',
   avatarPosX: 50,
   avatarPosY: 50,
+  avatarZoom: 1,
+  avatarRect: null,
   banner: '',
   bannerPos: 50,
   showBanner: true,
@@ -525,6 +527,11 @@ export function resetLocalAccountData() {
   writeJSON(LIST_KEY, {});
   for (const k of Object.keys(userNotes)) delete userNotes[k];
   writeJSON(NOTES_KEY, {});
+  for (const k of Object.keys(userDates)) delete userDates[k];
+  writeJSON(DATES_KEY, {});
+  writeJSON(TIERLIST_KEY, null);
+  writeJSON(WHEEL_KEY, []);
+  writeJSON(WHEEL_HIST_KEY, []);
   Object.assign(userProfile, {
     nickname: '',
     bio: '',
@@ -533,6 +540,8 @@ export function resetLocalAccountData() {
     bannerPos: 50,
     avatarPosX: 50,
     avatarPosY: 50,
+    avatarZoom: 1,
+    avatarRect: null,
     accent: 'indigo',
     density: 'grid',
     profileCardSize: 'medium',
@@ -751,13 +760,14 @@ function readTierStore() {
   return { lists, activeListId, savedChars, dismissedChars };
 }
 
-function writeTierStore(store) {
+function writeTierStore(store, triggerCloud = true) {
   writeJSON(TIERLIST_KEY, {
     lists: store.lists.map(l => normalizeOneTierList(l, l.id, l.name)),
     activeListId: store.activeListId,
     savedChars: store.savedChars || {},
     dismissedChars: Array.isArray(store.dismissedChars) ? store.dismissedChars.slice(-300) : [],
   });
+  if (triggerCloud && onListChangeCb) onListChangeCb();
 }
 
 export function getTierList() {
@@ -958,16 +968,102 @@ export function addCharsBatchForTier(chars) {
   return changed ? 1 : 0;
 }
 
-// --- Рандомное колесо выбора тайтла ---
+// --- Рандомное колесо выбора тайтла и его история ---
 const WHEEL_KEY = 'aninovinki_wheel_v1';
+const WHEEL_HIST_KEY = 'aninovinki_wheel_history_v1';
 
 export function getWheelItems() {
   const arr = readJSON(WHEEL_KEY, []);
   return Array.isArray(arr) ? arr.filter(x => x && x.key && x.title) : [];
 }
 
-export function saveWheelItems(items) {
+export function saveWheelItems(items, triggerCloud = true) {
   const clean = Array.isArray(items) ? items.slice(0, 32) : [];
   writeJSON(WHEEL_KEY, clean);
+  if (triggerCloud && onListChangeCb) onListChangeCb();
   return clean;
+}
+
+export function getWheelHistory() {
+  const arr = readJSON(WHEEL_HIST_KEY, []);
+  return Array.isArray(arr) ? arr.filter(x => x && x.id && x.title) : [];
+}
+
+export function addWheelHistory(entry) {
+  if (!entry || !entry.title) return getWheelHistory();
+  const list = getWheelHistory();
+  list.unshift({
+    id: `wh_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    key: entry.key || '',
+    source: entry.source || 'shiki',
+    openId: String(entry.id || entry.openId || ''),
+    mediaType: entry.mediaType || 'anime',
+    title: String(entry.title).slice(0, 120),
+    poster: entry.poster || '',
+    outcome: entry.outcome === 'eliminated' ? 'eliminated' : 'winner',
+    at: Date.now(),
+  });
+  const trimmed = list.slice(0, 50);
+  writeJSON(WHEEL_HIST_KEY, trimmed);
+  if (onListChangeCb) onListChangeCb();
+  return trimmed;
+}
+
+export function removeWheelHistoryItem(id) {
+  const next = getWheelHistory().filter(x => x.id !== id);
+  writeJSON(WHEEL_HIST_KEY, next);
+  if (onListChangeCb) onListChangeCb();
+  return next;
+}
+
+export function clearWheelHistory() {
+  writeJSON(WHEEL_HIST_KEY, []);
+  if (onListChangeCb) onListChangeCb();
+  return [];
+}
+
+export function getCloudExtras() {
+  return {
+    dates: { ...userDates },
+    tierList: readTierStore(),
+    wheelItems: getWheelItems(),
+    wheelHistory: getWheelHistory(),
+  };
+}
+
+export function mergeRemoteExtras(data) {
+  if (!data || typeof data !== 'object') return;
+  if (data.dates && typeof data.dates === 'object') {
+    for (const [k, v] of Object.entries(data.dates)) {
+      if (isSafeKey(k) && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+        userDates[k] = v;
+      }
+    }
+    writeJSON(DATES_KEY, userDates);
+  }
+  if (data.tierList && typeof data.tierList === 'object') {
+    const remoteTl = data.tierList;
+    const savedChars = {};
+    if (remoteTl.savedChars && typeof remoteTl.savedChars === 'object') {
+      for (const [k, v] of Object.entries(remoteTl.savedChars)) {
+        if (isSafeKey(k) && v && v.id && v.name) savedChars[k] = v;
+      }
+    }
+    const lists = Array.isArray(remoteTl.lists) && remoteTl.lists.length
+      ? remoteTl.lists.map((l, idx) => normalizeOneTierList(l, `tl_${idx}`, `Тир-лист ${idx + 1}`))
+      : [normalizeOneTierList(remoteTl, 'default', 'Основной тир-лист')];
+    const activeListId = lists.some(l => l.id === remoteTl.activeListId) ? remoteTl.activeListId : lists[0].id;
+    writeTierStore({
+      lists,
+      activeListId,
+      savedChars,
+      dismissedChars: Array.isArray(remoteTl.dismissedChars) ? remoteTl.dismissedChars : [],
+    }, false);
+  }
+  if (Array.isArray(data.wheelItems)) {
+    saveWheelItems(data.wheelItems.filter(x => x && x.key && x.title), false);
+  }
+  if (Array.isArray(data.wheelHistory)) {
+    writeJSON(WHEEL_HIST_KEY, data.wheelHistory.filter(x => x && x.id && x.title).slice(0, 50));
+  }
 }

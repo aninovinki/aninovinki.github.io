@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=76';
-import { esc, formatCountdown } from './utils.js?v=76';
+} from './constants.js?v=77';
+import { esc, formatCountdown } from './utils.js?v=77';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -15,23 +15,24 @@ import {
   TIER_IDS, getTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   toggleTierListPoolItem, getWheelItems, saveWheelItems,
-} from './storage.js?v=76';
+  getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
+} from './storage.js?v=77';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=76';
+} from './api.js?v=77';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=76';
+} from './ui.js?v=77';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=76';
+} from './auth.js?v=77';
 
 // --- Состояние приложения ---
 const state = {
@@ -2464,23 +2465,69 @@ async function decodeSharePayload(code) {
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 
-let shareModalState = { scope: 'current', media: 'anime' };
+let shareModalState = {
+  scope: 'current',
+  media: 'anime',
+  showScores: true,
+  showEps: true,
+  hideDropped: false,
+  showAvatar: true,
+  excluded: new Set(),
+};
 
 async function buildShareLink(scope = 'all', media = state.media) {
   const all = Object.values(userList).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
-  const items = scope === 'all' ? all : all.filter(it => (it.mediaType || 'anime') === media);
+  let items = scope === 'all' ? all : all.filter(it => (it.mediaType || 'anime') === media);
+  if (shareModalState.hideDropped) {
+    items = items.filter(it => it.listStatus !== 'dropped');
+  }
+  items = items.filter(it => !shareModalState.excluded.has(it.key));
   if (!items.length) return { url: '', count: 0 };
   const ownerName = userProfile.nickname || authState.user?.displayName || 'Пользователь';
   const packed = items.slice(0, 120).map(it => [
     MEDIA_TO_CODE[it.mediaType || 'anime'] || 'a',
     String(it.shikiId || it.malId || it.id),
     ST_TO_CODE[it.listStatus] || 'p',
-    Number(it.watchedEp) || 0,
-    Number(it.userScore) || 0,
+    shareModalState.showEps ? (Number(it.watchedEp) || 0) : 0,
+    shareModalState.showScores ? (Number(it.userScore) || 0) : 0,
   ]);
-  const encoded = await encodeSharePayload({ n: ownerName, i: packed });
+  const payload = { n: ownerName, i: packed };
+  if (shareModalState.showAvatar) {
+    const rawAv = userProfile.avatar || authState.user?.photoURL || '';
+    if (typeof rawAv === 'string' && /^https:\/\//i.test(rawAv) && rawAv.length < 300) {
+      payload.a = rawAv;
+      if (userProfile.avatarRect && userProfile.avatarRect.fw > 0 && userProfile.avatarRect.fh > 0) {
+        const r = userProfile.avatarRect;
+        payload.r = [
+          Number(r.fx.toFixed(3)),
+          Number(r.fy.toFixed(3)),
+          Number(r.fw.toFixed(3)),
+          Number(r.fh.toFixed(3)),
+        ];
+      }
+    }
+    if (userProfile.bio) payload.b = String(userProfile.bio).slice(0, 120);
+  }
+  const encoded = await encodeSharePayload(payload);
   const baseUrl = `${location.origin}${location.pathname}`;
   return { url: `${baseUrl}#share=${encoded}`, count: items.length };
+}
+
+function renderShareExcludeList() {
+  const box = document.getElementById('share-exclude-list');
+  if (!box) return;
+  const all = Object.values(userList).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  const list = shareModalState.scope === 'all'
+    ? all
+    : all.filter(it => (it.mediaType || 'anime') === shareModalState.media);
+  box.innerHTML = list.map(it => {
+    const checked = !shareModalState.excluded.has(it.key);
+    return `
+      <label class="share-ex-item">
+        <input type="checkbox" data-share-ex-key="${esc(it.key)}" ${checked ? 'checked' : ''}>
+        <span>${esc(it.titleRu || it.title)}</span>
+      </label>`;
+  }).join('');
 }
 
 async function refreshShareModalLink() {
@@ -2493,6 +2540,7 @@ async function refreshShareModalLink() {
     btn.setAttribute('aria-selected', String(sc === shareModalState.scope));
     btn.textContent = sc === 'all' ? `Вся коллекция (${all.length})` : `${mediaLabel} (${curCnt})`;
   });
+  renderShareExcludeList();
   const { url, count } = await buildShareLink(shareModalState.scope, shareModalState.media);
   if (!count) {
     $shareLinkInput.value = 'В выбранном разделе пока нет тайтлов';
@@ -2764,11 +2812,32 @@ async function openSharedView(shareCode) {
   try {
     const parsed = await decodeSharePayload(shareCode);
     const owner = String(parsed?.n || 'Пользователь').slice(0, 40);
+    const ownerAv = typeof parsed?.a === 'string' && /^https:\/\//i.test(parsed.a) ? parsed.a : '';
+    const ownerBio = typeof parsed?.b === 'string' ? parsed.b.slice(0, 120) : '';
+    const ownerRect = Array.isArray(parsed?.r) && parsed.r.length === 4 ? parsed.r : null;
     const rawItems = (Array.isArray(parsed?.i) ? parsed.i : []).slice(0, 150);
     sharedViewState.ownerName = owner;
     $head.textContent = `Список: ${owner}`;
     $headSub.textContent = 'Чужая коллекция — вы можете открыть любой тайтл и добавить его себе';
-    $sharedTitle.textContent = `Коллекция пользователя «${owner}»`;
+    $sharedTitle.textContent = owner;
+    const $sharedAvatar = document.getElementById('shared-avatar');
+    const $sharedBio = document.getElementById('shared-bio');
+    if ($sharedAvatar) {
+      if (ownerAv) {
+        let st = 'object-fit:cover;width:100%;height:100%';
+        if (ownerRect && ownerRect[2] > 0 && ownerRect[3] > 0) {
+          const [fx, fy, fw, fh] = ownerRect;
+          st = `position:absolute;max-width:none;max-height:none;width:${(100 / fw).toFixed(3)}%;height:${(100 / fh).toFixed(3)}%;left:${((-fx / fw) * 100).toFixed(3)}%;top:${((-fy / fh) * 100).toFixed(3)}%;object-fit:fill`;
+        }
+        $sharedAvatar.innerHTML = `<img src="${esc(ownerAv)}" alt="${esc(owner)}" style="${st}">`;
+      } else {
+        $sharedAvatar.innerHTML = `<span>${esc((owner[0] || 'П').toUpperCase())}</span>`;
+      }
+    }
+    if ($sharedBio) {
+      $sharedBio.textContent = ownerBio;
+      $sharedBio.hidden = !ownerBio;
+    }
     $sharedSub.textContent = `Всего тайтлов: ${rawItems.length}`;
 
     const animeIds = [];
@@ -5337,7 +5406,10 @@ const $wheelClearBtn = document.getElementById('wheel-clear-btn');
 const $wheelSearchInput = document.getElementById('wheel-search-input');
 const $wheelSearchBtn = document.getElementById('wheel-search-btn');
 const $wheelSearchResults = document.getElementById('wheel-search-results');
-const $wheelItemsHead = document.getElementById('wheel-items-head');
+const $wheelTabItems = document.getElementById('wheel-tab-items');
+const $wheelTabHistory = document.getElementById('wheel-tab-history');
+const $wheelHistClearBtn = document.getElementById('wheel-hist-clear-btn');
+const $wheelToggleSide = document.getElementById('wheel-toggle-side');
 const $wheelItemsList = document.getElementById('wheel-items-list');
 
 const $wheelLiveReadout = document.getElementById('wheel-live-readout');
@@ -5354,11 +5426,14 @@ const WHEEL_SPACE_PALETTE = [
 const wheelImgCache = new Map();
 const wheelState = {
   items: getWheelItems(),
+  history: getWheelHistory(),
   angle: 0,
   spinning: false,
   searchResults: [],
   mode: 'normal', // 'normal' | 'elimination'
   style: 'covers', // 'covers' | 'classic' | 'space'
+  sideTab: 'items', // 'items' | 'history'
+  sideHidden: false,
 };
 
 function getWheelPosterImg(url) {
@@ -5445,11 +5520,11 @@ function drawWheel() {
       const dw = iw * scale;
       const dh = ih * scale;
       ctx.drawImage(posterImg, r * 0.52 - dw / 2, -dh / 2, dw, dh);
-      // Тёмная подложка для читаемости текста поверх обложки
+      // Лёгкая подложка, чтобы обложка оставалась яркой и чёткой, а текст читался
       const shade = ctx.createLinearGradient(0, 0, r, 0);
-      shade.addColorStop(0, 'rgba(10, 12, 20, 0.72)');
-      shade.addColorStop(0.65, 'rgba(10, 12, 20, 0.42)');
-      shade.addColorStop(1, 'rgba(10, 12, 20, 0.58)');
+      shade.addColorStop(0, 'rgba(10, 12, 20, 0.52)');
+      shade.addColorStop(0.55, 'rgba(10, 12, 20, 0.14)');
+      shade.addColorStop(1, 'rgba(10, 12, 20, 0.34)');
       ctx.fillStyle = shade;
       ctx.fillRect(0, -boxH, r + 10, boxH * 2);
       ctx.restore();
@@ -5512,23 +5587,48 @@ function drawWheel() {
 }
 
 function renderWheelUI() {
-  if ($wheelItemsHead) $wheelItemsHead.textContent = `На колесе (${wheelState.items.length})`;
+  wheelState.history = getWheelHistory();
+  if ($wheelTabItems) {
+    $wheelTabItems.textContent = `На колесе (${wheelState.items.length})`;
+    $wheelTabItems.classList.toggle('is-active', wheelState.sideTab === 'items');
+  }
+  if ($wheelTabHistory) {
+    $wheelTabHistory.textContent = `История (${wheelState.history.length})`;
+    $wheelTabHistory.classList.toggle('is-active', wheelState.sideTab === 'history');
+  }
+  if ($wheelHistClearBtn) {
+    $wheelHistClearBtn.hidden = wheelState.sideTab !== 'history' || wheelState.history.length === 0;
+  }
   if ($wheelSpinBtn) {
     $wheelSpinBtn.disabled = wheelState.spinning || wheelState.items.length < 2;
     $wheelSpinBtn.textContent = wheelState.spinning ? 'Крутимся…' : 'Крутить [Пробел]';
   }
   if ($wheelItemsList) {
-    $wheelItemsList.innerHTML = wheelState.items.length
-      ? wheelState.items.map((it, idx) => {
-          const col = WHEEL_PALETTE[idx % WHEEL_PALETTE.length];
-          return `
-            <li class="wheel-item-row" style="box-shadow: inset -4px 0 0 ${col}">
-              ${it.poster ? `<img class="wheel-item-thumb" src="${esc(it.poster)}" alt="" loading="lazy">` : ''}
-              <span class="wheel-item-name">${esc(it.title)}</span>
-              <button type="button" class="wheel-item-del" data-wheel-del="${esc(it.key)}" title="Убрать с колеса" aria-label="Убрать">×</button>
-            </li>`;
-        }).join('')
-      : '<li class="wheel-empty">Добавьте хотя бы 2 тайтла из вашего списка или через поиск выше.</li>';
+    if (wheelState.sideTab === 'history') {
+      $wheelItemsList.innerHTML = wheelState.history.length
+        ? wheelState.history.map(h => `
+            <li class="wheel-item-row wheel-hist-row">
+              ${h.poster ? `<img class="wheel-item-thumb" src="${esc(h.poster)}" alt="" loading="lazy">` : ''}
+              <button type="button" class="wheel-hist-open" data-wh-source="${esc(h.source || 'shiki')}" data-wh-id="${esc(h.openId)}" data-wh-media="${esc(h.mediaType || 'anime')}">
+                <span class="wheel-item-name">${esc(h.title)}</span>
+                <span class="wheel-hist-meta ${h.outcome === 'eliminated' ? 'is-elim' : ''}">${h.outcome === 'eliminated' ? 'Выбыл' : 'Победитель'} · ${esc(formatNotifTime(h.at))}</span>
+              </button>
+              <button type="button" class="wheel-item-del" data-wheel-hist-del="${esc(h.id)}" title="Удалить из истории" aria-label="Удалить">×</button>
+            </li>`).join('')
+        : '<li class="wheel-empty">История прокруток пока пуста. Покрутите колесо, и результаты сохранятся здесь и в вашем аккаунте.</li>';
+    } else {
+      $wheelItemsList.innerHTML = wheelState.items.length
+        ? wheelState.items.map((it, idx) => {
+            const col = WHEEL_PALETTE[idx % WHEEL_PALETTE.length];
+            return `
+              <li class="wheel-item-row" style="box-shadow: inset -4px 0 0 ${col}">
+                ${it.poster ? `<img class="wheel-item-thumb" src="${esc(it.poster)}" alt="" loading="lazy">` : ''}
+                <span class="wheel-item-name">${esc(it.title)}</span>
+                <button type="button" class="wheel-item-del" data-wheel-del="${esc(it.key)}" title="Убрать с колеса" aria-label="Убрать">×</button>
+              </li>`;
+          }).join('')
+        : '<li class="wheel-empty">Добавьте хотя бы 2 тайтла из вашего списка или через поиск выше.</li>';
+    }
   }
   drawWheel();
 }
@@ -5587,6 +5687,7 @@ function spinWheel() {
     const winner = getPointedWheelItem();
     if (winner && $wheelWinner) {
       if (wheelState.mode === 'elimination' && wheelState.items.length > 2) {
+        addWheelHistory({ ...winner, outcome: 'eliminated' });
         wheelState.items = saveWheelItems(wheelState.items.filter(x => x.key !== winner.key));
         renderWheelUI();
         $wheelWinner.innerHTML = `
@@ -5602,10 +5703,11 @@ function spinWheel() {
         const finalWinner = wheelState.mode === 'elimination' && wheelState.items.length === 2
           ? (wheelState.items.find(x => x.key !== winner.key) || winner)
           : winner;
+        addWheelHistory({ ...finalWinner, outcome: 'winner' });
         if (wheelState.mode === 'elimination' && wheelState.items.length === 2) {
           wheelState.items = saveWheelItems([finalWinner]);
-          renderWheelUI();
         }
+        renderWheelUI();
         $wheelWinner.innerHTML = `
           ${finalWinner.poster ? `<img src="${esc(finalWinner.poster)}" alt="${esc(finalWinner.title)}">` : ''}
           <span class="wheel-win-lbl">Победитель</span>
@@ -5690,8 +5792,8 @@ $wheelModal?.addEventListener('click', e => {
   const presetBtn = e.target.closest('[data-wheel-preset]');
   if (presetBtn) {
     const mode = presetBtn.dataset.wheelPreset;
-    const list = Object.values(userList).filter(it => mode === 'all' || it.listStatus === mode);
-    if (!list.length) { showToast('В выбранном списке пока пусто'); return; }
+    const list = getSectionEntries(state.media).filter(it => mode === 'all' || it.listStatus === mode);
+    if (!list.length) { showToast('В текущем разделе пока пусто'); return; }
     const added = addItemsToWheel(list);
     showToast(added ? `Добавлено на колесо: ${added}` : 'Эти тайтлы уже на колесе');
     return;
@@ -5736,11 +5838,55 @@ $wheelModal?.addEventListener('click', e => {
     if ($wheelWinner) $wheelWinner.hidden = true;
     return;
   }
+  const tabBtn = e.target.closest('[data-wheel-tab]');
+  if (tabBtn) {
+    wheelState.sideTab = tabBtn.dataset.wheelTab === 'history' ? 'history' : 'items';
+    renderWheelUI();
+    return;
+  }
+  if (e.target.closest('#wheel-hist-clear-btn')) {
+    clearWheelHistory();
+    renderWheelUI();
+    showToast('История колеса очищена');
+    return;
+  }
+  const histDelBtn = e.target.closest('[data-wheel-hist-del]');
+  if (histDelBtn) {
+    removeWheelHistoryItem(histDelBtn.dataset.wheelHistDel);
+    renderWheelUI();
+    return;
+  }
+  const histOpenBtn = e.target.closest('[data-wh-id]');
+  if (histOpenBtn && histOpenBtn.dataset.whId) {
+    closeWheelModal();
+    openModal(histOpenBtn.dataset.whSource || 'shiki', histOpenBtn.dataset.whId, true, { mediaType: histOpenBtn.dataset.whMedia || 'anime' });
+    return;
+  }
   const openWinBtn = e.target.closest('#wheel-open-winner');
   if (openWinBtn) {
     closeWheelModal();
     openModal(openWinBtn.dataset.wSource || 'shiki', openWinBtn.dataset.wId, true, { mediaType: openWinBtn.dataset.wMedia || 'anime' });
   }
+});
+
+$wheelToggleSide?.addEventListener('click', () => {
+  wheelState.sideHidden = !wheelState.sideHidden;
+  const layout = $wheelModal?.querySelector('.wheel-layout');
+  layout?.classList.toggle('is-side-hidden', wheelState.sideHidden);
+  $wheelToggleSide.textContent = wheelState.sideHidden ? 'Показать панель' : 'Скрыть панель';
+});
+
+$shareModal?.addEventListener('change', e => {
+  const t = e.target;
+  if (t?.id === 'share-opt-scores') shareModalState.showScores = t.checked;
+  else if (t?.id === 'share-opt-eps') shareModalState.showEps = t.checked;
+  else if (t?.id === 'share-opt-nodrop') shareModalState.hideDropped = t.checked;
+  else if (t?.id === 'share-opt-avatar') shareModalState.showAvatar = t.checked;
+  else if (t?.dataset?.shareExKey) {
+    if (t.checked) shareModalState.excluded.delete(t.dataset.shareExKey);
+    else shareModalState.excluded.add(t.dataset.shareExKey);
+  } else return;
+  refreshShareModalLink();
 });
 
 document.addEventListener('keydown', e => {

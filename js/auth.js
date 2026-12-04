@@ -1,10 +1,10 @@
-import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=76';
+import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=77';
 import {
   userList, mergeRemoteList, onListChange,
   userNotes, mergeRemoteNotes,
   userProfile, mergeRemoteProfile, onProfileChange,
-  resetLocalAccountData,
-} from './storage.js?v=76';
+  resetLocalAccountData, getCloudExtras, mergeRemoteExtras,
+} from './storage.js?v=77';
 
 const FB_VER = '11.0.2';
 const FB_BASE = `https://www.gstatic.com/firebasejs/${FB_VER}`;
@@ -102,16 +102,17 @@ function buildSafeCloudPayload() {
   const items = sanitizeForFirestore(userList);
   const notes = sanitizeForFirestore(userNotes);
   const profile = sanitizeForFirestore(userProfile);
+  const extras = sanitizeForFirestore(getCloudExtras());
   const email = currentUser?.email || '';
-  let payload = { items, notes, profile, email, updatedAt: Date.now() };
+  let payload = { items, notes, profile, ...extras, email, updatedAt: Date.now() };
   // Защита от лимита документа Firestore (1 МБ): если баннер/аватар переполняют документ — убираем тяжёлую картинку из облака
   if (JSON.stringify(payload).length > 860000 && profile.banner) {
     profile.banner = '';
-    payload = { items, notes, profile, email, updatedAt: Date.now() };
+    payload = { items, notes, profile, ...extras, email, updatedAt: Date.now() };
   }
   if (JSON.stringify(payload).length > 860000 && profile.avatar && profile.avatar.startsWith('data:')) {
     profile.avatar = '';
-    payload = { items, notes, profile, email, updatedAt: Date.now() };
+    payload = { items, notes, profile, ...extras, email, updatedAt: Date.now() };
   }
   return payload;
 }
@@ -141,6 +142,7 @@ async function pullAndMergeCloud(uid, attempt = 0) {
       if (data?.items) mergeRemoteList(data.items);
       if (data?.notes) mergeRemoteNotes(data.notes);
       if (data?.profile) mergeRemoteProfile(data.profile);
+      mergeRemoteExtras(data);
       if (changed && listUpdatedListener) listUpdatedListener();
     } else {
       // Новый чистый аккаунт — сохраняем пустой профиль, если до этого был другой аккаунт

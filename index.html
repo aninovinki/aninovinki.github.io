@@ -20,16 +20,16 @@
   <link rel="dns-prefetch" href="https://shikimori.one">
   <link rel="dns-prefetch" href="https://desu.shikimori.io">
   <link rel="dns-prefetch" href="https://www.gstatic.com">
-  <link rel="modulepreload" href="js/app.js?v=76">
-  <link rel="modulepreload" href="js/constants.js?v=76">
-  <link rel="modulepreload" href="js/utils.js?v=76">
-  <link rel="modulepreload" href="js/storage.js?v=76">
-  <link rel="modulepreload" href="js/api.js?v=76">
-  <link rel="modulepreload" href="js/ui.js?v=76">
-  <link rel="modulepreload" href="js/auth.js?v=76">
+  <link rel="modulepreload" href="js/app.js?v=77">
+  <link rel="modulepreload" href="js/constants.js?v=77">
+  <link rel="modulepreload" href="js/utils.js?v=77">
+  <link rel="modulepreload" href="js/storage.js?v=77">
+  <link rel="modulepreload" href="js/api.js?v=77">
+  <link rel="modulepreload" href="js/ui.js?v=77">
+  <link rel="modulepreload" href="js/auth.js?v=77">
   <script>try{var r=document.documentElement,t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')r.dataset.theme=t;var p=JSON.parse(localStorage.getItem('aninovinki_profile_v1')||'null');if(p){if(p.accent&&/^[a-z]{3,16}$/.test(p.accent)&&p.accent!=='indigo')r.dataset.accent=p.accent;if(p.density==='list'||p.density==='grid')r.dataset.density=p.density;}}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}body{opacity:0}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=76">
+  <link rel="stylesheet" href="css/styles.css?v=77">
   <noscript><style>body{opacity:1!important}</style></noscript>
 </head>
 <body>
@@ -114,7 +114,7 @@
           </span>
           <span class="btn-label" id="acc-label"></span>
         </button>
-        <script>(function(){var b=document.getElementById("account-btn"),l=document.getElementById("acc-label"),a=document.getElementById("acc-avatar");if(!b||!l)return;b.classList.add("is-auth-pending");try{var h=JSON.parse(localStorage.getItem("aninovinki_session_hint")||"null");if(h&&h.uid){var p=JSON.parse(localStorage.getItem("aninovinki_profile_v1")||"null")||{};l.textContent=String(p.nickname||h.displayName||"Профиль").slice(0,40);var av=p.avatar||h.photoURL||"";if(a&&typeof av==="string"&&/^(https:\/\/|data:image\/)/.test(av)){var im=document.createElement("img");im.src=av;im.alt="";a.textContent="";a.appendChild(im);}b.classList.remove("is-auth-pending");}}catch(e){}})();</script>
+        <script>(function(){var b=document.getElementById("account-btn"),l=document.getElementById("acc-label"),a=document.getElementById("acc-avatar");if(!b||!l)return;b.classList.add("is-auth-pending");try{var h=JSON.parse(localStorage.getItem("aninovinki_session_hint")||"null");if(h&&h.uid){var p=JSON.parse(localStorage.getItem("aninovinki_profile_v1")||"null")||{};l.textContent=String(p.nickname||h.displayName||"Профиль").slice(0,40);var av=p.avatar||h.photoURL||"";if(a&&typeof av==="string"&&/^(https:\/\/|data:image\/)/.test(av)){var im=document.createElement("img");im.src=av;im.alt="";var r=p.avatarRect;if(r&&r.fw>0&&r.fh>0){im.style.cssText="position:absolute;max-width:none;max-height:none;width:"+(100/r.fw).toFixed(3)+"%;height:"+(100/r.fh).toFixed(3)+"%;left:"+((-r.fx/r.fw)*100).toFixed(3)+"%;top:"+((-r.fy/r.fh)*100).toFixed(3)+"%;object-fit:fill";}else{im.style.objectPosition=(Number.isFinite(Number(p.avatarPosX))?p.avatarPosX:50)+"% "+(Number.isFinite(Number(p.avatarPosY))?p.avatarPosY:50)+"%";}a.textContent="";a.appendChild(im);}b.classList.remove("is-auth-pending");}}catch(e){}})();</script>
         <button class="icon-btn theme-toggle-btn" id="theme-toggle" type="button" aria-label="Переключить тему оформления" title="Сменить тему">
           <span class="theme-icon-svg" id="theme-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
@@ -326,9 +326,13 @@
   <!-- Баннер просмотра чужого расшаренного списка (#share=...) -->
   <section class="shared-banner" id="shared-banner" hidden>
     <div class="shared-banner-head">
-      <div>
-        <h3 id="shared-title">Список пользователя</h3>
-        <p class="heading-sub" id="shared-sub"></p>
+      <div class="shared-owner-row">
+        <div class="shared-avatar" id="shared-avatar" aria-hidden="true"></div>
+        <div class="shared-owner-info">
+          <h3 id="shared-title">Список пользователя</h3>
+          <p class="shared-bio" id="shared-bio" hidden></p>
+          <p class="heading-sub" id="shared-sub"></p>
+        </div>
       </div>
       <button class="btn-secondary" id="shared-exit" type="button">← К моему каталогу</button>
     </div>
@@ -709,6 +713,16 @@
       <button type="button" class="subtab" data-share-scope="current" aria-selected="true">Текущий раздел</button>
       <button type="button" class="subtab" data-share-scope="all" aria-selected="false">Вся коллекция</button>
     </div>
+    <div class="share-opts-grid" id="share-opts-grid">
+      <label class="share-opt"><input type="checkbox" id="share-opt-scores" checked> <span>Показывать оценки</span></label>
+      <label class="share-opt"><input type="checkbox" id="share-opt-eps" checked> <span>Показывать серии</span></label>
+      <label class="share-opt"><input type="checkbox" id="share-opt-nodrop"> <span>Скрыть «Брошено»</span></label>
+      <label class="share-opt"><input type="checkbox" id="share-opt-avatar" checked> <span>Показать аватар и био</span></label>
+    </div>
+    <details class="share-exclude-box" id="share-exclude-box">
+      <summary>Выбрать или исключить отдельные тайтлы</summary>
+      <div class="share-exclude-list" id="share-exclude-list"></div>
+    </details>
     <div class="share-link-row">
       <input type="text" id="share-link-input" readonly aria-label="Ссылка на вашу коллекцию">
       <button type="button" class="btn-primary" id="share-copy-btn">Скопировать</button>
@@ -875,7 +889,10 @@
         <h3 id="wheel-modal-title">Колесо выбора</h3>
         <p class="util-sub">Добавьте тайтлы из списка или поиска — колесо случайно выберет, что смотреть или читать</p>
       </div>
-      <button class="circle-btn" id="wheel-close" type="button" aria-label="Закрыть">×</button>
+      <div class="wheel-head-actions">
+        <button type="button" class="mini-pill-btn" id="wheel-toggle-side" title="Скрыть или показать боковую панель">Скрыть панель</button>
+        <button class="circle-btn" id="wheel-close" type="button" aria-label="Закрыть">×</button>
+      </div>
     </div>
     <div class="wheel-layout">
       <div class="wheel-stage-col">
@@ -920,7 +937,11 @@
           <button type="button" class="btn-secondary" id="wheel-search-btn">Найти</button>
         </div>
         <div class="wheel-search-results" id="wheel-search-results" hidden></div>
-        <div class="wheel-items-head" id="wheel-items-head">На колесе (0)</div>
+        <div class="wheel-list-tabs">
+          <button type="button" class="wheel-tab-btn is-active" id="wheel-tab-items" data-wheel-tab="items">На колесе (0)</button>
+          <button type="button" class="wheel-tab-btn" id="wheel-tab-history" data-wheel-tab="history">История (0)</button>
+          <button type="button" class="mini-pill-btn" id="wheel-hist-clear-btn" hidden>Очистить историю</button>
+        </div>
         <ul class="wheel-items-list" id="wheel-items-list"></ul>
       </div>
     </div>
@@ -946,6 +967,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=76"></script>
+<script type="module" src="js/app.js?v=77"></script>
 </body>
 </html>
