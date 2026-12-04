@@ -2044,6 +2044,7 @@ main {
 
 /* Header Account button */
 .acc-avatar {
+  position: relative;
   width: 22px;
   height: 22px;
   border-radius: 50%;
@@ -3064,6 +3065,7 @@ html[data-theme="light"] .profile-ambient-halo {
   align-items: center;
 }
 .profile-avatar-xl {
+  position: relative;
   width: 108px;
   height: 108px;
   border-radius: 50%;

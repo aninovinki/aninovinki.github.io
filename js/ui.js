@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=70';
+} from './constants.js?v=71';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=70';
-import { getListEntry, getUserNote, isCharSavedForTier } from './storage.js?v=70';
+} from './utils.js?v=71';
+import { getListEntry, getUserNote, isCharSavedForTier } from './storage.js?v=71';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -218,10 +218,19 @@ const ACCENT_THEMES = [
 
 export function renderAvatarInner(profile, user) {
   const av = safeImageUrl(profile?.avatar);
-  const px = Number.isFinite(Number(profile?.avatarPosX)) ? Number(profile.avatarPosX) : 50;
-  const py = Number.isFinite(Number(profile?.avatarPosY)) ? Number(profile.avatarPosY) : 50;
-  const zoom = Math.max(1, Math.min(3, Number(profile?.avatarZoom) || 1));
-  const posStyle = `object-position:${px}% ${py}%${zoom > 1 ? `;transform:scale(${zoom.toFixed(2)});transform-origin:${px}% ${py}%` : ''}`;
+  const rect = profile?.avatarRect;
+  let posStyle = '';
+  if (rect && rect.fw > 0 && rect.fh > 0) {
+    const wPct = (100 / rect.fw).toFixed(3);
+    const hPct = (100 / rect.fh).toFixed(3);
+    const leftPct = ((-rect.fx / rect.fw) * 100).toFixed(3);
+    const topPct = ((-rect.fy / rect.fh) * 100).toFixed(3);
+    posStyle = `position:absolute;max-width:none;max-height:none;width:${wPct}%;height:${hPct}%;left:${leftPct}%;top:${topPct}%;object-fit:fill`;
+  } else {
+    const px = Number.isFinite(Number(profile?.avatarPosX)) ? Number(profile.avatarPosX) : 50;
+    const py = Number.isFinite(Number(profile?.avatarPosY)) ? Number(profile.avatarPosY) : 50;
+    posStyle = `object-position:${px}% ${py}%`;
+  }
   if (av) return `<img src="${esc(av)}" alt="" style="${posStyle}">`;
   const userPhoto = safeImageUrl(user?.photoURL);
   if (userPhoto) return `<img src="${esc(userPhoto)}" alt="" style="${posStyle}">`;

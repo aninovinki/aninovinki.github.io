@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=70';
-import { esc, formatCountdown } from './utils.js?v=70';
+} from './constants.js?v=71';
+import { esc, formatCountdown } from './utils.js?v=71';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote,
@@ -15,23 +15,23 @@ import {
   TIER_IDS, getTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   getWheelItems, saveWheelItems,
-} from './storage.js?v=70';
+} from './storage.js?v=71';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=70';
+} from './api.js?v=71';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=70';
+} from './ui.js?v=71';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=70';
+} from './auth.js?v=71';
 
 // --- Состояние приложения ---
 const state = {
@@ -1877,17 +1877,21 @@ $cropApply.addEventListener('click', () => {
       setProfilePatch({ banner: croppedUrl, bannerPos: 50, showBanner: true });
       showToast('Область баннера сохранена!');
     } else {
-      setProfilePatch({ avatar: croppedUrl, avatarPosX: 50, avatarPosY: 50, avatarZoom: 1 });
+      setProfilePatch({ avatar: croppedUrl, avatarPosX: 50, avatarPosY: 50, avatarZoom: 1, avatarRect: null });
       showToast('Область аватара сохранена!');
     }
   } else {
-    // Запасной вариант для внешних URL без CORS — сохраняем и позицию, и приближение
+    // Точный расчёт области обрезки в долях исходного изображения (работает без CORS!)
     const maxX = Math.max(0, (dispW - cropState.frameW) / 2);
     const maxY = Math.max(0, (dispH - cropState.frameH) / 2);
     const normX = maxX > 0 ? cropState.offX / maxX : 0;
     const normY = maxY > 0 ? cropState.offY / maxY : 0;
     const px = maxX > 0 ? Math.round(((maxX - cropState.offX) / (2 * maxX)) * 100) : 50;
     const py = maxY > 0 ? Math.round(((maxY - cropState.offY) / (2 * maxY)) * 100) : 50;
+    const fx = Math.max(0, Math.min(1, sx / cropState.natW));
+    const fy = Math.max(0, Math.min(1, sy / cropState.natH));
+    const fw = Math.max(0.05, Math.min(1, sw / cropState.natW));
+    const fh = Math.max(0.05, Math.min(1, sh / cropState.natH));
     if (cropState.sourceToSave) {
       saveCropMeta(cropState.mode, {
         src: cropState.sourceToSave,
@@ -1900,7 +1904,12 @@ $cropApply.addEventListener('click', () => {
       setProfilePatch({ bannerPos: py });
       showToast('Положение баннера обновлено!');
     } else {
-      setProfilePatch({ avatarPosX: px, avatarPosY: py, avatarZoom: cropState.zoom });
+      setProfilePatch({
+        avatarPosX: px,
+        avatarPosY: py,
+        avatarZoom: cropState.zoom,
+        avatarRect: { fx, fy, fw, fh },
+      });
       showToast('Область аватара обновлена!');
     }
   }
@@ -2027,7 +2036,7 @@ function renderAuthModal() {
   });
   document.getElementById('pers-avatar-clear')?.addEventListener('click', () => {
     clearCropMeta('avatar');
-    setProfilePatch({ avatar: '', avatarPosX: 50, avatarPosY: 50, avatarZoom: 1 });
+    setProfilePatch({ avatar: '', avatarPosX: 50, avatarPosY: 50, avatarZoom: 1, avatarRect: null });
     updateAuthUI();
     showToast('Фото аватара удалено');
   });
@@ -3657,7 +3666,7 @@ $cBody.addEventListener('click', e => {
   if (!avBtn) return;
   const avUrl = avBtn.dataset.setCharAvatar;
   clearCropMeta('avatar');
-  setProfilePatch({ avatar: avUrl, avatarPosX: 50, avatarPosY: 50, avatarZoom: 1 });
+  setProfilePatch({ avatar: avUrl, avatarPosX: 50, avatarPosY: 50, avatarZoom: 1, avatarRect: null });
   updateAuthUI();
   openCropModal('avatar', avUrl, avUrl, null);
 });
