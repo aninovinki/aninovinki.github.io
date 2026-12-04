@@ -4,7 +4,7 @@ import {
 } from './constants.js?v=102';
 import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=102';
 import {
-  userList, importListFile, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
+  userList, exportListJSON, importListFile, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
@@ -3122,6 +3122,7 @@ function showLibImportStatus(text = '', style = '') {
 }
 
 const backupButton = document.getElementById('mylist-backup-btn');
+document.getElementById('mylist-export-btn').addEventListener('click', exportListJSON);
 const backupFile = document.getElementById('mylist-backup-file');
 backupButton.addEventListener('click', () => backupFile.click());
 backupFile.addEventListener('change', async () => {

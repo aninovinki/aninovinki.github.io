@@ -21,7 +21,7 @@
   <link rel="dns-prefetch" href="https://shikimori.one">
   <link rel="dns-prefetch" href="https://desu.shikimori.io">
   <link rel="dns-prefetch" href="https://www.gstatic.com">
-  <link rel="modulepreload" href="js/app.js?v=102">
+  <link rel="modulepreload" href="js/app.js?v=103">
   <link rel="modulepreload" href="js/constants.js?v=102">
   <link rel="modulepreload" href="js/utils.js?v=102">
   <link rel="modulepreload" href="js/storage.js?v=102">
@@ -296,6 +296,7 @@
   <section class="mylist-bar" id="mylist-bar" hidden>
     <div class="subtabs" id="list-subtabs" role="tablist" aria-label="Статусы просмотра"></div>
     <div class="mylist-io">
+      <button class="pill-btn" id="mylist-export-btn" type="button" title="Скачать все свои списки в одном JSON-файле">Скачать копию</button>
       <button class="pill-btn" id="mylist-backup-btn" type="button" title="Восстановить недостающие тайтлы из резервной копии JSON">Импорт из файла</button>
       <input id="mylist-backup-file" type="file" accept=".json,application/json" hidden>
       <button class="pill-btn" id="mylist-lib-btn" type="button" title="Импорт из AnimeLib, MangaLib и RanobeLib" aria-label="Импорт из Lib">
@@ -1070,6 +1071,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=102"></script>
+<script type="module" src="js/app.js?v=103"></script>
 </body>
 </html>
