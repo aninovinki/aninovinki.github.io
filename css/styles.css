@@ -4609,11 +4609,11 @@ html.theme-fading .view-switcher {
 }
 .util-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
 }
-.util-head > div {
+.util-head > div:first-child {
   flex: 1;
   min-width: 0;
 }
@@ -6503,12 +6503,43 @@ html[data-theme="light"] .personal-date-input {
   justify-content: center;
   gap: 12px;
 }
+.wheel-sheet .util-head {
+  padding: 12px 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+  backdrop-filter: blur(10px);
+}
+.wheel-sheet .util-head h3 {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  background: linear-gradient(95deg, #ffffff 10%, var(--accent) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+html[data-theme="light"] .wheel-sheet .util-head {
+  border-color: var(--border);
+  background: var(--surface);
+}
+html[data-theme="light"] .wheel-sheet .util-head h3 {
+  background: linear-gradient(95deg, var(--text) 15%, var(--accent) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
 .wheel-live-readout {
-  min-height: 28px;
-  max-width: 100%;
-  padding: 4px 14px;
-  font-size: 19px;
+  min-height: 36px;
+  max-width: min(560px, 92vw);
+  padding: 7px 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
+  font-size: 17px;
   font-weight: 800;
+  letter-spacing: -0.01em;
   color: var(--text);
   text-align: center;
   white-space: nowrap;
@@ -6592,59 +6623,74 @@ html[data-theme="light"] .personal-date-input {
   flex-wrap: wrap;
 }
 .wheel-spin-btn {
-  padding: 11px 24px;
+  padding: 12px 28px;
+  border-radius: 14px;
   font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  box-shadow: 0 8px 26px rgba(236, 72, 153, 0.25), 0 4px 14px rgba(124, 140, 255, 0.25);
+  transition: transform 0.16s, box-shadow 0.16s, filter 0.16s;
+}
+.wheel-spin-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
 }
 .wheel-dur-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 12px;
-  border-radius: 11px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
+  padding: 9px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--muted);
 }
 .wheel-dur-pill input {
-  width: 46px;
+  width: 44px;
   border: 0;
   background: transparent;
   color: var(--text);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 800;
   text-align: center;
 }
 .wheel-modes-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 .wheel-seg {
   display: inline-flex;
-  padding: 3px;
-  border-radius: 11px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  gap: 3px;
+  padding: 4px;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  gap: 4px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 .wheel-seg-btn {
-  padding: 6px 12px;
+  padding: 7px 14px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   color: var(--muted);
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background 0.16s, color 0.16s, transform 0.14s;
+}
+.wheel-seg-btn:hover:not(.is-active) {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
 }
 .wheel-seg-btn.is-active {
-  background: var(--accent);
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
   color: #fff;
+  box-shadow: 0 4px 14px rgba(124, 140, 255, 0.28);
 }
 .wheel-win-lbl.is-elim {
   color: #f87171;
@@ -6658,7 +6704,15 @@ html[data-theme="light"] .personal-date-input {
 .wheel-presets {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
+}
+.wheel-presets .mini-pill-btn {
+  height: auto;
+  min-height: 36px;
+  padding: 7px 13px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 700;
 }
 .wheel-search-row {
   display: flex;
@@ -6666,14 +6720,24 @@ html[data-theme="light"] .personal-date-input {
 }
 .wheel-search-results {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 6px;
-  max-height: 170px;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 8px;
+  max-height: 220px;
   overflow-y: auto;
-  padding: 8px;
-  border-radius: 12px;
+  padding: 10px;
+  border-radius: 14px;
   border: 1px solid var(--border);
   background: var(--surface-2);
+}
+.wheel-search-results .tl-char-pick {
+  padding: 7px 10px;
+  gap: 10px;
+  font-size: 13.5px;
+}
+.wheel-search-results .tl-char-pick img {
+  width: 40px;
+  height: 56px;
+  border-radius: 7px;
 }
 .wheel-items-head {
   font-size: 13px;
@@ -6693,12 +6757,13 @@ html[data-theme="light"] .personal-date-input {
 .wheel-item-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: 10px;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--surface-2);
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
 }
 .wheel-item-dot {
   width: 10px;
@@ -6707,10 +6772,10 @@ html[data-theme="light"] .personal-date-input {
   flex-shrink: 0;
 }
 .wheel-item-thumb {
-  width: 26px;
-  height: 36px;
+  width: 42px;
+  height: 58px;
   object-fit: cover;
-  border-radius: 5px;
+  border-radius: 7px;
   flex-shrink: 0;
   background: var(--surface);
 }
@@ -6737,8 +6802,22 @@ html[data-theme="light"] .personal-date-input {
 .wheel-head-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
+}
+#wheel-toggle-side {
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+}
+#wheel-toggle-side:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .wheel-layout.is-side-hidden {
   grid-template-columns: 1fr;
