@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=66';
+} from './constants.js?v=67';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=66';
-import { getListEntry, getUserNote, isCharSavedForTier } from './storage.js?v=66';
+} from './utils.js?v=67';
+import { getListEntry, getUserNote, isCharSavedForTier } from './storage.js?v=67';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -667,13 +667,14 @@ const WATCH_PROVIDERS = [
 
 const MANGA_PROVIDERS = [
   { name: 'MangaLib', url: q => `https://mangalib.me/ru/catalog?q=${q}`, badge: 'Читалка' },
-  { name: 'Remanga', url: q => `https://remanga.org/manga?search=${q}`, badge: 'Каталог' },
-  { name: 'ReadManga', url: q => `https://readmanga.live/search?q=${q}`, badge: 'Переводы' },
+  { name: 'Remanga', url: q => `https://remanga.org/search?field=titles&query=${q}`, badge: 'Каталог' },
+  { name: 'MangaPoisk', url: q => `https://mangapoisk.ru/search?q=${q}`, badge: 'Переводы' },
 ];
 
 const RANOBE_PROVIDERS = [
   { name: 'RanobeLib', url: q => `https://ranobelib.me/ru/catalog?q=${q}`, badge: 'Читалка' },
-  { name: 'RuRanobe', url: q => `https://ruranobe.ru/search?q=${q}`, badge: 'Переводы' },
+  { name: 'RuRanobe', url: q => `https://ruranobe.ru/projects?query=${q}`, badge: 'Переводы' },
+  { name: 'Rulate', url: q => `https://tl.rulate.ru/search?t=${q}`, badge: 'Главы' },
 ];
 
 function renderWatchBoxHTML(d, mediaType, isRead) {

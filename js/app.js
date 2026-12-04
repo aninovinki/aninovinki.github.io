@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=66';
-import { esc, formatCountdown } from './utils.js?v=66';
+} from './constants.js?v=67';
+import { esc, formatCountdown } from './utils.js?v=67';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote,
@@ -13,24 +13,25 @@ import {
   getNotifState, saveNotifState, getUnreadNotifCount, markAllNotifsRead,
   markNotifRead, clearAllNotifs, toggleEntryNotify,
   TIER_IDS, getTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
-  addCustomTier, removeCustomTier,
-} from './storage.js?v=66';
+  addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
+  getWheelItems, saveWheelItems,
+} from './storage.js?v=67';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=66';
+} from './api.js?v=67';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=66';
+} from './ui.js?v=67';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=66';
+} from './auth.js?v=67';
 
 // --- Состояние приложения ---
 const state = {
@@ -1062,6 +1063,7 @@ function isAnyModalOpen() {
   return Boolean(
     !$modal.hidden || !$authModal.hidden || !$cropModal.hidden || !$historyModal.hidden
     || ($notifModal && !$notifModal.hidden)
+    || ($wheelModal && !$wheelModal.hidden)
     || ($sideDrawer && !$sideDrawer.hidden)
     || ($shikiModal && !$shikiModal.hidden)
     || ($shareModal && !$shareModal.hidden)
@@ -1757,8 +1759,9 @@ function openCropModal(mode, imgSrc, sourceToSave = null, initialView = null) {
   };
 
   const probe = new Image();
-  if (/^https?:\/\//i.test(imgSrc)) probe.crossOrigin = 'anonymous';
-  probe.onload = () => initLoaded(probe, true);
+  const skipCorsProbe = /shikimori\.(io|one)/i.test(imgSrc);
+  if (/^https?:\/\//i.test(imgSrc) && !skipCorsProbe) probe.crossOrigin = 'anonymous';
+  probe.onload = () => initLoaded(probe, !skipCorsProbe);
   probe.onerror = () => {
     if (probe.crossOrigin) {
       const fallbackImg = new Image();
@@ -3820,6 +3823,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if ($quickStatusPop && !$quickStatusPop.hidden) return closeQuickStatusPop();
     if ($confirmModal && !$confirmModal.hidden) return closeConfirmDialog();
+    if ($wheelModal && !$wheelModal.hidden) return closeWheelModal();
     if ($notifModal && !$notifModal.hidden) return closeNotifModal();
     if ($onboardModal && !$onboardModal.hidden) return closeOnboardModal();
     if ($tcopyModal && !$tcopyModal.hidden) return closeTitleCopyModal();
@@ -4575,8 +4579,10 @@ function renderNotifModal() {
               <img class="notif-poster" src="${esc(it.poster || '')}" alt="" loading="lazy">
               <span class="notif-info">
                 <span class="notif-item-title">${esc(it.title)}</span>
-                <span class="notif-item-ep">Вышла <strong>${esc(String(it.ep))}</strong> серия${it.totalEp ? ` из ${esc(String(it.totalEp))}` : ''}</span>
-                <span class="notif-item-time">${esc(formatNotifTime(it.at))}</span>
+                <span class="notif-item-meta">
+                  <span class="notif-item-ep-pill">Вышла ${esc(String(it.ep))} серия${it.totalEp ? ` из ${esc(String(it.totalEp))}` : ''}</span>
+                  <span class="notif-item-time">${esc(formatNotifTime(it.at))}</span>
+                </span>
               </span>
               ${!it.read ? '<span class="notif-dot" aria-label="Непрочитано"></span>' : ''}
             </button>
@@ -4761,6 +4767,7 @@ $notifReadBtn?.addEventListener('click', () => {
   markAllNotifsRead();
   updateNotifBadge();
   renderNotifModal();
+  showToast('Все уведомления отмечены прочитанными');
 });
 $notifClearBtn?.addEventListener('click', () => {
   clearAllNotifs();
@@ -4793,6 +4800,7 @@ const tierState = {
   syncingListChars: false,
   scannedTitleKeys: new Set(),
   showAddTier: false,
+  showNewList: false,
 };
 let tierCharCtrl = null;
 
@@ -4890,7 +4898,25 @@ function renderTierListView() {
     if (!placedSet.has(k)) poolItems.push(v);
   }
 
-  const toolbarHtml = `
+  const listsBarHtml = `
+    <div class="tl-lists-bar">
+      <div class="tl-lists-pills">
+        ${(tl.allLists || []).map(l => `
+          <div class="tl-list-chip ${l.id === tl.activeListId ? 'is-active' : ''}">
+            <button type="button" class="tl-list-pick" data-tl-switch-list="${esc(l.id)}">${esc(l.name)}</button>
+            ${(tl.allLists?.length || 1) > 1 ? `<button type="button" class="tl-list-del" data-tl-del-list="${esc(l.id)}" title="Удалить тир-лист" aria-label="Удалить тир-лист">×</button>` : ''}
+          </div>
+        `).join('')}
+        <button type="button" class="mini-pill-btn ${tierState.showNewList ? 'is-active' : ''}" data-tl-toggle-new-list="1">+ Новый тир-лист</button>
+      </div>
+      ${tierState.showNewList ? `
+        <div class="tl-add-tier-bar">
+          <input type="text" class="tl-new-tier-name" id="tl-new-list-name" maxlength="40" placeholder="Название нового тир-листа (например: Топ исекаев)…">
+          <button type="button" class="btn-primary" id="tl-create-list-btn">Создать тир-лист</button>
+        </div>` : ''}
+    </div>`;
+
+  const toolbarHtml = listsBarHtml + `
     <div class="tl-toolbar">
       <div class="tl-mode-tabs" role="tablist" aria-label="Режим тир-листа">
         <button type="button" class="tl-mode-btn ${kind === 'titles' ? 'is-active' : ''}" data-tl-mode="titles">Тайтлы</button>
@@ -5005,6 +5031,42 @@ $tierlistWrap?.addEventListener('click', e => {
     renderTierListView();
     return;
   }
+  if (e.target.closest('[data-tl-toggle-new-list]')) {
+    tierState.showNewList = !tierState.showNewList;
+    renderTierListView();
+    if (tierState.showNewList) document.getElementById('tl-new-list-name')?.focus();
+    return;
+  }
+  if (e.target.closest('#tl-create-list-btn')) {
+    const nameEl = document.getElementById('tl-new-list-name');
+    const name = (nameEl?.value || '').trim();
+    if (!name) {
+      showToast('Введите название тир-листа');
+      nameEl?.focus();
+      return;
+    }
+    createNewTierList(name);
+    tierState.showNewList = false;
+    renderListSubtabs();
+    renderTierListView();
+    showToast(`Создан тир-лист «${name}»`);
+    return;
+  }
+  const switchListBtn = e.target.closest('[data-tl-switch-list]');
+  if (switchListBtn) {
+    switchTierList(switchListBtn.dataset.tlSwitchList);
+    renderListSubtabs();
+    renderTierListView();
+    return;
+  }
+  const delListBtn = e.target.closest('[data-tl-del-list]');
+  if (delListBtn) {
+    deleteCustomTierList(delListBtn.dataset.tlDelList);
+    renderListSubtabs();
+    renderTierListView();
+    showToast('Тир-лист удалён');
+    return;
+  }
   if (e.target.closest('[data-tl-toggle-add]')) {
     tierState.showAddTier = !tierState.showAddTier;
     renderTierListView();
@@ -5087,6 +5149,9 @@ $tierlistWrap?.addEventListener('keydown', e => {
   } else if (e.key === 'Enter' && e.target?.id === 'tl-new-tier-name') {
     e.preventDefault();
     document.getElementById('tl-create-tier-btn')?.click();
+  } else if (e.key === 'Enter' && e.target?.id === 'tl-new-list-name') {
+    e.preventDefault();
+    document.getElementById('tl-create-list-btn')?.click();
   }
 });
 
@@ -5129,6 +5194,259 @@ $tierlistWrap?.addEventListener('drop', e => {
   tierState.dragKey = null;
   renderListSubtabs();
   renderTierListView();
+});
+
+// --- Колесо фортуны для случайного выбора тайтла ---
+const $wheelBtn = document.getElementById('wheel-btn');
+const $wheelModal = document.getElementById('wheel-modal');
+const $wheelClose = document.getElementById('wheel-close');
+const $wheelCanvas = document.getElementById('wheel-canvas');
+const $wheelSpinBtn = document.getElementById('wheel-spin-btn');
+const $wheelWinner = document.getElementById('wheel-winner');
+const $wheelClearBtn = document.getElementById('wheel-clear-btn');
+const $wheelSearchInput = document.getElementById('wheel-search-input');
+const $wheelSearchBtn = document.getElementById('wheel-search-btn');
+const $wheelSearchResults = document.getElementById('wheel-search-results');
+const $wheelItemsHead = document.getElementById('wheel-items-head');
+const $wheelItemsList = document.getElementById('wheel-items-list');
+
+const WHEEL_COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ef4444', '#14b8a6'];
+const wheelState = {
+  items: getWheelItems(),
+  angle: 0,
+  spinning: false,
+  searchResults: [],
+};
+
+function drawWheel() {
+  if (!$wheelCanvas) return;
+  const ctx = $wheelCanvas.getContext('2d');
+  const w = $wheelCanvas.width;
+  const h = $wheelCanvas.height;
+  const cx = w / 2;
+  const cy = h / 2;
+  const r = Math.min(cx, cy) - 8;
+  ctx.clearRect(0, 0, w, h);
+
+  const items = wheelState.items;
+  if (!items.length) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(124, 140, 255, 0.14)';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(124, 140, 255, 0.45)';
+    ctx.stroke();
+    ctx.fillStyle = '#9aa4bf';
+    ctx.font = '600 14px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Добавьте тайтлы →', cx, cy);
+    return;
+  }
+
+  const slice = (Math.PI * 2) / items.length;
+  for (let i = 0; i < items.length; i++) {
+    const start = wheelState.angle + i * slice;
+    const end = start + slice;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, start, end);
+    ctx.closePath();
+    ctx.fillStyle = WHEEL_COLORS[i % WHEEL_COLORS.length];
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(11, 13, 19, 0.7)';
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(start + slice / 2);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = items.length > 12 ? '700 11px system-ui, sans-serif' : '700 12.5px system-ui, sans-serif';
+    const rawTitle = items[i].title || '';
+    const label = rawTitle.length > 18 ? `${rawTitle.slice(0, 17)}…` : rawTitle;
+    ctx.fillText(label, r - 14, 0);
+    ctx.restore();
+  }
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+  ctx.fillStyle = '#0f1320';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+}
+
+function renderWheelUI() {
+  if ($wheelItemsHead) $wheelItemsHead.textContent = `На колесе (${wheelState.items.length})`;
+  if ($wheelSpinBtn) $wheelSpinBtn.disabled = wheelState.spinning || wheelState.items.length < 2;
+  if ($wheelItemsList) {
+    $wheelItemsList.innerHTML = wheelState.items.length
+      ? wheelState.items.map((it, idx) => `
+          <li class="wheel-item-row">
+            <span class="wheel-item-dot" style="background:${WHEEL_COLORS[idx % WHEEL_COLORS.length]}"></span>
+            <span class="wheel-item-name">${esc(it.title)}</span>
+            <button type="button" class="wheel-item-del" data-wheel-del="${esc(it.key)}" title="Убрать с колеса" aria-label="Убрать">×</button>
+          </li>`).join('')
+      : '<li class="wheel-empty">Добавьте хотя бы 2 тайтла из вашего списка или поиска выше.</li>';
+  }
+  drawWheel();
+}
+
+function addItemsToWheel(entries) {
+  const existing = new Map(wheelState.items.map(x => [x.key, x]));
+  let added = 0;
+  for (const e of entries) {
+    if (!e?.key || existing.has(e.key)) continue;
+    if (existing.size >= 32) break;
+    existing.set(e.key, {
+      key: e.key,
+      source: e.shikiId ? 'shiki' : (e.source || 'shiki'),
+      id: String(e.shikiId || e.malId || e.id),
+      mediaType: e.mediaType || 'anime',
+      title: e.titleRu || e.title || 'Без названия',
+      poster: e.poster || '',
+    });
+    added += 1;
+  }
+  wheelState.items = saveWheelItems([...existing.values()]);
+  renderWheelUI();
+  return added;
+}
+
+function spinWheel() {
+  if (wheelState.spinning || wheelState.items.length < 2) return;
+  wheelState.spinning = true;
+  if ($wheelWinner) $wheelWinner.hidden = true;
+  if ($wheelSpinBtn) $wheelSpinBtn.disabled = true;
+
+  const startAngle = wheelState.angle;
+  const extraSpins = (5 + Math.random() * 4) * Math.PI * 2;
+  const targetAngle = startAngle + extraSpins;
+  const dur = 4000;
+  const t0 = performance.now();
+
+  const tick = now => {
+    const p = Math.min(1, (now - t0) / dur);
+    const ease = 1 - Math.pow(1 - p, 3);
+    wheelState.angle = startAngle + (targetAngle - startAngle) * ease;
+    drawWheel();
+    if (p < 1) {
+      requestAnimationFrame(tick);
+      return;
+    }
+    wheelState.spinning = false;
+    if ($wheelSpinBtn) $wheelSpinBtn.disabled = false;
+    // Указатель сверху (-PI/2)
+    const slice = (Math.PI * 2) / wheelState.items.length;
+    const pointerAngle = (-Math.PI / 2 - wheelState.angle) % (Math.PI * 2);
+    const norm = pointerAngle < 0 ? pointerAngle + Math.PI * 2 : pointerAngle;
+    const winIdx = Math.floor(norm / slice) % wheelState.items.length;
+    const winner = wheelState.items[winIdx];
+    if (winner && $wheelWinner) {
+      $wheelWinner.innerHTML = `
+        <img src="${esc(winner.poster)}" alt="${esc(winner.title)}">
+        <div class="wheel-win-info">
+          <span class="wheel-win-lbl">Выпало на колесе:</span>
+          <strong>${esc(winner.title)}</strong>
+        </div>
+        <button type="button" class="btn-primary" id="wheel-open-winner" data-w-source="${esc(winner.source)}" data-w-id="${esc(winner.id)}" data-w-media="${esc(winner.mediaType)}">Открыть</button>`;
+      $wheelWinner.hidden = false;
+    }
+  };
+  requestAnimationFrame(tick);
+}
+
+async function runWheelSearch() {
+  const q = ($wheelSearchInput?.value || '').trim();
+  if (!q || !$wheelSearchResults) return;
+  $wheelSearchResults.hidden = false;
+  $wheelSearchResults.innerHTML = '<div class="tl-char-hint">Ищем тайтлы…</div>';
+  try {
+    const res = await fetchCatalogPage({ media: state.media, source: 'shiki', view: 'top', page: 1, search: q, sort: 'default' });
+    wheelState.searchResults = (res.items || []).slice(0, 12);
+    if (!wheelState.searchResults.length) {
+      $wheelSearchResults.innerHTML = '<div class="tl-char-hint">Ничего не найдено</div>';
+      return;
+    }
+    $wheelSearchResults.innerHTML = wheelState.searchResults.map(it => {
+      const added = wheelState.items.some(w => w.key === it.key);
+      return `
+        <button type="button" class="tl-char-pick ${added ? 'is-added' : ''}" data-wheel-add-res="${esc(it.key)}">
+          <img src="${esc(it.poster)}" alt="${esc(it.title)}" loading="lazy">
+          <span>${esc(it.title)}</span>
+          <span class="tl-char-badge">${added ? '✓' : '+'}</span>
+        </button>`;
+    }).join('');
+  } catch {
+    $wheelSearchResults.innerHTML = '<div class="tl-char-hint">Ошибка поиска</div>';
+  }
+}
+
+function openWheelModal() {
+  if (!$wheelModal) return;
+  wheelState.items = getWheelItems();
+  if ($wheelWinner) $wheelWinner.hidden = true;
+  renderWheelUI();
+  $wheelModal.hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+
+function closeWheelModal() {
+  if (!$wheelModal) return;
+  $wheelModal.hidden = true;
+  if (!isAnyModalOpen()) document.body.style.overflow = '';
+}
+
+$wheelBtn?.addEventListener('click', openWheelModal);
+$wheelClose?.addEventListener('click', closeWheelModal);
+$wheelModal?.addEventListener('click', e => { if (e.target === $wheelModal) closeWheelModal(); });
+$wheelSpinBtn?.addEventListener('click', spinWheel);
+$wheelClearBtn?.addEventListener('click', () => {
+  wheelState.items = saveWheelItems([]);
+  if ($wheelWinner) $wheelWinner.hidden = true;
+  renderWheelUI();
+});
+$wheelSearchBtn?.addEventListener('click', runWheelSearch);
+$wheelSearchInput?.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); runWheelSearch(); }
+});
+$wheelModal?.addEventListener('click', e => {
+  const presetBtn = e.target.closest('[data-wheel-preset]');
+  if (presetBtn) {
+    const mode = presetBtn.dataset.wheelPreset;
+    const list = Object.values(userList).filter(it => mode === 'all' || it.listStatus === mode);
+    if (!list.length) { showToast('В выбранном списке пока пусто'); return; }
+    const added = addItemsToWheel(list);
+    showToast(added ? `Добавлено на колесо: ${added}` : 'Эти тайтлы уже на колесе');
+    return;
+  }
+  const addResBtn = e.target.closest('[data-wheel-add-res]');
+  if (addResBtn) {
+    const item = wheelState.searchResults.find(x => x.key === addResBtn.dataset.wheelAddRes);
+    if (item) {
+      addItemsToWheel([item]);
+      addResBtn.classList.add('is-added');
+      const b = addResBtn.querySelector('.tl-char-badge');
+      if (b) b.textContent = '✓';
+    }
+    return;
+  }
+  const delBtn = e.target.closest('[data-wheel-del]');
+  if (delBtn) {
+    wheelState.items = saveWheelItems(wheelState.items.filter(x => x.key !== delBtn.dataset.wheelDel));
+    renderWheelUI();
+    return;
+  }
+  const openWinBtn = e.target.closest('#wheel-open-winner');
+  if (openWinBtn) {
+    closeWheelModal();
+    openModal(openWinBtn.dataset.wSource || 'shiki', openWinBtn.dataset.wId, true, { mediaType: openWinBtn.dataset.wMedia || 'anime' });
+  }
 });
 
 // --- Старт ---

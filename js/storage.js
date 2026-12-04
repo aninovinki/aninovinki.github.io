@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP } from './constants.js?v=66';
-import { safeImageUrl } from './utils.js?v=66';
+import { LIST_STATUS_MAP } from './constants.js?v=67';
+import { safeImageUrl } from './utils.js?v=67';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -676,7 +676,19 @@ function normalizeTierBuckets(raw, defs = DEFAULT_TIERS) {
   return out;
 }
 
-export function getTierList() {
+function normalizeOneTierList(raw, fallbackId = 'default', fallbackName = 'Основной тир-лист') {
+  const titleTiers = normalizeTierDefs(raw?.tierDefs?.titles);
+  const charTiers = normalizeTierDefs(raw?.tierDefs?.characters);
+  return {
+    id: typeof raw?.id === 'string' && raw.id ? raw.id : fallbackId,
+    name: String(raw?.name || fallbackName).slice(0, 40),
+    tierDefs: { titles: titleTiers, characters: charTiers },
+    titles: normalizeTierBuckets(raw?.titles, titleTiers),
+    characters: normalizeTierBuckets(raw?.characters, charTiers),
+  };
+}
+
+function readTierStore() {
   const raw = readJSON(TIERLIST_KEY, null);
   const savedChars = {};
   if (raw?.savedChars && typeof raw.savedChars === 'object') {
@@ -684,27 +696,89 @@ export function getTierList() {
       if (isSafeKey(k) && v && v.id && v.name) savedChars[k] = v;
     }
   }
-  const titleTiers = normalizeTierDefs(raw?.tierDefs?.titles);
-  const charTiers = normalizeTierDefs(raw?.tierDefs?.characters);
+  const dismissedChars = Array.isArray(raw?.dismissedChars) ? raw.dismissedChars.filter(k => typeof k === 'string') : [];
+  let lists = [];
+  if (Array.isArray(raw?.lists) && raw.lists.length) {
+    lists = raw.lists.map((l, idx) => normalizeOneTierList(l, `tl_${idx}`, `Тир-лист ${idx + 1}`));
+  } else {
+    lists = [normalizeOneTierList(raw, 'default', 'Основной тир-лист')];
+  }
+  const activeListId = lists.some(l => l.id === raw?.activeListId) ? raw.activeListId : lists[0].id;
+  return { lists, activeListId, savedChars, dismissedChars };
+}
+
+function writeTierStore(store) {
+  writeJSON(TIERLIST_KEY, {
+    lists: store.lists.map(l => normalizeOneTierList(l, l.id, l.name)),
+    activeListId: store.activeListId,
+    savedChars: store.savedChars || {},
+    dismissedChars: Array.isArray(store.dismissedChars) ? store.dismissedChars.slice(-300) : [],
+  });
+}
+
+export function getTierList() {
+  const store = readTierStore();
+  const active = store.lists.find(l => l.id === store.activeListId) || store.lists[0];
   return {
-    tierDefs: { titles: titleTiers, characters: charTiers },
-    titles: normalizeTierBuckets(raw?.titles, titleTiers),
-    characters: normalizeTierBuckets(raw?.characters, charTiers),
-    savedChars,
-    dismissedChars: Array.isArray(raw?.dismissedChars) ? raw.dismissedChars.filter(k => typeof k === 'string') : [],
+    id: active.id,
+    name: active.name,
+    tierDefs: active.tierDefs,
+    titles: active.titles,
+    characters: active.characters,
+    savedChars: store.savedChars,
+    dismissedChars: store.dismissedChars,
+    allLists: store.lists.map(l => ({ id: l.id, name: l.name })),
+    activeListId: store.activeListId,
   };
 }
 
 export function saveTierList(tl) {
-  const titleTiers = normalizeTierDefs(tl?.tierDefs?.titles);
-  const charTiers = normalizeTierDefs(tl?.tierDefs?.characters);
-  writeJSON(TIERLIST_KEY, {
-    tierDefs: { titles: titleTiers, characters: charTiers },
-    titles: normalizeTierBuckets(tl?.titles, titleTiers),
-    characters: normalizeTierBuckets(tl?.characters, charTiers),
-    savedChars: tl?.savedChars || {},
-    dismissedChars: Array.isArray(tl?.dismissedChars) ? tl.dismissedChars.slice(-300) : [],
-  });
+  const store = readTierStore();
+  const targetId = tl?.id || store.activeListId;
+  const idx = store.lists.findIndex(l => l.id === targetId);
+  if (idx >= 0) {
+    store.lists[idx] = normalizeOneTierList({
+      id: targetId,
+      name: tl?.name || store.lists[idx].name,
+      tierDefs: tl?.tierDefs || store.lists[idx].tierDefs,
+      titles: tl?.titles || store.lists[idx].titles,
+      characters: tl?.characters || store.lists[idx].characters,
+    });
+  }
+  if (tl?.savedChars) store.savedChars = tl.savedChars;
+  if (tl?.dismissedChars) store.dismissedChars = tl.dismissedChars;
+  writeTierStore(store);
+}
+
+export function createNewTierList(name) {
+  const clean = String(name || '').trim().slice(0, 40);
+  if (!clean) return getTierList();
+  const store = readTierStore();
+  const id = `tl_${Date.now().toString(36)}`;
+  store.lists.push(normalizeOneTierList({ id, name: clean }, id, clean));
+  store.activeListId = id;
+  writeTierStore(store);
+  return getTierList();
+}
+
+export function switchTierList(listId) {
+  const store = readTierStore();
+  if (store.lists.some(l => l.id === listId)) {
+    store.activeListId = listId;
+    writeTierStore(store);
+  }
+  return getTierList();
+}
+
+export function deleteCustomTierList(listId) {
+  const store = readTierStore();
+  if (store.lists.length <= 1) return getTierList();
+  store.lists = store.lists.filter(l => l.id !== listId);
+  if (!store.lists.some(l => l.id === store.activeListId)) {
+    store.activeListId = store.lists[0].id;
+  }
+  writeTierStore(store);
+  return getTierList();
 }
 
 export function setTierPlacement(kind, itemKey, targetTier, insertBeforeKey = null) {
@@ -816,4 +890,18 @@ export function addCharsBatchForTier(chars) {
   }
   if (changed) saveTierList(tl);
   return changed ? 1 : 0;
+}
+
+// --- Рандомное колесо выбора тайтла ---
+const WHEEL_KEY = 'aninovinki_wheel_v1';
+
+export function getWheelItems() {
+  const arr = readJSON(WHEEL_KEY, []);
+  return Array.isArray(arr) ? arr.filter(x => x && x.key && x.title) : [];
+}
+
+export function saveWheelItems(items) {
+  const clean = Array.isArray(items) ? items.slice(0, 32) : [];
+  writeJSON(WHEEL_KEY, clean);
+  return clean;
 }

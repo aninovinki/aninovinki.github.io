@@ -20,16 +20,16 @@
   <link rel="dns-prefetch" href="https://shikimori.one">
   <link rel="dns-prefetch" href="https://desu.shikimori.io">
   <link rel="dns-prefetch" href="https://www.gstatic.com">
-  <link rel="modulepreload" href="js/app.js?v=66">
-  <link rel="modulepreload" href="js/constants.js?v=66">
-  <link rel="modulepreload" href="js/utils.js?v=66">
-  <link rel="modulepreload" href="js/storage.js?v=66">
-  <link rel="modulepreload" href="js/api.js?v=66">
-  <link rel="modulepreload" href="js/ui.js?v=66">
-  <link rel="modulepreload" href="js/auth.js?v=66">
+  <link rel="modulepreload" href="js/app.js?v=67">
+  <link rel="modulepreload" href="js/constants.js?v=67">
+  <link rel="modulepreload" href="js/utils.js?v=67">
+  <link rel="modulepreload" href="js/storage.js?v=67">
+  <link rel="modulepreload" href="js/api.js?v=67">
+  <link rel="modulepreload" href="js/ui.js?v=67">
+  <link rel="modulepreload" href="js/auth.js?v=67">
   <script>try{var r=document.documentElement,t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')r.dataset.theme=t;var p=JSON.parse(localStorage.getItem('aninovinki_profile_v1')||'null');if(p){if(p.accent&&/^[a-z]{3,16}$/.test(p.accent)&&p.accent!=='indigo')r.dataset.accent=p.accent;if(p.density==='list'||p.density==='grid')r.dataset.density=p.density;}}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}body{opacity:0}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=66">
+  <link rel="stylesheet" href="css/styles.css?v=67">
   <noscript><style>body{opacity:1!important}</style></noscript>
 </head>
 <body>
@@ -92,6 +92,12 @@
               <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
               <path d="M3 3v5h5"></path>
               <path d="M12 7v5l3 2"></path>
+            </svg>
+          </button>
+          <button class="icon-btn wheel-icon-btn" id="wheel-btn" type="button" title="Колесо выбора тайтла" aria-label="Колесо выбора">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"></path>
             </svg>
           </button>
         </div>
@@ -837,11 +843,47 @@
       <button type="button" class="mini-pill-btn" id="notif-browser-btn">🔔 Уведомления браузера: Выкл</button>
       <div class="notif-toolbar-right">
         <button type="button" class="mini-pill-btn" id="notif-check-btn">Проверить сейчас</button>
-        <button type="button" class="mini-pill-btn" id="notif-read-btn" hidden>Прочитать все</button>
+        <button type="button" class="mini-pill-btn notif-read-all-btn" id="notif-read-btn" hidden>✓ Прочитать все</button>
         <button type="button" class="mini-pill-btn" id="notif-clear-btn" hidden>Очистить</button>
       </div>
     </div>
     <div class="notif-body" id="notif-body"></div>
+  </div>
+</div>
+
+<!-- Колесо фортуны для случайного выбора тайтла -->
+<div class="modal util-modal wheel-modal" id="wheel-modal" hidden>
+  <div class="util-sheet wheel-sheet" role="dialog" aria-modal="true" aria-labelledby="wheel-modal-title">
+    <div class="util-head">
+      <div>
+        <h3 id="wheel-modal-title">Колесо выбора</h3>
+        <p class="util-sub">Добавьте тайтлы из списка или поиска — колесо случайно выберет, что смотреть или читать</p>
+      </div>
+      <button class="circle-btn" id="wheel-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="wheel-layout">
+      <div class="wheel-stage-col">
+        <div class="wheel-pointer" aria-hidden="true">▼</div>
+        <canvas class="wheel-canvas" id="wheel-canvas" width="320" height="320"></canvas>
+        <button type="button" class="btn-primary wheel-spin-btn" id="wheel-spin-btn">Крутить колесо!</button>
+        <div class="wheel-winner" id="wheel-winner" hidden></div>
+      </div>
+      <div class="wheel-side-col">
+        <div class="wheel-presets">
+          <button type="button" class="mini-pill-btn" data-wheel-preset="planned">+ Из «В планах»</button>
+          <button type="button" class="mini-pill-btn" data-wheel-preset="watching">+ Из «Смотрю»</button>
+          <button type="button" class="mini-pill-btn" data-wheel-preset="all">+ Весь список</button>
+          <button type="button" class="mini-pill-btn" id="wheel-clear-btn">Очистить</button>
+        </div>
+        <div class="wheel-search-row">
+          <input type="search" class="tl-char-input" id="wheel-search-input" placeholder="Найти и добавить любой тайтл…">
+          <button type="button" class="btn-secondary" id="wheel-search-btn">Найти</button>
+        </div>
+        <div class="wheel-search-results" id="wheel-search-results" hidden></div>
+        <div class="wheel-items-head" id="wheel-items-head">На колесе (0)</div>
+        <ul class="wheel-items-list" id="wheel-items-list"></ul>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -864,6 +906,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=66"></script>
+<script type="module" src="js/app.js?v=67"></script>
 </body>
 </html>
