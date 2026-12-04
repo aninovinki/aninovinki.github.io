@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=62';
-import { esc, formatCountdown } from './utils.js?v=62';
+} from './constants.js?v=63';
+import { esc, formatCountdown } from './utils.js?v=63';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote,
@@ -12,23 +12,23 @@ import {
   getSavedTheme, saveTheme, getSavedSource, saveSource,
   getNotifState, saveNotifState, getUnreadNotifCount, markAllNotifsRead,
   markNotifRead, clearAllNotifs, toggleEntryNotify,
-} from './storage.js?v=62';
+} from './storage.js?v=63';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=62';
+} from './api.js?v=63';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=62';
+} from './ui.js?v=63';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=62';
+} from './auth.js?v=63';
 
 // --- Состояние приложения ---
 const state = {
@@ -3749,6 +3749,14 @@ document.addEventListener('keydown', e => {
     if (e.key === 'ArrowRight') return showLightboxSlide(lbIndex + 1);
     return;
   }
+  if (e.key === 'Enter' && $confirmModal && !$confirmModal.hidden) {
+    const activeId = document.activeElement?.id;
+    if (activeId !== 'confirm-cancel' && activeId !== 'confirm-close') {
+      e.preventDefault();
+      $confirmOk?.click();
+      return;
+    }
+  }
   if (e.key === 'Escape') {
     if ($quickStatusPop && !$quickStatusPop.hidden) return closeQuickStatusPop();
     if ($confirmModal && !$confirmModal.hidden) return closeConfirmDialog();
@@ -4216,6 +4224,7 @@ function openConfirmDialog({ steps, onConfirm }) {
   renderConfirmStep();
   if ($confirmModal.hidden) pushOverlayHistory('confirm');
   $confirmModal.hidden = false;
+  requestAnimationFrame(() => $confirmOk?.focus());
 }
 
 function closeConfirmDialog(fromPop = false) {
