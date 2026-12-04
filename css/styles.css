@@ -7394,5 +7394,12 @@ html[data-theme="light"] .wheel-sheet .util-head h3 {
   .wheel-canvas { max-width:100%; height:auto; }
 }
 
-.tl-item select { width:100%; min-width:0; padding:.25rem; border:0; border-top:1px solid var(--border); background:var(--surface-2); color:var(--text); }
-@media (pointer:coarse) { .tl-item select { min-height:36px; } }
+.tl-title-search { display:grid; gap:10px; min-width:0; }
+.tl-title-results { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr)); gap:8px; }
+.tl-title-results:empty { display:none; }
+.tl-title-result { display:grid; grid-template-columns:44px minmax(0,1fr) 18px; align-items:center; gap:10px; padding:8px; border:1px solid var(--border); border-radius:10px; color:var(--text); background:var(--surface-2); text-align:left; font:inherit; cursor:pointer; }
+.tl-title-result img { width:44px; height:62px; border-radius:5px; object-fit:cover; }
+.tl-result-text { display:grid; gap:4px; overflow-wrap:anywhere; line-height:1.35; font-size:.85rem; }
+.tl-result-text small { color:var(--text-muted); }
+.tl-title-result:hover:enabled,.tl-title-result:focus-visible { border-color:var(--accent); }
+.tl-title-result:disabled { cursor:default; }

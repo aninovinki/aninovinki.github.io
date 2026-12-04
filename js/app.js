@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=94';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=94';
+} from './constants.js?v=95';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=95';
 import {
   userList, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -16,25 +16,25 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   changeTierTitle, toggleTierListPoolItem, isCharSavedForTier, tierCharacterSection, tierCharacterKey, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=94';
+} from './storage.js?v=95';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources, findExactCatalogTitle,
-} from './api.js?v=94';
+} from './api.js?v=95';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner, readingChapterBadge,
-} from './ui.js?v=94';
+} from './ui.js?v=95';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=94';
-import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=94';
-import { openAccountDeletion } from './account-delete.js?v=94';
+} from './auth.js?v=95';
+import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=95';
+import { openAccountDeletion } from './account-delete.js?v=95';
 
 // --- Состояние приложения ---
 const state = {
@@ -5535,7 +5535,7 @@ function tierTitles(tl) {
   return [...titles.values()].filter(item => !hidden.has(item.key) && (tl.id === 'default' || pool.has(item.key)));
 }
 
-function tierCardHTML(item, currentTier, defs) {
+function tierCardHTML(item, currentTier) {
   const isChar = tierState.mode === 'characters';
   const title = isChar ? item.name : (item.titleRu || item.title);
   const img = isChar ? item.image : item.poster;
@@ -5544,10 +5544,6 @@ function tierCardHTML(item, currentTier, defs) {
       <button type="button" class="tl-item-del" ${isChar ? 'data-tl-del-char' : 'data-tl-del-title'}="${esc(item.key)}" aria-label="Убрать ${esc(title)} из тир-листа">×</button>
       <img src="${esc(img || '')}" alt="${esc(title)}" loading="lazy" decoding="async">
       <span class="tl-item-name">${esc(title)}</span>
-      <select data-tl-place="${esc(item.key)}" aria-label="Выбрать тир для ${esc(title)}">
-        <option value="">Без тира</option>
-        ${defs.map(t => `<option value="${esc(t.id)}" ${currentTier === t.id ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}
-      </select>
     </div>`;
 }
 
@@ -5703,7 +5699,7 @@ function renderTierListView() {
         <input type="color" class="tl-new-tier-color" id="tl-new-tier-color" value="#a78bfa" title="Цвет тира">
         <button type="button" class="btn-primary" id="tl-create-tier-btn">Создать</button>
       </div>` : ''}
-    ${kind === 'titles' ? `<form id="tl-title-search" class="tl-char-finder"><input type="search" class="tl-char-input" aria-label="Название тайтла" placeholder="Найти тайтл для тир-листа" required><button class="btn-secondary">Найти</button></form><div id="tl-title-results" class="tl-char-results" aria-live="polite"></div>` : ''}
+    ${kind === 'titles' ? `<div class="tl-title-search"><input id="tl-title-query" type="search" class="tl-char-input" aria-label="Название тайтла" placeholder="Поиск по части названия" autocomplete="off"><div id="tl-title-results" class="tl-title-results" aria-live="polite"></div></div>` : ''}
     ${kind === 'characters' ? `
       <div class="tl-char-finder">
         <input type="search" class="tl-char-input" id="tl-char-search" value="${esc(tierState.charSearch)}" placeholder="Найти и добавить персонажа (например: Луффи, Годжо, Лелуш)…">
@@ -5735,7 +5731,7 @@ function renderTierListView() {
               ${defs.length > 1 ? `<button type="button" class="tl-label-del" data-tl-del-tier="${esc(t.id)}" title="Удалить тир">×</button>` : ''}
             </div>
             <div class="tl-cells" data-tl-drop="${esc(t.id)}">
-              ${keys.map(k => tierCardHTML(itemMap.get(k), t.id, defs)).join('')}
+              ${keys.map(k => tierCardHTML(itemMap.get(k), t.id)).join('')}
             </div>
           </div>`;
       }).join('')}
@@ -5751,10 +5747,10 @@ function renderTierListView() {
     <div class="tl-pool-wrap" data-tl-drop="">
       <div class="tl-pool-head">
         <span>Не распределены (${poolItems.length})</span>
-        <span class="tl-pool-tip">Выберите тир под карточкой или перетащите её в ряд</span>
+        <span class="tl-pool-tip">Перетащите карточку в нужный ряд</span>
       </div>
       <div class="tl-pool" data-tl-drop="">
-        ${poolItems.map(it => tierCardHTML(it, '', defs)).join('')}
+        ${poolItems.map(it => tierCardHTML(it, '')).join('')}
         ${emptyHint}
       </div>
     </div>`;
@@ -5807,37 +5803,56 @@ async function runTierCharSearch() {
   }
 }
 
-$tierlistWrap?.addEventListener('change', event => {
-  const key = event.target.dataset.tlPlace;
-  if (!key) return;
-  setTierPlacement(tierState.mode, key, event.target.value);
-  renderTierListView();
-  renderListSubtabs();
-});
-
-$tierlistWrap?.addEventListener('submit', async event => {
-  if (event.target.id !== 'tl-title-search') return;
-  event.preventDefault();
-  const input = event.target.querySelector('input');
-  const query = input.value.trim();
+let tierTitleTimer;
+let tierTitleController;
+$tierlistWrap?.addEventListener('input', event => {
+  const input = event.target;
+  if (input.id !== 'tl-title-query') return;
+  clearTimeout(tierTitleTimer);
+  tierTitleController?.abort();
   const results = document.getElementById('tl-title-results');
-  results.dataset.query = query;
+  results.replaceChildren();
+  const query = input.value.trim();
   if (!query) return;
-  results.textContent = 'Поиск…';
-  try {
-    const { items } = await fetchCatalogPage({ media: state.media, source: state.source, view: 'top', page: 1, search: query, sort: 'default' });
-    if (!results.isConnected || results.dataset.query !== query) return;
-    const included = getTierSourceMap();
-    results.textContent = items.length ? '' : 'Ничего не найдено';
-    for (const item of items.slice(0, 12)) {
-      const button = document.createElement('button');
-      button.className = 'mini-pill-btn';
-      button.disabled = included.has(item.key);
-      button.textContent = (button.disabled ? '✓ ' : '+ ') + item.title;
-      button.onclick = () => { changeTierTitle(item, true); renderTierListView(); };
-      results.append(button);
+  const controller = new AbortController();
+  tierTitleController = controller;
+  tierTitleTimer = setTimeout(async () => {
+    if (!input.isConnected) return;
+    results.textContent = 'Поиск…';
+    try {
+      const source = /[а-яё]/i.test(query) ? 'shiki' : 'anilist';
+      const { items } = await fetchCatalogPage({ media: state.media, source, view: 'top', page: 1, search: query, sort: 'default' }, controller.signal);
+      if (!input.isConnected || controller.signal.aborted) return;
+      const included = getTierSourceMap();
+      results.textContent = items.length ? '' : 'Ничего не найдено';
+      for (const item of items.slice(0, 12)) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'tl-title-result';
+        button.disabled = included.has(item.key);
+        const title = item.titleRu || item.title;
+        const alt = [item.titleEn, item.origTitle].find(name => name && name !== title);
+        const cover = posterSources(item);
+        button.innerHTML = `<img src="${esc(cover.src)}" alt="" loading="lazy" data-image-fallback="poster">
+          <span class="tl-result-text"><strong>${esc(title)}</strong>${alt ? `<small>${esc(alt)}</small>` : ''}</span>
+          <span aria-hidden="true">${button.disabled ? '✓' : '+'}</span>`;
+        button.setAttribute('aria-label', (button.disabled ? 'Уже в тир-листе — ' : 'Добавить — ') + title);
+        button.onclick = () => {
+          changeTierTitle(item, true);
+          const search = input.closest('.tl-title-search');
+          renderTierListView();
+          $tierlistWrap.querySelector('.tl-title-search').replaceWith(search);
+          button.disabled = true;
+          button.lastElementChild.textContent = '✓';
+          button.setAttribute('aria-label', 'Уже в тир-листе — ' + title);
+          input.focus({ preventScroll: true });
+        };
+        results.append(button);
+      }
+    } catch {
+      if (input.isConnected && !controller.signal.aborted) results.textContent = 'Не удалось загрузить результаты';
     }
-  } catch { if (results.dataset.query === query) results.textContent = 'Не удалось загрузить тайтлы. Повторите поиск.'; }
+  }, 280);
 });
 
 $tierlistWrap?.addEventListener('click', e => {
