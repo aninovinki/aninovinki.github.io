@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=74';
-import { esc, formatCountdown } from './utils.js?v=74';
+} from './constants.js?v=75';
+import { esc, formatCountdown } from './utils.js?v=75';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -15,23 +15,23 @@ import {
   TIER_IDS, getTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   toggleTierListPoolItem, getWheelItems, saveWheelItems,
-} from './storage.js?v=74';
+} from './storage.js?v=75';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=74';
+} from './api.js?v=75';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=74';
+} from './ui.js?v=75';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=74';
+} from './auth.js?v=75';
 
 // --- Состояние приложения ---
 const state = {
@@ -4829,8 +4829,15 @@ function getTierSourceMap() {
   if (tierState.mode === 'characters') {
     const all = Object.entries(tl.savedChars);
     if (!isCustom) return new Map(all);
-    const allowed = new Set(tl.poolChars || []);
-    return new Map(all.filter(([k]) => allowed.has(k)));
+    const allowedChars = new Set(tl.poolChars || []);
+    const titleIds = new Set();
+    for (const tk of (tl.poolTitles || [])) {
+      const ent = userList[tk];
+      if (ent) titleIds.add(String(ent.shikiId || ent.malId || ent.id));
+    }
+    return new Map(all.filter(([k, ch]) =>
+      allowedChars.has(k) || (ch?.fromTitle?.id && titleIds.has(String(ch.fromTitle.id)))
+    ));
   }
   const list = tierState.scope === 'all'
     ? Object.values(userList)
@@ -4855,7 +4862,11 @@ function tierCardHTML(item, currentTier = '') {
 
 async function syncCharsFromUserList() {
   if (tierState.syncingListChars) return;
-  const entries = (tierState.scope === 'all' ? Object.values(userList) : getSectionEntries(state.media))
+  const tl = getTierList();
+  const baseEntries = tl.id !== 'default' && tl.poolTitles?.length
+    ? tl.poolTitles.map(k => userList[k]).filter(Boolean)
+    : (tierState.scope === 'all' ? Object.values(userList) : getSectionEntries(state.media));
+  const entries = baseEntries
     .filter(e => e && !tierState.scannedTitleKeys.has(e.key))
     .slice(0, 10);
   if (!entries.length) return;
@@ -5054,16 +5065,22 @@ function renderTierListView() {
 async function runTierCharSearch() {
   const inp = document.getElementById('tl-char-search');
   const q = (inp ? inp.value : tierState.charSearch).trim();
+  const hadFocus = document.activeElement?.id === 'tl-char-search';
+  const selPos = hadFocus ? inp.selectionStart : null;
   tierState.charSearch = q;
   if (!q) {
     tierState.charResults = [];
     renderTierListView();
+    if (hadFocus) {
+      const n = document.getElementById('tl-char-search');
+      n?.focus();
+      if (n && selPos !== null) try { n.setSelectionRange(selPos, selPos); } catch {}
+    }
     return;
   }
   if (tierCharCtrl) tierCharCtrl.abort();
   tierCharCtrl = new AbortController();
   tierState.charSearching = true;
-  renderTierListView();
   try {
     tierState.charResults = await searchCharactersShiki(q, tierCharCtrl.signal);
   } catch (err) {
@@ -5071,7 +5088,16 @@ async function runTierCharSearch() {
     showToast('Не удалось найти персонажей');
   } finally {
     tierState.charSearching = false;
-    if (state.view === 'mylist' && state.listTab === 'tierlist') renderTierListView();
+    if (state.view === 'mylist' && state.listTab === 'tierlist') {
+      const fNow = document.activeElement?.id === 'tl-char-search';
+      const pNow = fNow ? document.getElementById('tl-char-search')?.selectionStart : null;
+      renderTierListView();
+      if (fNow) {
+        const n = document.getElementById('tl-char-search');
+        n?.focus();
+        if (n && pNow !== null) try { n.setSelectionRange(pNow, pNow); } catch {}
+      }
+    }
   }
 }
 
@@ -5252,6 +5278,13 @@ $tierlistWrap?.addEventListener('keydown', e => {
   }
 });
 
+let tierCharDebounce = null;
+$tierlistWrap?.addEventListener('input', e => {
+  if (e.target?.id !== 'tl-char-search') return;
+  clearTimeout(tierCharDebounce);
+  tierCharDebounce = setTimeout(() => runTierCharSearch(), 340);
+});
+
 $tierlistWrap?.addEventListener('dragstart', e => {
   const itemEl = e.target.closest('[data-tl-key]');
   if (!itemEl) return;
@@ -5307,15 +5340,12 @@ const $wheelSearchResults = document.getElementById('wheel-search-results');
 const $wheelItemsHead = document.getElementById('wheel-items-head');
 const $wheelItemsList = document.getElementById('wheel-items-list');
 
+const $wheelLiveReadout = document.getElementById('wheel-live-readout');
+const $wheelDuration = document.getElementById('wheel-duration');
+
 const WHEEL_PALETTE = [
-  ['#7c8cff', '#5566ee'],
-  ['#f472b6', '#db2777'],
-  ['#fbbf24', '#d97706'],
-  ['#34d399', '#059669'],
-  ['#60a5fa', '#2563eb'],
-  ['#a78bfa', '#7c3aed'],
-  ['#fb7185', '#e11d48'],
-  ['#2dd4bf', '#0d9488'],
+  '#22c55e', '#eab308', '#ef4444', '#3b82f6',
+  '#a855f7', '#14b8a6', '#f97316', '#ec4899',
 ];
 const wheelState = {
   items: getWheelItems(),
@@ -5324,10 +5354,20 @@ const wheelState = {
   searchResults: [],
 };
 
+function getPointedWheelItem() {
+  const items = wheelState.items;
+  if (!items.length) return null;
+  const slice = (Math.PI * 2) / items.length;
+  const pointerAngle = (-Math.PI / 2 - wheelState.angle) % (Math.PI * 2);
+  const norm = pointerAngle < 0 ? pointerAngle + Math.PI * 2 : pointerAngle;
+  const idx = Math.floor(norm / slice) % items.length;
+  return items[idx] || null;
+}
+
 function drawWheel() {
   if (!$wheelCanvas) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const size = 380;
+  const size = 440;
   if ($wheelCanvas.width !== size * dpr || $wheelCanvas.height !== size * dpr) {
     $wheelCanvas.width = size * dpr;
     $wheelCanvas.height = size * dpr;
@@ -5336,36 +5376,24 @@ function drawWheel() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const cx = size / 2;
   const cy = size / 2;
-  const outerR = size / 2 - 6;
-  const r = outerR - 10;
+  const r = size / 2 - 6;
   ctx.clearRect(0, 0, size, size);
-
-  // Внешнее кольцо-обод
-  ctx.beginPath();
-  ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
-  const rimGrad = ctx.createLinearGradient(0, 0, size, size);
-  rimGrad.addColorStop(0, '#2a3250');
-  rimGrad.addColorStop(1, '#141827');
-  ctx.fillStyle = rimGrad;
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-  ctx.stroke();
 
   const items = wheelState.items;
   if (!items.length) {
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(124, 140, 255, 0.1)';
+    ctx.fillStyle = 'rgba(20, 24, 38, 0.9)';
     ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = 'rgba(124, 140, 255, 0.35)';
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
     ctx.stroke();
     ctx.fillStyle = '#a8b3cf';
-    ctx.font = '600 14px system-ui, sans-serif';
+    ctx.font = '600 15px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('Добавьте от 2 тайтлов →', cx, cy);
+    if ($wheelLiveReadout) $wheelLiveReadout.textContent = 'Добавьте тайтлы для вращения';
     return;
   }
 
@@ -5374,81 +5402,79 @@ function drawWheel() {
     const start = wheelState.angle + i * slice;
     const end = start + slice;
     const mid = start + slice / 2;
-    const [c1, c2] = WHEEL_PALETTE[i % WHEEL_PALETTE.length];
-    const gx = cx + Math.cos(mid) * (r * 0.55);
-    const gy = cy + Math.sin(mid) * (r * 0.55);
-    const segGrad = ctx.createRadialGradient(cx, cy, 18, gx, gy, r);
-    segGrad.addColorStop(0, c1);
-    segGrad.addColorStop(1, c2);
 
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, r, start, end);
     ctx.closePath();
-    ctx.fillStyle = segGrad;
+    ctx.fillStyle = WHEEL_PALETTE[i % WHEEL_PALETTE.length];
     ctx.fill();
-    ctx.lineWidth = 1.8;
-    ctx.strokeStyle = 'rgba(15, 19, 32, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.stroke();
 
-    // Подпись сектора
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(mid);
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
     ctx.shadowBlur = 4;
-    const fontSize = items.length > 14 ? 10.5 : items.length > 8 ? 11.5 : 13;
+    const fontSize = items.length > 16 ? 11 : items.length > 10 ? 12.5 : 14;
     ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
-    const maxChars = items.length > 12 ? 14 : 17;
+    const maxChars = items.length > 14 ? 15 : 19;
     const rawTitle = items[i].title || '';
     const label = rawTitle.length > maxChars ? `${rawTitle.slice(0, maxChars - 1)}…` : rawTitle;
-    ctx.fillText(label, r - 14, 0, r - 48);
+    ctx.fillText(label, r - 14, 0, r - 56);
     ctx.restore();
   }
 
-  // Декоративные пины на ободе
-  const pinCount = Math.max(12, Math.min(24, items.length * 2));
-  for (let p = 0; p < pinCount; p++) {
-    const a = wheelState.angle + (p * Math.PI * 2) / pinCount;
-    const px = cx + Math.cos(a) * (outerR - 5);
-    const py = cy + Math.sin(a) * (outerR - 5);
-    ctx.beginPath();
-    ctx.arc(px, py, 2.2, 0, Math.PI * 2);
-    ctx.fillStyle = p % 2 === 0 ? 'rgba(255,255,255,0.85)' : 'rgba(124,140,255,0.8)';
-    ctx.fill();
-  }
-
-  // Центральная кнопка-ось
+  // Тонкий белый внешний обод (в стиле PointAuc)
   ctx.beginPath();
-  ctx.arc(cx, cy, 24, 0, Math.PI * 2);
-  ctx.fillStyle = '#121626';
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+
+  // Центральный круг
+  ctx.beginPath();
+  ctx.arc(cx, cy, 26, 0, Math.PI * 2);
+  ctx.fillStyle = '#141827';
   ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#ffffff';
   ctx.stroke();
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '700 13px system-ui, sans-serif';
+  ctx.font = '800 13px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('★', cx, cy + 0.5);
+  ctx.fillText(String(items.length), cx, cy + 0.5);
+
+  const pointed = getPointedWheelItem();
+  if ($wheelLiveReadout && pointed) {
+    $wheelLiveReadout.textContent = pointed.title;
+  }
 }
 
 function renderWheelUI() {
   if ($wheelItemsHead) $wheelItemsHead.textContent = `На колесе (${wheelState.items.length})`;
-  if ($wheelSpinBtn) $wheelSpinBtn.disabled = wheelState.spinning || wheelState.items.length < 2;
+  if ($wheelSpinBtn) {
+    $wheelSpinBtn.disabled = wheelState.spinning || wheelState.items.length < 2;
+    $wheelSpinBtn.textContent = wheelState.spinning ? 'Крутимся…' : 'Крутить [Пробел]';
+  }
   if ($wheelItemsList) {
     $wheelItemsList.innerHTML = wheelState.items.length
-      ? wheelState.items.map((it, idx) => `
-          <li class="wheel-item-row">
-            <span class="wheel-item-dot" style="background:${WHEEL_PALETTE[idx % WHEEL_PALETTE.length][0]}"></span>
-            ${it.poster ? `<img class="wheel-item-thumb" src="${esc(it.poster)}" alt="" loading="lazy">` : ''}
-            <span class="wheel-item-name">${esc(it.title)}</span>
-            <button type="button" class="wheel-item-del" data-wheel-del="${esc(it.key)}" title="Убрать с колеса" aria-label="Убрать">×</button>
-          </li>`).join('')
+      ? wheelState.items.map((it, idx) => {
+          const col = WHEEL_PALETTE[idx % WHEEL_PALETTE.length];
+          return `
+            <li class="wheel-item-row" style="box-shadow: inset -4px 0 0 ${col}">
+              ${it.poster ? `<img class="wheel-item-thumb" src="${esc(it.poster)}" alt="" loading="lazy">` : ''}
+              <span class="wheel-item-name">${esc(it.title)}</span>
+              <button type="button" class="wheel-item-del" data-wheel-del="${esc(it.key)}" title="Убрать с колеса" aria-label="Убрать">×</button>
+            </li>`;
+        }).join('')
       : '<li class="wheel-empty">Добавьте хотя бы 2 тайтла из вашего списка или через поиск выше.</li>';
   }
   drawWheel();
@@ -5479,17 +5505,21 @@ function spinWheel() {
   if (wheelState.spinning || wheelState.items.length < 2) return;
   wheelState.spinning = true;
   if ($wheelWinner) $wheelWinner.hidden = true;
-  if ($wheelSpinBtn) $wheelSpinBtn.disabled = true;
+  if ($wheelSpinBtn) {
+    $wheelSpinBtn.disabled = true;
+    $wheelSpinBtn.textContent = 'Крутимся…';
+  }
 
+  const sec = Math.max(2, Math.min(30, Number($wheelDuration?.value) || 5));
   const startAngle = wheelState.angle;
-  const extraSpins = (5 + Math.random() * 4) * Math.PI * 2;
+  const extraSpins = (Math.max(4, sec) + Math.random() * 3) * Math.PI * 2;
   const targetAngle = startAngle + extraSpins;
-  const dur = 4000;
+  const dur = sec * 1000;
   const t0 = performance.now();
 
   const tick = now => {
     const p = Math.min(1, (now - t0) / dur);
-    const ease = 1 - Math.pow(1 - p, 3);
+    const ease = 1 - Math.pow(1 - p, 3.2);
     wheelState.angle = startAngle + (targetAngle - startAngle) * ease;
     drawWheel();
     if (p < 1) {
@@ -5497,23 +5527,20 @@ function spinWheel() {
       return;
     }
     wheelState.spinning = false;
-    if ($wheelSpinBtn) $wheelSpinBtn.disabled = false;
-    // Указатель сверху (-PI/2)
-    const slice = (Math.PI * 2) / wheelState.items.length;
-    const pointerAngle = (-Math.PI / 2 - wheelState.angle) % (Math.PI * 2);
-    const norm = pointerAngle < 0 ? pointerAngle + Math.PI * 2 : pointerAngle;
-    const winIdx = Math.floor(norm / slice) % wheelState.items.length;
-    const winner = wheelState.items[winIdx];
+    if ($wheelSpinBtn) {
+      $wheelSpinBtn.disabled = false;
+      $wheelSpinBtn.textContent = 'Крутить [Пробел]';
+    }
+    const winner = getPointedWheelItem();
     if (winner && $wheelWinner) {
       $wheelWinner.innerHTML = `
-        <img src="${esc(winner.poster)}" alt="${esc(winner.title)}">
-        <div class="wheel-win-info">
-          <span class="wheel-win-lbl">Выпало на колесе</span>
-          <strong>${esc(winner.title)}</strong>
-        </div>
+        ${winner.poster ? `<img src="${esc(winner.poster)}" alt="${esc(winner.title)}">` : ''}
+        <span class="wheel-win-lbl">Победитель</span>
+        <strong class="wheel-win-title">${esc(winner.title)}</strong>
         <div class="wheel-win-actions">
           <button type="button" class="btn-primary" id="wheel-open-winner" data-w-source="${esc(winner.source)}" data-w-id="${esc(winner.id)}" data-w-media="${esc(winner.mediaType)}">Открыть</button>
-          <button type="button" class="mini-pill-btn" data-wheel-del="${esc(winner.key)}" title="Убрать выпавший тайтл с колеса">Убрать</button>
+          <button type="button" class="btn-danger" data-wheel-del="${esc(winner.key)}">Удалить лот</button>
+          <button type="button" class="btn-secondary" id="wheel-hide-winner">Скрыть</button>
         </div>`;
       $wheelWinner.hidden = false;
     }
@@ -5575,6 +5602,16 @@ $wheelSearchBtn?.addEventListener('click', runWheelSearch);
 $wheelSearchInput?.addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); runWheelSearch(); }
 });
+let wheelSearchDebounce = null;
+$wheelSearchInput?.addEventListener('input', () => {
+  clearTimeout(wheelSearchDebounce);
+  const v = ($wheelSearchInput.value || '').trim();
+  if (!v) {
+    if ($wheelSearchResults) { $wheelSearchResults.hidden = true; $wheelSearchResults.innerHTML = ''; }
+    return;
+  }
+  wheelSearchDebounce = setTimeout(() => runWheelSearch(), 320);
+});
 $wheelModal?.addEventListener('click', e => {
   const presetBtn = e.target.closest('[data-wheel-preset]');
   if (presetBtn) {
@@ -5599,13 +5636,25 @@ $wheelModal?.addEventListener('click', e => {
   const delBtn = e.target.closest('[data-wheel-del]');
   if (delBtn) {
     wheelState.items = saveWheelItems(wheelState.items.filter(x => x.key !== delBtn.dataset.wheelDel));
+    if ($wheelWinner) $wheelWinner.hidden = true;
     renderWheelUI();
+    return;
+  }
+  if (e.target.closest('#wheel-hide-winner')) {
+    if ($wheelWinner) $wheelWinner.hidden = true;
     return;
   }
   const openWinBtn = e.target.closest('#wheel-open-winner');
   if (openWinBtn) {
     closeWheelModal();
     openModal(openWinBtn.dataset.wSource || 'shiki', openWinBtn.dataset.wId, true, { mediaType: openWinBtn.dataset.wMedia || 'anime' });
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && $wheelModal && !$wheelModal.hidden && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+    e.preventDefault();
+    spinWheel();
   }
 });
 
