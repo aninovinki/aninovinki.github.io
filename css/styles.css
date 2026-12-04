@@ -5939,15 +5939,25 @@ html[data-theme="light"] .personal-date-input {
   flex-direction: column;
   gap: 8px;
 }
+.notif-push-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.notif-push-btn.is-active {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #4ade80;
+}
 .notif-item {
   width: 100%;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 13px;
+  border-radius: 14px;
   border: 1px solid var(--border);
-  background: var(--surface-2);
+  background: var(--surface);
   color: var(--text);
   text-align: left;
   transition: border-color 0.16s, background 0.16s, transform 0.16s;
@@ -6392,18 +6402,20 @@ html[data-theme="light"] .personal-date-input {
   gap: 12px;
 }
 .wheel-pointer {
-  font-size: 20px;
-  line-height: 1;
-  color: var(--accent);
-  margin-bottom: -8px;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.5));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  margin-bottom: -18px;
+  z-index: 2;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.65));
 }
 .wheel-canvas {
-  width: 300px;
-  height: 300px;
+  width: 320px;
+  height: 320px;
   max-width: 100%;
   border-radius: 50%;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
 }
 .wheel-spin-btn {
   width: 100%;
@@ -6414,10 +6426,17 @@ html[data-theme="light"] .personal-date-input {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px;
-  border-radius: 13px;
-  border: 1px solid rgba(124, 140, 255, 0.5);
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(124, 140, 255, 0.55);
   background: rgba(124, 140, 255, 0.14);
+  box-shadow: 0 8px 24px rgba(124, 140, 255, 0.16);
+}
+.wheel-win-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 .wheel-winner img {
   width: 42px;
@@ -6496,6 +6515,14 @@ html[data-theme="light"] .personal-date-input {
   height: 10px;
   border-radius: 50%;
   flex-shrink: 0;
+}
+.wheel-item-thumb {
+  width: 26px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 5px;
+  flex-shrink: 0;
+  background: var(--surface);
 }
 .wheel-item-name {
   flex: 1;

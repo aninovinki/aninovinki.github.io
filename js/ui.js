@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=69';
+} from './constants.js?v=70';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=69';
-import { getListEntry, getUserNote, isCharSavedForTier } from './storage.js?v=69';
+} from './utils.js?v=70';
+import { getListEntry, getUserNote, isCharSavedForTier } from './storage.js?v=70';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -829,7 +829,7 @@ export function renderModalFull(d) {
               <button type="button" class="mini-pill-btn" id="m-date-today">Сегодня</button>
               <button type="button" class="mini-pill-btn" id="m-date-clear" ${entry?.watchedDate ? '' : 'hidden'}>Сбросить</button>
               ${!isRead && (d.status === 'ongoing' || d.status === 'RELEASING' || d.status === 'anons' || d.status === 'NOT_YET_RELEASED')
-                ? `<button type="button" class="mini-pill-btn ep-notify-btn ${entry?.notifyEp === false ? 'is-muted' : 'is-on'}" id="m-ep-notify" title="Уведомлять о выходе новых серий этого тайтла">${entry?.notifyEp === false ? '🔕 Серии: Выкл' : '🔔 Серии: Вкл'}</button>`
+                ? `<button type="button" class="mini-pill-btn ep-notify-btn ${entry?.notifyEp === false ? 'is-muted' : 'is-on'}" id="m-ep-notify" title="Уведомлять о выходе новых серий этого тайтла">${entry?.notifyEp === false ? 'Серии: Выкл' : 'Серии: Вкл'}</button>`
                 : ''}
             </div>
             <textarea class="personal-note-input" id="m-user-note" rows="2" maxlength="1000" placeholder="Личный комментарий или мнение о тайтле (сохраняется всегда, видно только вам)…">${esc(getUserNote(d.key))}</textarea>
