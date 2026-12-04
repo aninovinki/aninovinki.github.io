@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=73';
+} from './constants.js?v=74';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=73';
-import { getListEntry, getUserNote, isCharSavedForTier } from './storage.js?v=73';
+} from './utils.js?v=74';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier } from './storage.js?v=74';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -832,12 +832,12 @@ export function renderModalFull(d) {
             ${isRead ? '«Главы» — ваш личный счётчик: сколько глав вы уже прочитали.' : '«Серии» — ваш личный счётчик: сколько серий этого аниме вы уже посмотрели.'}
           </div>
           <div class="tracker-personal" id="m-personal-wrap">
-            <div class="personal-date-row" id="m-date-wrap" ${listStatus ? '' : 'hidden'}>
+            <div class="personal-date-row" id="m-date-wrap">
               <label class="personal-lbl" for="m-watch-date">${isRead ? 'Дата прочтения:' : 'Дата просмотра:'}</label>
-              <input type="date" class="personal-date-input" id="m-watch-date" value="${esc(entry?.watchedDate || '')}">
+              <input type="date" class="personal-date-input" id="m-watch-date" value="${esc(getUserDate(d.key))}">
               <button type="button" class="mini-pill-btn" id="m-date-today">Сегодня</button>
-              <button type="button" class="mini-pill-btn" id="m-date-clear" ${entry?.watchedDate ? '' : 'hidden'}>Сбросить</button>
-              ${!isRead && (d.status === 'ongoing' || d.status === 'RELEASING' || d.status === 'anons' || d.status === 'NOT_YET_RELEASED')
+              <button type="button" class="mini-pill-btn" id="m-date-clear" ${getUserDate(d.key) ? '' : 'hidden'}>Сбросить</button>
+              ${listStatus && !isRead && (d.status === 'ongoing' || d.status === 'RELEASING' || d.status === 'anons' || d.status === 'NOT_YET_RELEASED')
                 ? `<button type="button" class="mini-pill-btn ep-notify-btn ${entry?.notifyEp === false ? 'is-muted' : 'is-on'}" id="m-ep-notify" title="Уведомлять о выходе новых серий этого тайтла">${entry?.notifyEp === false ? 'Серии: Выкл' : 'Серии: Вкл'}</button>`
                 : ''}
             </div>

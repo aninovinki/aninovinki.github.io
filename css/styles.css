@@ -6403,6 +6403,24 @@ html[data-theme="light"] .personal-date-input {
   cursor: pointer;
 }
 .tl-list-del:hover { color: #ef4444; }
+.tl-picker-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(124, 140, 255, 0.4);
+  background: var(--surface);
+}
+.tl-picker-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  font-weight: 700;
+}
 
 /* --- Колесо фортуны --- */
 .wheel-sheet {

@@ -1,11 +1,12 @@
-import { LIST_STATUS_MAP } from './constants.js?v=73';
-import { safeImageUrl } from './utils.js?v=73';
+import { LIST_STATUS_MAP } from './constants.js?v=74';
+import { safeImageUrl } from './utils.js?v=74';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
 
 const LIST_KEY = 'aninovinki_mylist_v2';
 const NOTES_KEY = 'aninovinki_notes_v1';
+const DATES_KEY = 'aninovinki_dates_v1';
 const NOTIF_KEY = 'aninovinki_notifs_v1';
 const PROFILE_KEY = 'aninovinki_profile_v1';
 const LEGACY_FAV_KEY = 'aninovinki_favs_v1';
@@ -136,6 +137,37 @@ export function setUserNote(key, text, triggerCloud = true) {
   if (triggerCloud && onListChangeCb) onListChangeCb();
 }
 
+export const userDates = (() => {
+  const saved = readJSON(DATES_KEY, {}) || {};
+  const clean = {};
+  for (const [k, v] of Object.entries(saved)) {
+    if (isSafeKey(k) && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) clean[k] = v;
+  }
+  for (const [k, e] of Object.entries(userList)) {
+    if (e?.watchedDate && !clean[k]) clean[k] = String(e.watchedDate).slice(0, 10);
+  }
+  return clean;
+})();
+
+export function getUserDate(key) {
+  if (!isSafeKey(key)) return '';
+  return userDates[key] || userList[key]?.watchedDate || '';
+}
+
+export function setUserDate(key, dateStr, triggerCloud = true) {
+  if (!isSafeKey(key)) return;
+  const clean = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || '')) ? String(dateStr) : '';
+  if (clean) userDates[key] = clean;
+  else delete userDates[key];
+  writeJSON(DATES_KEY, userDates);
+  if (userList[key]) {
+    userList[key].watchedDate = clean;
+    userList[key].updatedAt = Date.now();
+    writeJSON(LIST_KEY, userList);
+  }
+  if (triggerCloud && onListChangeCb) onListChangeCb();
+}
+
 export function mergeRemoteNotes(remote) {
   if (!remote || typeof remote !== 'object') return;
   for (const [k, v] of Object.entries(remote)) {
@@ -226,8 +258,8 @@ export function setListEntry(item, patch) {
     favorite: false,
     watchedEp: 0,
     userScore: 0,
-    watchedDate: '',
-    userNote: '',
+    watchedDate: userDates[key] || '',
+    userNote: userNotes[key] || '',
     notifyEp: true,
     nextEpisodeAt: item.nextEpisodeAt || null,
     addedAt: now,
@@ -271,6 +303,15 @@ export function setListEntry(item, patch) {
   if (next.watchedEp < 0) next.watchedEp = 0;
   if (next.episodes && next.watchedEp > next.episodes) next.watchedEp = next.episodes;
 
+  if (patch.watchedDate !== undefined) {
+    const cleanD = /^\d{4}-\d{2}-\d{2}$/.test(String(patch.watchedDate || '')) ? String(patch.watchedDate) : '';
+    if (cleanD) userDates[key] = cleanD;
+    else delete userDates[key];
+    writeJSON(DATES_KEY, userDates);
+    next.watchedDate = cleanD;
+  } else if (!next.watchedDate && userDates[key]) {
+    next.watchedDate = userDates[key];
+  }
   userList[key] = next;
   recordInitialSeenEp(next);
   persistList();
@@ -679,12 +720,15 @@ function normalizeTierBuckets(raw, defs = DEFAULT_TIERS) {
 function normalizeOneTierList(raw, fallbackId = 'default', fallbackName = 'Основной тир-лист') {
   const titleTiers = normalizeTierDefs(raw?.tierDefs?.titles);
   const charTiers = normalizeTierDefs(raw?.tierDefs?.characters);
+  const id = typeof raw?.id === 'string' && raw.id ? raw.id : fallbackId;
   return {
-    id: typeof raw?.id === 'string' && raw.id ? raw.id : fallbackId,
+    id,
     name: String(raw?.name || fallbackName).slice(0, 40),
     tierDefs: { titles: titleTiers, characters: charTiers },
     titles: normalizeTierBuckets(raw?.titles, titleTiers),
     characters: normalizeTierBuckets(raw?.characters, charTiers),
+    poolTitles: Array.isArray(raw?.poolTitles) ? raw.poolTitles.filter(k => typeof k === 'string' && k) : [],
+    poolChars: Array.isArray(raw?.poolChars) ? raw.poolChars.filter(k => typeof k === 'string' && k) : [],
   };
 }
 
@@ -725,6 +769,8 @@ export function getTierList() {
     tierDefs: active.tierDefs,
     titles: active.titles,
     characters: active.characters,
+    poolTitles: active.poolTitles,
+    poolChars: active.poolChars,
     savedChars: store.savedChars,
     dismissedChars: store.dismissedChars,
     allLists: store.lists.map(l => ({ id: l.id, name: l.name })),
@@ -743,11 +789,31 @@ export function saveTierList(tl) {
       tierDefs: tl?.tierDefs || store.lists[idx].tierDefs,
       titles: tl?.titles || store.lists[idx].titles,
       characters: tl?.characters || store.lists[idx].characters,
+      poolTitles: tl?.poolTitles ?? store.lists[idx].poolTitles,
+      poolChars: tl?.poolChars ?? store.lists[idx].poolChars,
     });
   }
   if (tl?.savedChars) store.savedChars = tl.savedChars;
   if (tl?.dismissedChars) store.dismissedChars = tl.dismissedChars;
   writeTierStore(store);
+}
+
+export function toggleTierListPoolItem(kind, itemKey) {
+  if (!isSafeKey(itemKey)) return getTierList();
+  const tl = getTierList();
+  const field = kind === 'characters' ? 'poolChars' : 'poolTitles';
+  const arr = tl[field] || [];
+  if (arr.includes(itemKey)) {
+    tl[field] = arr.filter(k => k !== itemKey);
+    const defs = tl.tierDefs[kind];
+    for (const t of defs) {
+      tl[kind][t.id] = (tl[kind][t.id] || []).filter(k => k !== itemKey);
+    }
+  } else {
+    tl[field] = [...arr, itemKey];
+  }
+  saveTierList(tl);
+  return getTierList();
 }
 
 export function createNewTierList(name) {

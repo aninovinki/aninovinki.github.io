@@ -1,11 +1,11 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=73';
-import { esc, formatCountdown } from './utils.js?v=73';
+} from './constants.js?v=74';
+import { esc, formatCountdown } from './utils.js?v=74';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
-  getUserNote, setUserNote,
+  getUserNote, setUserNote, getUserDate, setUserDate,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
@@ -14,24 +14,24 @@ import {
   markNotifRead, clearAllNotifs, toggleEntryNotify,
   TIER_IDS, getTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
-  getWheelItems, saveWheelItems,
-} from './storage.js?v=73';
+  toggleTierListPoolItem, getWheelItems, saveWheelItems,
+} from './storage.js?v=74';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=73';
+} from './api.js?v=74';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=73';
+} from './ui.js?v=74';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=73';
+} from './auth.js?v=74';
 
 // --- Состояние приложения ---
 const state = {
@@ -3389,7 +3389,10 @@ function wireModalTracker(detail) {
     $scoreSel.hidden = !inList;
     $removeBtn.hidden = !inList;
     if ($hint) $hint.hidden = !showEp;
-    if ($dateWrap) $dateWrap.hidden = !inList;
+    if ($dateWrap) $dateWrap.hidden = false;
+    const savedD = entry?.watchedDate || getUserDate(detail.key);
+    if ($watchDate) $watchDate.value = savedD;
+    if ($dateClear) $dateClear.hidden = !savedD;
     if ($epNotifyBtn) {
       const on = entry?.notifyEp !== false;
       $epNotifyBtn.hidden = !inList;
@@ -3426,13 +3429,14 @@ function wireModalTracker(detail) {
     if (entry) {
       $epInput.value = entry.watchedEp || 0;
       $scoreSel.value = String(entry.userScore || 0);
-      if ($watchDate) $watchDate.value = entry.watchedDate || '';
-      if ($dateClear) $dateClear.hidden = !entry.watchedDate;
+      if ($watchDate) $watchDate.value = entry.watchedDate || getUserDate(detail.key);
+      if ($dateClear) $dateClear.hidden = !(entry.watchedDate || getUserDate(detail.key));
     } else {
       $epInput.value = 0;
       $scoreSel.value = '0';
-      if ($watchDate) $watchDate.value = '';
-      if ($dateClear) $dateClear.hidden = true;
+      const keptDate = getUserDate(detail.key);
+      if ($watchDate) $watchDate.value = keptDate;
+      if ($dateClear) $dateClear.hidden = !keptDate;
     }
     if ($userNote && document.activeElement !== $userNote) {
       $userNote.value = getUserNote(detail.key);
@@ -3442,19 +3446,19 @@ function wireModalTracker(detail) {
 
   $watchDate?.addEventListener('change', () => {
     const val = $watchDate.value || '';
-    const next = setListEntry(detail, { watchedDate: val });
-    syncTrackerUI(next, true);
+    setUserDate(detail.key, val);
+    syncTrackerUI(getListEntry(detail.key), true);
     showToast(val ? 'Дата сохранена' : 'Дата очищена');
   });
   $dateToday?.addEventListener('click', () => {
     const today = new Date().toISOString().slice(0, 10);
-    const next = setListEntry(detail, { watchedDate: today });
-    syncTrackerUI(next, true);
+    setUserDate(detail.key, today);
+    syncTrackerUI(getListEntry(detail.key), true);
     showToast('Поставлена сегодняшняя дата');
   });
   $dateClear?.addEventListener('click', () => {
-    const next = setListEntry(detail, { watchedDate: '' });
-    syncTrackerUI(next, true);
+    setUserDate(detail.key, '');
+    syncTrackerUI(getListEntry(detail.key), true);
     showToast('Дата очищена');
   });
 
@@ -4815,19 +4819,26 @@ const tierState = {
   scannedTitleKeys: new Set(),
   showAddTier: false,
   showNewList: false,
+  showPoolPicker: false,
 };
 let tierCharCtrl = null;
 
 function getTierSourceMap() {
   const tl = getTierList();
+  const isCustom = tl.id !== 'default';
   if (tierState.mode === 'characters') {
-    return new Map(Object.entries(tl.savedChars));
+    const all = Object.entries(tl.savedChars);
+    if (!isCustom) return new Map(all);
+    const allowed = new Set(tl.poolChars || []);
+    return new Map(all.filter(([k]) => allowed.has(k)));
   }
   const list = tierState.scope === 'all'
     ? Object.values(userList)
     : getSectionEntries(state.media);
   list.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
-  return new Map(list.map(it => [it.key, it]));
+  if (!isCustom) return new Map(list.map(it => [it.key, it]));
+  const allowed = new Set(tl.poolTitles || []);
+  return new Map(list.filter(it => allowed.has(it.key)).map(it => [it.key, it]));
 }
 
 function tierCardHTML(item, currentTier = '') {
@@ -4937,6 +4948,10 @@ function renderTierListView() {
         <button type="button" class="tl-mode-btn ${kind === 'characters' ? 'is-active' : ''}" data-tl-mode="characters">Персонажи (${Object.keys(tl.savedChars).length})</button>
       </div>
       <div class="tl-tools-right">
+        ${tl.id !== 'default' ? `
+          <button type="button" class="mini-pill-btn ${tierState.showPoolPicker ? 'is-active' : ''}" data-tl-toggle-picker="1">
+            Выбрать ${kind === 'characters' ? 'персонажей' : 'тайтлы'}
+          </button>` : ''}
         ${kind === 'titles' ? `
           <button type="button" class="mini-pill-btn ${tierState.scope === 'all' ? 'is-active' : ''}" data-tl-toggle-scope="1">
             ${tierState.scope === 'all' ? 'Показаны: все разделы' : 'Показан: текущий раздел'}
@@ -4945,6 +4960,33 @@ function renderTierListView() {
         <button type="button" class="mini-pill-btn" data-tl-reset="1">Сбросить тиры</button>
       </div>
     </div>
+    ${tl.id !== 'default' && tierState.showPoolPicker ? (() => {
+      const candidates = kind === 'characters'
+        ? Object.values(tl.savedChars)
+        : (tierState.scope === 'all' ? Object.values(userList) : getSectionEntries(state.media));
+      const allowed = new Set(kind === 'characters' ? (tl.poolChars || []) : (tl.poolTitles || []));
+      return `
+        <div class="tl-picker-panel">
+          <div class="tl-picker-panel-head">
+            <span>Выберите, какие ${kind === 'characters' ? 'персонажи' : 'тайтлы'} будут в «${esc(tl.name)}»</span>
+            <button type="button" class="mini-pill-btn" data-tl-toggle-picker="1">Готово</button>
+          </div>
+          ${candidates.length ? `
+            <div class="tl-char-results">
+              ${candidates.map(c => {
+                const name = kind === 'characters' ? c.name : (c.titleRu || c.title);
+                const img = kind === 'characters' ? c.image : c.poster;
+                const picked = allowed.has(c.key);
+                return `
+                  <button type="button" class="tl-char-pick ${picked ? 'is-added' : ''}" data-tl-pick-pool="${esc(c.key)}">
+                    <img src="${esc(img || '')}" alt="${esc(name)}" loading="lazy">
+                    <span>${esc(name)}</span>
+                    <span class="tl-char-badge">${picked ? '✓' : '+'}</span>
+                  </button>`;
+              }).join('')}
+            </div>` : '<div class="tl-char-hint">Сначала добавьте элементы в основной список или найдите персонажей ниже.</div>'}
+        </div>`;
+    })() : ''}
     ${tierState.showAddTier ? `
       <div class="tl-add-tier-bar">
         <input type="text" class="tl-new-tier-name" id="tl-new-tier-name" maxlength="24" placeholder="Название тира (например: Шедевр, Топ-1)…">
@@ -5061,24 +5103,61 @@ $tierlistWrap?.addEventListener('click', e => {
     }
     createNewTierList(name);
     tierState.showNewList = false;
+    tierState.showPoolPicker = true;
     renderListSubtabs();
     renderTierListView();
-    showToast(`Создан тир-лист «${name}»`);
+    showToast(`Создан тир-лист «${name}» — выберите нужные элементы`);
     return;
   }
   const switchListBtn = e.target.closest('[data-tl-switch-list]');
   if (switchListBtn) {
     switchTierList(switchListBtn.dataset.tlSwitchList);
+    tierState.showPoolPicker = false;
     renderListSubtabs();
     renderTierListView();
     return;
   }
   const delListBtn = e.target.closest('[data-tl-del-list]');
   if (delListBtn) {
-    deleteCustomTierList(delListBtn.dataset.tlDelList);
+    const delId = delListBtn.dataset.tlDelList;
+    const tlCur = getTierList();
+    const targetList = (tlCur.allLists || []).find(l => l.id === delId);
+    const lName = targetList?.name || 'этот тир-лист';
+    openConfirmDialog({
+      steps: [
+        {
+          badge: 'Шаг 1 из 2',
+          title: `Удалить тир-лист «${lName}»?`,
+          desc: `Вы собираетесь удалить тир-лист «${lName}». Нажмите «Продолжить» для второго подтверждения.`,
+          okLabel: 'Продолжить',
+        },
+        {
+          badge: 'Шаг 2 из 2',
+          title: 'Подтвердите удаление',
+          desc: `Тир-лист «${lName}» и расстановка карточек в нём будут удалены без возможности восстановления.`,
+          okLabel: 'Да, удалить',
+        },
+      ],
+      onConfirm: () => {
+        deleteCustomTierList(delId);
+        tierState.showPoolPicker = false;
+        renderListSubtabs();
+        renderTierListView();
+        showToast(`Тир-лист «${lName}» удалён`);
+      },
+    });
+    return;
+  }
+  if (e.target.closest('[data-tl-toggle-picker]')) {
+    tierState.showPoolPicker = !tierState.showPoolPicker;
+    renderTierListView();
+    return;
+  }
+  const pickPoolBtn = e.target.closest('[data-tl-pick-pool]');
+  if (pickPoolBtn) {
+    toggleTierListPoolItem(tierState.mode, pickPoolBtn.dataset.tlPickPool);
     renderListSubtabs();
     renderTierListView();
-    showToast('Тир-лист удалён');
     return;
   }
   if (e.target.closest('[data-tl-toggle-add]')) {
@@ -5127,6 +5206,10 @@ $tierlistWrap?.addEventListener('click', e => {
     const ch = tierState.charResults.find(c => c.key === addCharBtn.dataset.tlAddChar);
     if (ch) {
       const res = toggleCharForTier(ch);
+      const curTl = getTierList();
+      if (res.saved && curTl.id !== 'default' && !(curTl.poolChars || []).includes(ch.key)) {
+        toggleTierListPoolItem('characters', ch.key);
+      }
       renderListSubtabs();
       renderTierListView();
       showToast(res.saved ? `${ch.name} добавлен в пул` : `${ch.name} убран из тир-листа`);
