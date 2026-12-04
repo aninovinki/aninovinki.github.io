@@ -2,11 +2,11 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=97';
+} from './constants.js?v=98';
 import {
   formatDate, formatDescription, formatSeasonStr, normalizeUrl,
   expandSearchCandidates, fuzzyTitleScore,
-} from './utils.js?v=97';
+} from './utils.js?v=98';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -1521,6 +1521,25 @@ export async function findExactCatalogTitle(names, year, mediaType, signal) {
     }
   }
   return null;
+}
+
+export async function alternativeChapterTotal(item, signal) {
+  const mal = item.malId || item.shikiId;
+  if (item.alId || mal) {
+    try {
+      const detail = await fetchAnimeDetail('anilist', item.alId || mal, signal, { mediaType: item.mediaType, byMalId: !item.alId });
+      if (detail.episodes > 0) return detail.episodes;
+    } catch { signal?.throwIfAborted(); }
+  }
+  const names = [item.origTitle, item.titleEn, item.titleRu, item.title].filter(Boolean);
+  if (!names.length) return null;
+  const result = await kitsuFetch('/manga?' + new URLSearchParams({ 'filter[text]': names[0], 'page[limit]': '15' }), signal);
+  const types = { manga: ['manga','oneshot','doujin'], manhua: ['manhua'], manhwa: ['manhwa'], ranobe: ['novel'] };
+  const titles = new Set(names.map(exactCatalogTitle));
+  const matches = (result.data || []).filter(({ attributes: a }) =>
+    types[item.mediaType]?.includes(String(a.subtype).toLowerCase()) &&
+    [a.canonicalTitle, ...Object.values(a.titles || {})].some(name => titles.has(exactCatalogTitle(name))));
+  return matches.length === 1 ? Number(matches[0].attributes.chapterCount) || null : null;
 }
 
 export async function searchCharactersShiki(query, signal) {

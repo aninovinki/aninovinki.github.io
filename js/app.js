@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=97';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=97';
+} from './constants.js?v=98';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=98';
 import {
   userList, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -16,25 +16,25 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   changeTierTitle, toggleTierListPoolItem, isCharSavedForTier, tierCharacterSection, tierCharacterKey, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=97';
+} from './storage.js?v=98';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
-  fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
+  alternativeChapterTotal, fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources, findExactCatalogTitle,
-} from './api.js?v=97';
+} from './api.js?v=98';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
-  renderAuthModalHTML, renderAvatarInner, readingChapterBadge, rememberChapterCount,
-} from './ui.js?v=97';
+  renderAuthModalHTML, renderAvatarInner, readingChapterBadge, animeEpisodeLabel, rememberChapterCount, notificationButton,
+} from './ui.js?v=98';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=97';
-import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=97';
-import { openAccountDeletion } from './account-delete.js?v=97';
+} from './auth.js?v=98';
+import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=98';
+import { openAccountDeletion } from './account-delete.js?v=98';
 
 // --- Состояние приложения ---
 const state = {
@@ -1139,11 +1139,17 @@ async function loadTitleProgress(item) {
   if (isSaekanoPilot(item)) return { episodes: 1, episodesAired: 1, status: 'released' };
   const signal = AbortSignal.timeout(12_000);
   if (isReadMedia(item.mediaType)) {
-    const url = parseLibTitleUrl(item.externalUrl)?.externalUrl || await findLibReadingTitle(item, signal);
-    if (!url) return null;
-    const episodesAired = await fetchLibChapterCount(url, signal);
-    if (episodesAired) rememberChapterCount(item.key, episodesAired);
-    return episodesAired ? { episodesAired } : null;
+    try {
+      const url = parseLibTitleUrl(item.externalUrl)?.externalUrl || await findLibReadingTitle(item, signal);
+      const count = url && await fetchLibChapterCount(url, signal);
+      if (count > 0) {
+        rememberChapterCount(item.key, count);
+        return { episodesAired: count };
+      }
+    } catch { /* An unavailable Lib catalog can still have a matching AniList or Kitsu record. */ }
+    const episodes = await alternativeChapterTotal(item, AbortSignal.timeout(12_000));
+    if (episodes > 0) rememberChapterCount(item.key, episodes, true);
+    return episodes > 0 ? { episodes } : null;
   }
   const detail = item.source === 'lib' ? await resolveLibCatalogDetail(item, signal)
     : item.source === 'manual' ? null
@@ -1764,6 +1770,8 @@ function updateCardProgressInPlace(key) {
   const total = card.querySelector('.prog-total');
   if (total) total.textContent = ` · ${progressLimitLabel(entry)}`;
   if (isReadMedia(entry.mediaType)) updateChapterBadges(card, entry);
+  const episodes = card.querySelector('.card-episodes');
+  if (episodes) episodes.textContent = animeEpisodeLabel(entry);
   const minus = card.querySelector('[data-ep-delta="-1"]');
   const plus = card.querySelector('[data-ep-delta="1"]');
   if (minus) minus.disabled = !(entry.watchedEp > 0);
@@ -1844,6 +1852,8 @@ function refreshCardStatusUI(key, { inPlaceOnly = false } = {}) {
     btn.innerHTML = `${isFav ? FAV_HEART_SVG : ''}<span>${esc(st ? stShort : '+ В список')}</span>`;
     btn.title = st ? `В списке: ${stFull}${isFav ? ' · Любимое' : ''}` : 'Выбрать статус и добавить в список';
   });
+  const host = $grid.querySelector(`[data-card-key="${CSS.escape(key)}"] [data-catalog-notify]`);
+  if (host) host.innerHTML = notificationButton(entry || cardIndex.get(key), entry);
   if (inPlaceOnly) {
     updateCardProgressInPlace(key);
     return;
@@ -3674,12 +3684,13 @@ $grid.addEventListener('click', e => {
     const entry = getListEntry(key);
     if (!canTrackEpisodes(entry)) return;
     const enabled = toggleEntryNotify(key);
-    notifyBtn.textContent = `Уведомления: ${enabled ? 'вкл.' : 'выкл.'}`;
-    notifyBtn.title = episodeNotificationLabel(enabled);
+    notifyBtn.textContent = episodeNotificationLabel(enabled, entry);
+    notifyBtn.setAttribute('aria-pressed', String(enabled));
+    notifyBtn.title = episodeNotificationLabel(enabled, entry);
     notifyBtn.setAttribute('aria-label', notifyBtn.title);
     notifyBtn.classList.toggle('is-on', enabled);
     notifyBtn.classList.toggle('is-muted', !enabled);
-    showToast(enabled ? 'Уведомления о новых сериях включены' : 'Уведомления для этого тайтла отключены');
+    showToast(enabled ? 'Уведомления включены' : 'Уведомления для этого тайтла отключены');
     return;
   }
   const removeBtn = e.target.closest('[data-remove-list]');
@@ -3961,7 +3972,7 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
         ...catalog, ...localCard, source: 'lib', genres: catalog.genres, format: catalog.format,
         poster: catalog.poster || localCard.poster, posterLarge: catalog.posterLarge || localCard.posterLarge,
         shikiId: catalog.shikiId || localCard.shikiId, malId: catalog.malId || localCard.malId,
-        alId: catalog.alId || localCard.alId, episodes: catalog.episodes || localCard.episodes,
+        alId: catalog.alId || localCard.alId, episodes: catalog.episodes || available?.episodes || localCard.episodes,
         episodesAired: catalog.episodesAired ?? available?.episodesAired ?? localCard.episodesAired, status: catalog.status || localCard.status,
         statusRu: catalog.statusRu || localCard.statusRu, nextEpisodeAt: catalog.nextEpisodeAt || localCard.nextEpisodeAt,
       };
@@ -4106,7 +4117,7 @@ function wireModalTracker(detail, trackerItem = detail) {
       $epNotifyBtn.hidden = !inList || ['completed', 'dropped'].includes(st);
       $epNotifyBtn.classList.toggle('is-on', on);
       $epNotifyBtn.classList.toggle('is-muted', !on);
-      $epNotifyBtn.textContent = episodeNotificationLabel(on);
+      $epNotifyBtn.textContent = episodeNotificationLabel(on, entry);
     }
 
     $statusBtn.className = `status-trigger ${st ? `st-${st}` : ''}`;
@@ -4182,7 +4193,7 @@ function wireModalTracker(detail, trackerItem = detail) {
     if (!cur) return;
     const on = toggleEntryNotify(detail.key);
     syncTrackerUI(getListEntry(detail.key), true);
-    showToast(on ? 'Уведомления о новых сериях включены' : 'Уведомления для этого тайтла отключены');
+    showToast(on ? 'Уведомления включены' : 'Уведомления для этого тайтла отключены');
   });
   let noteSaveTimer = null;
   const saveNoteNow = () => {
@@ -4533,6 +4544,59 @@ $mBody.addEventListener('click', e => {
     grid.innerHTML = activeDetail.characters.map(charCardHTML).join('');
     e.target.remove();
   }
+});
+
+$mBody.addEventListener('input', event => {
+  if (event.target.id !== 'title-character-filter' || !activeDetail) return;
+  const query = event.target.value.trim().toLocaleLowerCase();
+  const all = activeDetail.characters;
+  const matches = query ? all.filter(ch => ch.name.toLocaleLowerCase().includes(query)) : all;
+  document.getElementById('chars-grid').innerHTML = matches.map(charCardHTML).join('') || '<li>Персонаж не найден</li>';
+  document.getElementById('show-all-chars')?.remove();
+});
+
+const characterSearchDialog = document.getElementById('character-search-dialog');
+const charQuery = document.getElementById('character-search-query');
+const charResults = document.getElementById('character-search-results');
+const charStatus = document.getElementById('character-search-status');
+let charSearchTimer;
+let charSearchRequest;
+document.getElementById('find-characters').addEventListener('click', () => {
+  closeSideDrawer();
+  characterSearchDialog.showModal();
+  charQuery.focus();
+});
+characterSearchDialog.addEventListener('close', () => {
+  clearTimeout(charSearchTimer);
+  charSearchRequest?.abort();
+  charQuery.value = '';
+  charResults.replaceChildren();
+  charStatus.textContent = '';
+});
+charQuery.addEventListener('input', () => {
+  clearTimeout(charSearchTimer);
+  charSearchRequest?.abort();
+  const query = charQuery.value.trim();
+  charResults.replaceChildren();
+  charStatus.textContent = query ? 'Поиск…' : '';
+  if (!query) return;
+  const controller = new AbortController();
+  charSearchRequest = controller;
+  charSearchTimer = setTimeout(async () => {
+    try {
+      const found = await searchCharactersShiki(query, controller.signal);
+      if (controller.signal.aborted) return;
+      charStatus.textContent = found.length ? '' : 'Никого не найдено';
+      charResults.innerHTML = found.map(charCardHTML).join('');
+    } catch { if (!controller.signal.aborted) charStatus.textContent = 'Не удалось загрузить персонажей'; }
+  }, 300);
+});
+charResults.addEventListener('click', event => {
+  const button = event.target.closest('[data-open-char]');
+  if (!button) return;
+  characterSearchDialog.close();
+  const [source, id] = button.dataset.openChar.split(':');
+  openCharacterModal(source, id, { name: button.dataset.charName, image: button.dataset.charImg });
 });
 
 document.getElementById('close').addEventListener('click', () => closeModal(true));
@@ -5323,14 +5387,14 @@ function renderNotifModal() {
         ${st.items.map(it => `
           <li>
             <button type="button" class="notif-item ${it.read ? 'is-read' : 'is-unread'}"
-              data-notif-id="${esc(it.id)}"
+              data-notif-id="${esc(it.id)}" data-notif-media="${esc(it.mediaType || 'anime')}"
               data-notif-source="${esc(it.source || 'shiki')}"
               data-notif-open-id="${esc(it.openId)}">
               <img class="notif-poster" src="${esc(notifCover(it))}" alt="" loading="lazy" data-image-fallback="poster">
               <span class="notif-info">
                 <span class="notif-item-title">${esc(it.title)}</span>
                 <span class="notif-item-meta">
-                  <span class="notif-item-ep-pill">Вышла ${esc(String(it.ep))} серия${it.totalEp ? ` из ${esc(String(it.totalEp))}` : ''}</span>
+                  <span class="notif-item-ep-pill">${esc(releaseLabel(it))}${it.totalEp ? ` из ${esc(String(it.totalEp))}` : ''}</span>
                   <span class="notif-item-time">${esc(formatNotifTime(it.at))}</span>
                 </span>
               </span>
@@ -5340,8 +5404,8 @@ function renderNotifModal() {
         `).join('')}
       </ul>`
     : `<div class="notif-empty">
-        <p><strong>Пока новых серий нет</strong></p>
-        <p>Добавляйте выходящие аниме в список («Смотрю» или «В планах») — мы автоматически отслеживаем <strong>${tracked.length}</strong> ${tracked.length === 1 ? 'тайтл' : 'тайтлов'} и сообщим, как только выйдет новая серия.</p>
+        <p><strong>Пока новых выпусков нет</strong></p>
+        <p>Включите уведомления на карточке тайтла. Подписок: <strong>${tracked.length}</strong>.</p>
       </div>`;
 
   const upcomingHtml = upcoming.length
@@ -5384,31 +5448,63 @@ function closeNotifModal() {
   if (!isAnyModalOpen()) document.body.style.overflow = '';
 }
 
+let checkingReleases = false;
+
+async function releaseUpdates(tracked) {
+  const updates = new Map();
+  const animeByMal = tracked.filter(e => !isReadMedia(e.mediaType) && (e.shikiId || e.malId));
+  const ids = [...new Set(animeByMal.map(e => String(e.shikiId || e.malId)))];
+  for (let i = 0; i < ids.length; i += 50) {
+    const rows = await hydrateShikiTitlesByIds(ids.slice(i, i + 50), undefined, false).catch(() => []);
+    const byId = new Map(rows.map(row => [String(row.id), row]));
+    for (const entry of animeByMal) {
+      const row = byId.get(String(entry.shikiId || entry.malId));
+      if (row) updates.set(entry.key, row);
+    }
+  }
+  const remaining = tracked.filter(entry => !updates.has(entry.key));
+  for (let i = 0; i < remaining.length; i += 3) {
+    await Promise.allSettled(remaining.slice(i, i + 3).map(async entry => {
+      const row = await readTitleProgress(entry);
+      if (row) updates.set(entry.key, row);
+    }));
+  }
+  return updates;
+}
+
+function releaseLabel(item) {
+  return isReadMedia(item.mediaType) ? `Доступно глав: ${Number(item.ep)}` : `Вышла серия ${Number(item.ep)}`;
+}
+
 async function checkNewEpisodes({ manual = false } = {}) {
+  if (checkingReleases) return 0;
+  const uid = getAuthState().user?.uid;
   const tracked = getTrackedOngoingEntries();
   if (!tracked.length) {
     if (manual) showToast('В списке нет отслеживаемых онгоингов');
     return 0;
   }
-  const st = getNotifState();
   const now = Date.now();
-  if (!manual && now - st.lastCheckAt < 1000 * 60 * 5) {
+  if (!manual && now - getNotifState().lastCheckAt < 1000 * 60 * 5) {
     return 0;
   }
-  const ids = tracked.map(e => e.shikiId || e.malId).filter(Boolean).slice(0, 50);
-  if (!ids.length) return 0;
-
+  checkingReleases = true;
   try {
-    const freshList = await hydrateShikiTitlesByIds(ids, undefined, false);
-    const byKey = new Map(freshList.map(x => [x.key, x]));
+    const byKey = await releaseUpdates(tracked);
+    if (getAuthState().user?.uid !== uid) return 0;
+    const st = getNotifState();
     let addedCount = 0;
     let listUpdated = false;
     const newNotifs = [];
 
-    for (const ent of tracked) {
+    for (const original of tracked) {
+      const ent = getListEntry(original.key);
+      if (!ent || ent.notifyEp === false || ['completed','dropped'].includes(ent.listStatus)) continue;
       const fresh = byKey.get(ent.key);
       if (!fresh) continue;
-      const aired = Number(fresh.episodesAired) || 0;
+      const finished = ['released','finished'].includes(String(fresh.status || ent.status).toLowerCase());
+      const aired = Number(fresh.episodesAired || (finished && fresh.episodes)) || 0;
+      if (!aired) continue;
       const prevSeen = st.seenEp[ent.key] !== undefined ? Number(st.seenEp[ent.key]) : (Number(ent.episodesAired) || aired);
 
       if (aired > prevSeen) {
@@ -5420,9 +5516,9 @@ async function checkNewEpisodes({ manual = false } = {}) {
           poster: fresh.poster || ent.poster || '',
           ep: aired,
           totalEp: fresh.episodes || ent.episodes || null,
-          mediaType: 'anime',
-          source: 'shiki',
-          openId: ent.shikiId || ent.malId || fresh.id,
+          mediaType: ent.mediaType || 'anime',
+          source: ent.source,
+          openId: ent.id,
           at: now,
           read: false,
         };
@@ -5444,6 +5540,7 @@ async function checkNewEpisodes({ manual = false } = {}) {
       }
     }
 
+    if (manual && !byKey.size) { showToast('Не удалось получить данные о выпусках'); return 0; }
     st.lastCheckAt = now;
     if (newNotifs.length) {
       st.items = [...newNotifs, ...st.items].slice(0, 40);
@@ -5455,34 +5552,36 @@ async function checkNewEpisodes({ manual = false } = {}) {
     if (newNotifs.length) {
       const first = newNotifs[0];
       showToast(newNotifs.length === 1
-        ? `Вышла ${first.ep} серия: ${first.title}`
-        : `Вышли новые серии (${newNotifs.length} тайтла)`);
+        ? `${releaseLabel(first)} · ${first.title}`
+        : `Новые выпуски у тайтлов: ${newNotifs.length}`);
       if (st.browserEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         newNotifs.slice(0, 3).forEach(n => {
           try {
-            const notif = new Notification(`${n.title} — ${n.ep} серия`, {
-              body: `Вышла новая серия${n.totalEp ? ` (${n.ep} из ${n.totalEp})` : ''}. Нажмите, чтобы открыть на АниНовинки.`,
+            const notif = new Notification(`${n.title} — ${releaseLabel(n)}`, {
+              body: `${releaseLabel(n)}${n.totalEp ? ` (${n.ep} из ${n.totalEp})` : ''}. Нажмите, чтобы открыть на АниНовинки.`,
               icon: notifCover(n),
               image: posterSources(getListEntry(n.key) || n, true).src,
               tag: `anv-ep-${n.key}-${n.ep}`,
             });
             notif.onclick = () => {
               window.focus();
-              openModal('shiki', n.openId, true, { mediaType: 'anime' });
+              openModal(n.source, n.openId, true, { mediaType: n.mediaType });
               notif.close();
             };
           } catch {}
         });
       }
     } else if (manual) {
-      showToast('Пока новых серий нет');
+      showToast('Пока новых выпусков нет');
     }
 
     if ($notifModal && !$notifModal.hidden) renderNotifModal();
     return addedCount;
   } catch {
-    if (manual) showToast('Не удалось проверить новые серии, попробуйте позже');
+    if (manual) showToast('Не удалось проверить новые выпуски, попробуйте позже');
     return 0;
+  } finally {
+    checkingReleases = false;
   }
 }
 
@@ -5537,7 +5636,7 @@ $notifBody?.addEventListener('click', e => {
   if (nid) markNotifRead(nid);
   updateNotifBadge();
   closeNotifModal();
-  openModal(btn.dataset.notifSource || 'shiki', btn.dataset.notifOpenId, true, { mediaType: 'anime' });
+  openModal(btn.dataset.notifSource || 'shiki', btn.dataset.notifOpenId, true, { mediaType: btn.dataset.notifMedia || 'anime' });
 });
 
 updateNotifBadge();
@@ -5587,7 +5686,7 @@ function tierCardHTML(item, currentTier) {
       <button type="button" class="tl-item-del" ${isChar ? 'data-tl-del-char' : 'data-tl-del-title'}="${esc(item.key)}" aria-label="Убрать ${esc(title)} из тир-листа">×</button>
       <img src="${esc(img || '')}" alt="${esc(title)}" loading="lazy" decoding="async">
       <span class="tl-item-name">${esc(title)}</span>
-      ${!isChar && isReadMedia(item.mediaType) ? `<small data-tier-chapters="${esc(item.key)}">${esc(readingChapterBadge(item))}</small>` : ''}
+      ${!isChar && isReadMedia(item.mediaType) ? `<small data-tier-chapters="${esc(item.key)}">${esc(readingChapterBadge(item))}</small>` : !isChar ? `<small class="tier-episodes">${esc(animeEpisodeLabel(item))}</small>` : ''}
     </div>`;
 }
 
@@ -5879,7 +5978,7 @@ $tierlistWrap?.addEventListener('input', event => {
         const alt = [item.titleEn, item.origTitle].find(name => name && name !== title);
         const cover = posterSources(item);
         button.innerHTML = `<img src="${esc(cover.src)}" alt="" loading="lazy" data-image-fallback="poster">
-          <span class="tl-result-text"><strong>${esc(title)}</strong>${alt ? `<small>${esc(alt)}</small>` : ''}${isReadMedia(item.mediaType) ? `<small data-tier-chapters="${esc(item.key)}">${esc(readingChapterBadge(item))}</small>` : ''}</span>
+          <span class="tl-result-text"><strong>${esc(title)}</strong>${alt ? `<small>${esc(alt)}</small>` : ''}${isReadMedia(item.mediaType) ? `<small data-tier-chapters="${esc(item.key)}">${esc(readingChapterBadge(item))}</small>` : `<small>${esc(animeEpisodeLabel(item))}</small>`}</span>
           <span aria-hidden="true">${button.disabled ? '✓' : '+'}</span>`;
         button.setAttribute('aria-label', (button.disabled ? 'Уже в тир-листе — ' : 'Добавить — ') + title);
         button.onclick = () => {

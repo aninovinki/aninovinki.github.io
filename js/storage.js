@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=97';
-import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=97';
+import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=98';
+import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=98';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -277,7 +277,7 @@ export function setListEntry(item, patch, save = true) {
     userScore: 0,
     watchedDate: userDates[key] || '',
     userNote: userNotes[key] || '',
-    notifyEp: true,
+    notifyEp: false,
     nextEpisodeAt: item.nextEpisodeAt || null,
     addedAt: now,
   };
@@ -399,7 +399,7 @@ export function saveNotifState(next) {
 export function recordInitialSeenEp(entry) {
   if (!entry || !isSafeKey(entry.key)) return;
   const st = getNotifState();
-  if (st.seenEp[entry.key] === undefined) {
+  if (st.seenEp[entry.key] === undefined && Number(entry.episodesAired) > 0) {
     st.seenEp[entry.key] = Number(entry.episodesAired) || 0;
     saveNotifState(st);
   }
@@ -437,6 +437,10 @@ export function toggleEntryNotify(key) {
   const ent = userList[key];
   if (!ent) return false;
   ent.notifyEp = ent.notifyEp === false;
+  const state = getNotifState();
+  delete state.seenEp[key];
+  if (ent.notifyEp && ent.episodesAired > 0) state.seenEp[key] = ent.episodesAired;
+  saveNotifState(state);
   ent.updatedAt = Date.now();
   persistList();
   return ent.notifyEp;

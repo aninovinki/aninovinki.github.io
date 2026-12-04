@@ -2811,8 +2811,8 @@ main {
 
 .list-score-pill,
 .list-ep-sep { display: none; }
-.card-chapters { display:block; color:var(--text-muted); font-size:.8rem; line-height:1.35; }
-.tl-item [data-tier-chapters] { padding:0 4px 5px; color:var(--text-muted); text-align:center; font-size:.7rem; }
+.card-chapters, .card-episodes { display:block; color:var(--text-muted); font-size:.8rem; line-height:1.35; }
+.tl-item [data-tier-chapters], .tier-episodes { padding:0 4px 5px; color:var(--text-muted); text-align:center; font-size:.7rem; }
 
 /* High-density Compact List view mode (2 columns on desktop, many titles visible) */
 html[data-density="list"] .grid {
@@ -7405,3 +7405,11 @@ html[data-theme="light"] .wheel-sheet .util-head h3 {
 .tl-result-text small { color:var(--text-muted); }
 .tl-title-result:hover:enabled,.tl-title-result:focus-visible { border-color:var(--accent); }
 .tl-title-result:disabled { cursor:default; }
+
+.relation-groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:14px; align-items:start; }
+.relation-groups details { min-width:0; }
+.relation-groups summary { cursor:pointer; font-weight:650; padding:10px 0; }
+.relation-groups .related-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); }
+[data-catalog-notify]:empty { display:none; }
+[data-catalog-notify]:not(:empty) { padding:0 8px 8px; }
+#character-search-dialog { width:min(620px,94vw); max-height:85dvh; overflow:auto; }

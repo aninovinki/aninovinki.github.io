@@ -21,16 +21,16 @@
   <link rel="dns-prefetch" href="https://shikimori.one">
   <link rel="dns-prefetch" href="https://desu.shikimori.io">
   <link rel="dns-prefetch" href="https://www.gstatic.com">
-  <link rel="modulepreload" href="js/app.js?v=97">
-  <link rel="modulepreload" href="js/constants.js?v=97">
-  <link rel="modulepreload" href="js/utils.js?v=97">
-  <link rel="modulepreload" href="js/storage.js?v=97">
-  <link rel="modulepreload" href="js/api.js?v=97">
-  <link rel="modulepreload" href="js/ui.js?v=97">
-  <link rel="modulepreload" href="js/auth.js?v=97">
+  <link rel="modulepreload" href="js/app.js?v=98">
+  <link rel="modulepreload" href="js/constants.js?v=98">
+  <link rel="modulepreload" href="js/utils.js?v=98">
+  <link rel="modulepreload" href="js/storage.js?v=98">
+  <link rel="modulepreload" href="js/api.js?v=98">
+  <link rel="modulepreload" href="js/ui.js?v=98">
+  <link rel="modulepreload" href="js/auth.js?v=98">
   <script>try{var r=document.documentElement,t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')r.dataset.theme=t;var p=JSON.parse(localStorage.getItem('aninovinki_profile_v1')||'null');if(p){if(p.accent&&/^[a-z]{3,16}$/.test(p.accent)&&p.accent!=='indigo')r.dataset.accent=p.accent;if(p.density==='list'||p.density==='grid')r.dataset.density=p.density;}}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=97">
+  <link rel="stylesheet" href="css/styles.css?v=98">
   <noscript><style>body{opacity:1!important}</style></noscript>
 </head>
 <body>
@@ -102,7 +102,7 @@
             </svg>
           </button>
         </div>
-        <button class="icon-btn notif-btn" id="notif-btn" type="button" aria-label="Уведомления о новых сериях" title="Уведомления о выходе новых серий">
+        <button class="icon-btn notif-btn" id="notif-btn" type="button" aria-label="Уведомления о сериях и главах" title="Уведомления о сериях и главах">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
             <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
@@ -540,6 +540,7 @@
             </span>
           </button>
 
+          <button type="button" class="drawer-item" id="find-characters">Поиск персонажей</button>
           <button type="button" class="drawer-item" id="drawer-wheel-btn">
             <span class="drawer-ic accent" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -721,6 +722,11 @@
   </div>
 </div>
 
+<dialog id="character-search-dialog" class="util-sheet native-dialog" aria-labelledby="character-search-title">
+  <div class="history-head"><h3 id="character-search-title">Поиск персонажей</h3><form method="dialog"><button class="circle-btn" aria-label="Закрыть">×</button></form></div>
+  <input type="search" id="character-search-query" class="tl-char-input" aria-label="Имя персонажа" placeholder="Введите имя персонажа" autocomplete="off">
+  <p id="character-search-status" role="status"></p><ul class="chars-grid" id="character-search-results"></ul>
+</dialog>
 <dialog class="util-sheet native-dialog" id="list-tools-dialog" aria-labelledby="list-tools-title">
   <div class="history-head">
     <div><h3 id="list-tools-title">Импорт списков из Lib</h3><p class="util-sub">Введите ник Lib и выберите, откуда перенести открытые закладки.</p></div>
@@ -939,8 +945,8 @@
   <div class="util-sheet notif-sheet" role="dialog" aria-modal="true" aria-labelledby="notif-modal-title">
     <div class="util-head">
       <div>
-        <h3 id="notif-modal-title">Уведомления о сериях</h3>
-        <p class="util-sub" id="notif-modal-sub">Автоматически проверяем новые серии для онгоингов из вашего списка</p>
+        <h3 id="notif-modal-title">Уведомления о сериях и главах</h3>
+        <p class="util-sub" id="notif-modal-sub">Пока сайт открыт, проверяем новые серии и главы у тайтлов с включёнными уведомлениями.</p>
       </div>
       <button class="circle-btn" id="notif-close" type="button" aria-label="Закрыть">×</button>
     </div>
@@ -1047,6 +1053,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=97"></script>
+<script type="module" src="js/app.js?v=98"></script>
 </body>
 </html>

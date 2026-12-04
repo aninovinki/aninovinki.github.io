@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=97';
+} from './constants.js?v=98';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU, progressLimit, progressLimitLabel,
-} from './utils.js?v=97';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey } from './storage.js?v=97';
+} from './utils.js?v=98';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey } from './storage.js?v=98';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
@@ -19,20 +19,30 @@ try {
       && Date.now() - row.at < 86400000));
 } catch {}
 
-export function rememberChapterCount(key, count) {
+export function rememberChapterCount(key, count, total = false) {
   if (!key || !Number.isSafeInteger(count) || count <= 0) return;
   chapterCounts.delete(key);
-  chapterCounts.set(key, { count, at: Date.now() });
+  chapterCounts.set(key, { count, total, at: Date.now() });
   if (chapterCounts.size > 400) chapterCounts.delete(chapterCounts.keys().next().value);
   try { localStorage.setItem(chapterCacheKey, JSON.stringify([...chapterCounts])); } catch {}
 }
 
 export function readingChapterBadge(item) {
-  const total = Number(item.episodes) || 0;
-  const available = progressLimit(item) ?? chapterCounts.get(item.key)?.count;
+  const cached = chapterCounts.get(item.key);
+  const total = Number(item.episodes) || (cached?.total ? cached.count : 0);
+  const available = progressLimit(item) ?? (cached?.total ? null : cached?.count);
   if (available && total && available < total) return `Доступно ${available} из ${total} гл.`;
   if (total) return `Всего ${total} гл.`;
   return available ? `Доступно ${available} гл.` : 'Число глав неизвестно';
+}
+
+export function animeEpisodeLabel(item) {
+  const total = Number(item.episodes) || 0;
+  const aired = Number(item.episodesAired) || 0;
+  if (aired && (!total || aired < total) && !['released', 'finished'].includes(String(item.status).toLowerCase())) {
+    return total ? `Вышло серий: ${aired} из ${total}` : `Вышло серий: ${aired}`;
+  }
+  return total || aired ? `Всего серий: ${total || aired}` : 'Число серий неизвестно';
 }
 
 export function renderSkeletons(count = 12) {
@@ -44,6 +54,12 @@ export function renderSkeletons(count = 12) {
         <div class="skel-line short shimmer"></div>
       </div>
     </li>`).join('');
+}
+
+export function notificationButton(item, entry) {
+  if (!entry || !canTrackEpisodes(item) || ['completed','dropped'].includes(entry.listStatus)) return '';
+  const on = entry.notifyEp !== false;
+  return `<button type="button" class="mini-pill-btn ep-notify-btn ${on ? 'is-on' : 'is-muted'}" data-card-notify="${esc(item.key)}" aria-pressed="${on}">${episodeNotificationLabel(on, item)}</button>`;
 }
 
 export function cardHTML(item, showListControls = false, activeSource = 'shiki', sharedInfo = null, eager = false) {
@@ -73,11 +89,7 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
     : item.id;
   const openByMal = Boolean(showListControls && openSource === 'anilist' && !item.alId && (item.malId || item.shikiId));
 
-  const epBadge = isRead
-    ? readingChapterBadge(item)
-    : (item.status === 'ongoing' || item.status === 'RELEASING'
-      ? (item.episodesAired ? `Вышло ${item.episodesAired}${item.episodes ? ` из ${esc(item.episodes)}` : ''} эп.` : 'Онгоинг')
-      : (item.episodes ? `${esc(item.episodes)} эп.` : item.statusRu));
+  const epBadge = isRead ? readingChapterBadge(item) : animeEpisodeLabel(item);
 
   const meta = [item.format, item.seasonRu].filter(Boolean).join(' · ');
   const genresStr = (item.genres || []).map(g => g.ru).slice(0, 3).join(' • ');
@@ -86,9 +98,8 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
   const watched = Math.max(0, Number(entry?.watchedEp) || 0);
   const limit = progressLimit(entry);
 
-  const notifyOn = entry?.notifyEp !== false;
   const listActions = `<div class="card-list-actions">
-    ${canTrackEpisodes(item) && entry?.listStatus !== 'completed' && entry?.listStatus !== 'dropped' ? `<button class="mini-pill-btn ep-notify-btn ${notifyOn ? 'is-on' : 'is-muted'}" type="button" data-card-notify="${esc(item.key)}" title="${episodeNotificationLabel(notifyOn)}" aria-label="${episodeNotificationLabel(notifyOn)}">Уведомления: ${notifyOn ? 'вкл.' : 'выкл.'}</button>` : ''}
+    ${notificationButton(item, entry)}
     <button class="card-remove-btn title-remove-btn" type="button" data-remove-list="${esc(item.key)}" title="Убрать из списка" aria-label="Убрать из списка">Убрать</button>
   </div>`;
   const progressBar = showListControls && entry ? (
@@ -139,19 +150,18 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
           <img class="poster" ${posterAttributes(cover)}${item.source === 'lib' && cover.src === PLACEHOLDER_SVG ? ' data-lib-cover' : ''} alt="Постер «${esc(displayTitle)}»" loading="${eager ? 'eager' : 'lazy'}"${eager ? ' fetchpriority="high"' : ''} decoding="async">
           <span class="poster-grad" aria-hidden="true"></span>
           ${item.score ? `<span class="badge-score ${scoreClass(item.score)}">★ ${item.score.toFixed(1)}</span>` : ''}
-          ${!isRead && epBadge ? `<span class="badge-ep">${esc(epBadge)}</span>` : ''}
         </span>
         <span class="card-body">
           <span class="card-title">${esc(displayTitle)}</span>
-          ${isRead ? `<span class="card-chapters">${esc(epBadge)}</span>` : ''}
+          <span class="${isRead ? 'card-chapters' : 'card-episodes'}">${esc(epBadge)}</span>
           <span class="card-meta">
             ${item.score ? `<span class="list-score-pill ${scoreClass(item.score)}">★ ${item.score.toFixed(1)}</span>` : ''}
-            <span class="card-meta-text">${esc(meta || item.statusRu)}${!isRead && epBadge ? `<span class="list-ep-sep"> · ${esc(epBadge)}</span>` : ''}</span>
+            <span class="card-meta-text">${esc(meta || item.statusRu)}</span>
           </span>
           ${genresStr ? `<span class="card-genres">${esc(genresStr)}</span>` : ''}
         </span>
       </button>
-      ${progressBar || sharedFoot}
+      ${showListControls ? progressBar : `<div data-catalog-notify>${notificationButton(item, entry)}</div>${sharedFoot}`}
     </article>
   </li>`;
 }
@@ -798,7 +808,7 @@ export function renderModalFull(d) {
   const yearMatch = String(d.airedRu || '').match(/\b(19|20)\d{2}\b/);
   const seasonYearBadge = d.seasonRu || (yearMatch ? `${yearMatch[0]} г.` : '');
   const titleBadges = [
-    isRead ? { text: epValue, accent: false } : null,
+    { text: isRead ? epValue : animeEpisodeLabel(d), accent: false },
     seasonYearBadge ? { text: seasonYearBadge, accent: true } : null,
     d.format ? { text: d.format, accent: false } : null,
     d.statusRu ? { text: d.statusRu, accent: false } : null,
@@ -874,7 +884,7 @@ export function renderModalFull(d) {
               <button type="button" class="mini-pill-btn" id="m-date-today">Сегодня</button>
               <button type="button" class="mini-pill-btn" id="m-date-clear" ${getUserDate(d.key) ? '' : 'hidden'}>Сбросить</button>
             </div>
-            ${canTrackEpisodes(d) ? `<button type="button" class="mini-pill-btn ep-notify-btn ${entry?.notifyEp === false ? 'is-muted' : 'is-on'}" id="m-ep-notify" ${!listStatus || ['completed', 'dropped'].includes(listStatus) ? 'hidden' : ''}>${episodeNotificationLabel(entry?.notifyEp !== false)}</button>` : ''}
+            ${canTrackEpisodes(d) ? `<button type="button" class="mini-pill-btn ep-notify-btn ${entry?.notifyEp === false ? 'is-muted' : 'is-on'}" id="m-ep-notify" ${!listStatus || ['completed', 'dropped'].includes(listStatus) ? 'hidden' : ''}>${episodeNotificationLabel(entry?.notifyEp !== false, d)}</button>` : ''}
             <textarea class="personal-note-input" id="m-user-note" rows="2" maxlength="1000" placeholder="Личный комментарий или мнение о тайтле (сохраняется всегда, видно только вам)…">${esc(getUserNote(d.key))}</textarea>
           </div>
         </div>
@@ -902,11 +912,10 @@ export function renderModalFull(d) {
       </div>
     </div>
 
-    ${d.related?.length ? `
-      <section class="section-block">
-        <div class="section-head"><h4>Связанные тайтлы и адаптации (${d.related.length})</h4></div>
-        <ul class="related-grid">
-          ${d.related.map(r => `
+    ${d.related?.length ? `<section class="section-block"><h4>Связанные тайтлы и адаптации</h4><div class="relation-groups">
+      ${[['Аниме', d.related.filter(r => !isReadMedia(r.mediaType))], ['Манга, манхва, маньхуа и ранобэ', d.related.filter(r => isReadMedia(r.mediaType))]].filter(([, items]) => items.length).map(([label, items]) =>
+        `<details open><summary>${label} (${items.length})</summary><ul class="related-grid">
+          ${items.map(r => `
             <li>
               <button type="button" class="rel-card" data-open-rel="${esc(r.source)}:${esc(r.id)}" data-rel-media="${esc(r.mediaType || 'anime')}">
                 <img src="${esc(r.poster)}" alt="${esc(r.title)}" loading="lazy" decoding="async" data-image-fallback="poster">
@@ -917,8 +926,8 @@ export function renderModalFull(d) {
                 </span>
               </button>
             </li>`).join('')}
-        </ul>
-      </section>` : ''}
+        </ul></details>`).join('')}
+      </div></section>` : ''}
 
     ${d.screenshots?.length ? `
       <section class="section-block">
@@ -939,7 +948,7 @@ export function renderModalFull(d) {
           <h4>Персонажи (${d.characters.length})</h4>
           ${extraCharsCount > 0 ? `<button type="button" class="link-btn" id="show-all-chars">Показать ещё ${extraCharsCount}</button>` : ''}
         </div>
-        <ul class="chars-grid" id="chars-grid">${visibleChars.map(charCardHTML).join('')}</ul>
+        <input type="search" class="tl-char-input" id="title-character-filter" placeholder="Найти персонажа в этом тайтле" aria-label="Найти персонажа в этом тайтле"><ul class="chars-grid" id="chars-grid">${visibleChars.map(charCardHTML).join('')}</ul>
       </section>` : ''}
   `;
 }

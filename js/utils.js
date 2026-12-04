@@ -1,4 +1,4 @@
-import { PLACEHOLDER_SVG, RU_SEASON } from './constants.js?v=97';
+import { PLACEHOLDER_SVG, RU_SEASON } from './constants.js?v=98';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -78,7 +78,7 @@ export function parseLibTitleUrl(value, name = '') {
 }
 
 export function canTrackEpisodes(item) {
-  if (!item || (item.mediaType || 'anime') !== 'anime' || !(item.shikiId || item.malId || (item.source === 'shiki' && item.id))) return false;
+  if (!item || !item.id || item.source === 'manual') return false;
   const status = String(item.status || '').toLowerCase();
   if (['released', 'finished', 'cancelled', 'canceled'].includes(status)) return false;
   return ['ongoing', 'releasing', 'anons', 'not_yet_released', 'hiatus'].includes(status)
@@ -93,8 +93,9 @@ export function makeManualListCard(name, mediaType = 'anime') {
   return { key, id: key, source: 'manual', mediaType, title, titleRu: title, format: 'Личная запись' };
 }
 
-export function episodeNotificationLabel(enabled) {
-  return enabled ? 'Отключить уведомления о сериях' : 'Включить уведомления о сериях';
+export function episodeNotificationLabel(enabled, item) {
+  const unit = (item?.mediaType || 'anime') === 'anime' ? 'сериях' : 'главах';
+  return (enabled ? 'Отключить уведомления о ' : 'Уведомлять о новых ') + unit;
 }
 
 export function progressCount(value) {
