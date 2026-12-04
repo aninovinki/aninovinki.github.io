@@ -1,20 +1,22 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=95';
+} from './constants.js?v=96';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU, progressLimit, progressLimitLabel,
-} from './utils.js?v=95';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey } from './storage.js?v=95';
+} from './utils.js?v=96';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey } from './storage.js?v=96';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
 }
 
 export function readingChapterBadge(item) {
-  const limit = progressLimit(item);
-  if (limit === null) return 'Главы: число неизвестно';
-  return limit === Number(item.episodes) ? `${limit} гл.` : `Доступно ${limit} гл.`;
+  const total = Number(item.episodes) || 0;
+  const available = progressLimit(item);
+  if (available && total && available < total) return `Доступно ${available} из ${total} гл.`;
+  if (total) return `Всего ${total} гл.`;
+  return available ? `Доступно ${available} гл.` : 'Число глав неизвестно';
 }
 
 export function renderSkeletons(count = 12) {
@@ -739,7 +741,7 @@ export function renderModalFull(d) {
 
   const countdown = isRead ? null : formatCountdown(d.nextEpisodeAt);
   const epValue = isRead
-    ? (progressLimit(d) === Number(d.episodes) && d.episodes ? d.episodes : progressLimitLabel(d))
+    ? readingChapterBadge(d)
     : (d.status === 'ongoing' || d.status === 'RELEASING'
       ? (d.episodesAired ? `${d.episodesAired}${d.episodes ? ` из ${esc(d.episodes)}` : ''}` : (d.episodes || '—'))
       : (d.episodes || '—'));

@@ -1,4 +1,4 @@
-import { LIB_SITES, parseLibTitleUrl, safeImageUrl } from './utils.js?v=95';
+import { LIB_SITES, parseLibTitleUrl, safeImageUrl } from './utils.js?v=96';
 
 const API_URL = 'https://api.cdnlibs.org/api';
 const SITES = new Map(Object.entries(LIB_SITES).map(([host, site]) => [site.id, { ...site, host }]));
@@ -104,16 +104,25 @@ export async function fetchLibChapterCount(externalUrl, signal) {
 export async function findLibReadingTitle(item, signal) {
   const host = item.mediaType === 'ranobe' ? 'ranobelib.me' : 'mangalib.me';
   const site = LIB_SITES[host];
-  const normalize = name => String(name || '').normalize('NFKC').toLowerCase().trim();
+  const normalize = name => {
+    const value = String(name || '').normalize('NFKC').toLowerCase().trim();
+    return item.mediaType === 'ranobe' ? value.replace(/\s*\((?:новелла|ранобэ|light novel|novel)\)$/u, '') : value;
+  };
   const names = [...new Set([item.titleRu, item.origTitle, item.title, item.titleEn].map(normalize).filter(Boolean))];
   if (!names.length) return '';
-  const answer = await getPublicData('/manga', { q: names[0] }, site.id, signal);
   const types = { manga: 'манга', manhwa: 'манхва', manhua: 'маньхуа' };
   const expectedType = types[item.mediaType];
-  const matches = (Array.isArray(answer.data) ? answer.data : []).filter(media =>
-    Number(media?.site) === site.id && (!expectedType || normalize(media.type?.label) === expectedType)
-    && [media.name, media.rus_name, media.eng_name].some(name => names.includes(normalize(name))));
-  return matches.length === 1 ? parseLibTitleUrl(`https://${host}/ru/${site.path}/${matches[0].slug_url}`)?.externalUrl || '' : '';
+  const webNovel = /\bwn\b|web[ -]?novel|веб[ -]?новелл/i;
+  for (const q of names.slice(0, 2)) {
+    const answer = await getPublicData('/manga', { q }, site.id, signal);
+    const matches = (Array.isArray(answer.data) ? answer.data : []).filter(media =>
+      Number(media?.site?.id ?? media?.site) === site.id && (!expectedType || normalize(media.type?.label) === expectedType)
+      && (item.mediaType !== 'ranobe' || [media.name, media.rus_name, media.eng_name].some(name => webNovel.test(name)) === names.some(name => webNovel.test(name)))
+      && [media.name, media.rus_name, media.eng_name].some(name => names.includes(normalize(name))));
+    if (matches.length > 1) return '';
+    if (matches.length) return parseLibTitleUrl(`https://${host}/ru/${site.path}/${matches[0].slug_url}`)?.externalUrl || '';
+  }
+  return '';
 }
 
 function normalizeBookmark(bookmark, site, folders) {

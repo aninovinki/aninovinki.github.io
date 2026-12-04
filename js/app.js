@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=95';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=95';
+} from './constants.js?v=96';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=96';
 import {
   userList, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -16,25 +16,25 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   changeTierTitle, toggleTierListPoolItem, isCharSavedForTier, tierCharacterSection, tierCharacterKey, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=95';
+} from './storage.js?v=96';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources, findExactCatalogTitle,
-} from './api.js?v=95';
+} from './api.js?v=96';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner, readingChapterBadge,
-} from './ui.js?v=95';
+} from './ui.js?v=96';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=95';
-import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=95';
-import { openAccountDeletion } from './account-delete.js?v=95';
+} from './auth.js?v=96';
+import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=96';
+import { openAccountDeletion } from './account-delete.js?v=96';
 
 // --- Состояние приложения ---
 const state = {
@@ -1211,6 +1211,22 @@ function observeMissingLibCovers() {
   });
 }
 
+function observeCatalogChapters() {
+  if (!isReadMedia(state.media)) return;
+  $grid.querySelectorAll('[data-card-key]').forEach(card => {
+    const item = cardIndex.get(card.dataset.cardKey);
+    if (!item || item.episodes || progressLimit(item) || card.dataset.catalogChapters) return;
+    card.dataset.catalogChapters = '1';
+    progressObserver?.observe(card);
+  });
+}
+
+function updateChapterBadges(card, item) {
+  card.querySelectorAll('.badge-ep, .list-ep-sep').forEach(badge => {
+    badge.textContent = `${badge.matches('.list-ep-sep') ? ' · ' : ''}${readingChapterBadge(item)}`;
+  });
+}
+
 const progressObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
   for (const { target, isIntersecting } of entries) {
     if (!isIntersecting) continue;
@@ -1230,8 +1246,16 @@ async function loadVisibleProgress() {
       const batch = [...visibleProgressQueue].slice(0, 3);
       batch.forEach(card => visibleProgressQueue.delete(card));
       await Promise.allSettled(batch.map(async card => {
-        if (!card.isConnected || state.view !== 'mylist' || sharedViewState.active) return;
+        if (!card.isConnected) return;
         const key = card.dataset.cardKey;
+        if (card.dataset.catalogChapters) {
+          const item = cardIndex.get(key);
+          if (!item) return;
+          const fields = await readTitleProgress(item);
+          if (fields && card.isConnected) updateChapterBadges(card, { ...item, ...fields });
+          return;
+        }
+        if (state.view !== 'mylist' || sharedViewState.active) return;
         const entry = getListEntry(key);
         if (!entry) return;
         const uid = getAuthState().user?.uid;
@@ -1574,6 +1598,7 @@ async function renderForYouView() {
     } else {
       $grid.innerHTML = html;
     }
+    observeCatalogChapters();
     updateAmbientPool(finalList);
   } catch (err) {
     if (err.name === 'AbortError') return;
@@ -1650,6 +1675,7 @@ async function loadPage(append = false) {
         } else {
           $grid.insertAdjacentHTML('beforeend', html);
         }
+        observeCatalogChapters();
       } else if (!append) {
         pendingGridMotion = null;
         clearGridFlipClasses();
@@ -1718,11 +1744,7 @@ function updateCardProgressInPlace(key) {
   const limit = progressLimit(entry);
   const total = card.querySelector('.prog-total');
   if (total) total.textContent = ` · ${progressLimitLabel(entry)}`;
-  if (isReadMedia(entry.mediaType)) {
-    card.querySelectorAll('.badge-ep, .list-ep-sep').forEach(badge => {
-      badge.textContent = `${badge.matches('.list-ep-sep') ? ' · ' : ''}${readingChapterBadge(entry)}`;
-    });
-  }
+  if (isReadMedia(entry.mediaType)) updateChapterBadges(card, entry);
   const minus = card.querySelector('[data-ep-delta="-1"]');
   const plus = card.querySelector('[data-ep-delta="1"]');
   if (minus) minus.disabled = !(entry.watchedEp > 0);
