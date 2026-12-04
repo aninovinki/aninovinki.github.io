@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=89';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, makeManualListCard, parseLibTitleUrl, safeImageUrl } from './utils.js?v=89';
+} from './constants.js?v=90';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, makeManualListCard, parseLibTitleUrl, posterSources, safeImageUrl } from './utils.js?v=90';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -16,25 +16,25 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   toggleTierListPoolItem, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=89';
+} from './storage.js?v=90';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=89';
+} from './api.js?v=90';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=89';
+} from './ui.js?v=90';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=89';
-import { fetchLibUserLists } from './lib-import.js?v=89';
-import { openAccountDeletion } from './account-delete.js?v=89';
+} from './auth.js?v=90';
+import { fetchLibTitleCover, fetchLibUserLists } from './lib-import.js?v=90';
+import { openAccountDeletion } from './account-delete.js?v=90';
 
 // --- Состояние приложения ---
 const state = {
@@ -1077,6 +1077,49 @@ function hideState() { $stateBox.hidden = true; }
 
 // --- Рендер «Моих списков» (раздельно для Аниме / Манги / Манхвы) ---
 let myListRenderRevision = 0;
+const libCoverRequests = new Map();
+
+function loadMissingLibCover(item, image) {
+  if (!item?.externalUrl || !image || !image.isConnected) return;
+  let request = libCoverRequests.get(item.externalUrl);
+  if (!request) {
+    if (libCoverRequests.size >= 120) libCoverRequests.delete(libCoverRequests.keys().next().value);
+    request = fetchLibTitleCover(item.externalUrl).catch(() => null);
+    libCoverRequests.set(item.externalUrl, request);
+  }
+  request.then(fields => {
+    if (!fields?.poster) return;
+    const saved = getListEntry(item.key);
+    if (saved?.externalUrl === item.externalUrl && !saved.poster) {
+      Object.assign(saved, fields);
+      persistList(false);
+    }
+    Object.assign(item, fields);
+    if (!image.isConnected) return;
+    const cover = posterSources(item, true);
+    if (cover.fallback) image.dataset.posterFallback = cover.fallback;
+    image.dataset.imageFallback = 'poster';
+    image.src = cover.src;
+    const zoom = image.closest('[data-open-poster]');
+    if (zoom) zoom.dataset.openPoster = cover.src;
+  });
+}
+
+const libCoverObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting) continue;
+    libCoverObserver.unobserve(target);
+    const key = target.closest('[data-card-key]')?.dataset.cardKey;
+    loadMissingLibCover(cardIndex.get(key), target);
+  }
+}, { rootMargin: '100px' }) : null;
+
+function observeMissingLibCovers() {
+  libCoverObserver?.disconnect();
+  if (!libCoverObserver) return;
+  $grid.querySelectorAll('[data-lib-cover]').forEach(image => libCoverObserver.observe(image));
+}
+
 function renderMyList() {
   const revision = ++myListRenderRevision;
   if (listController) listController.abort();
@@ -1119,10 +1162,11 @@ function renderMyList() {
   if (pendingGridMotion) {
     const motion = pendingGridMotion;
     pendingGridMotion = null;
-    filtered.slice(0, 8).forEach(it => { if (it.poster) { const p = new Image(); p.src = it.poster; } });
-    flipSwapGridHTML(listHtml, motion);
+    filtered.slice(0, 8).forEach(it => { if (it.poster) { const p = new Image(); p.src = posterSources(it, it.source === 'lib').src; } });
+    flipSwapGridHTML(listHtml, motion).then(() => { if (revision === myListRenderRevision) observeMissingLibCovers(); });
   } else {
     $grid.innerHTML = listHtml;
+    observeMissingLibCovers();
   }
 
   // Если переключились на Shikimori RU, а часть записей была добавлена в AniList без titleRu —
@@ -1145,6 +1189,7 @@ function renderMyList() {
         }
         if (updated && revision === myListRenderRevision && !sharedViewState.active && state.view === 'mylist' && !state.search && state.source === 'shiki') {
           $grid.innerHTML = filtered.filter(it => getListEntry(it.key)).map(it => cardHTML(getListEntry(it.key), true, state.source)).join('');
+          observeMissingLibCovers();
         }
       }).catch(() => {});
     }
@@ -3034,6 +3079,7 @@ function renderSharedGrid() {
   }
   hideState();
   $grid.innerHTML = shown.map(x => cardHTML(x.card, false, 'shiki', x.info)).join('');
+  observeMissingLibCovers();
 }
 
 async function openSharedView(shareCode) {
@@ -3635,13 +3681,14 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
   if (localCard) {
     const link = source === 'lib' ? parseLibTitleUrl(localCard.externalUrl) : null;
     activeDetail = {
-      ...localCard, posterLarge: localCard.poster || PLACEHOLDER_SVG, altTitles: [],
+      ...localCard, altTitles: [],
       studios: [], genres: [], characters: [], videos: [],
       externalUrl: link?.externalUrl, externalLabel: link ? `Открыть в ${link.externalLabel}` : '',
       descriptionHtml: link ? `Источник: ${esc(link.externalLabel)}.` : 'Личная запись в списке.',
     };
     $mBody.innerHTML = renderModalFull(activeDetail);
     wireModalTracker(activeDetail);
+    if (link && !localCard.poster) loadMissingLibCover(localCard, $mBody.querySelector('.sheet-poster'));
     return;
   }
 
@@ -5093,7 +5140,7 @@ async function checkNewEpisodes({ manual = false } = {}) {
             const notif = new Notification(`${n.title} — ${n.ep} серия`, {
               body: `Вышла новая серия${n.totalEp ? ` (${n.ep} из ${n.totalEp})` : ''}. Нажмите, чтобы открыть на АниНовинки.`,
               icon: notifCover(n),
-              image: notifCover(n),
+              image: posterSources(getListEntry(n.key) || n, true).src,
               tag: `anv-ep-${n.key}-${n.ep}`,
             });
             notif.onclick = () => {
@@ -6235,6 +6282,14 @@ document.addEventListener('error', event => {
   if (!(image instanceof HTMLImageElement)) return;
   const fallback = image.dataset.imageFallback;
   if (!fallback) return;
+  const alternate = safeImageUrl(image.dataset.posterFallback);
+  delete image.dataset.posterFallback;
+  if (alternate && image.src !== alternate) {
+    image.src = alternate;
+    const zoom = image.closest('[data-open-poster]');
+    if (zoom) zoom.dataset.openPoster = alternate;
+    return;
+  }
   delete image.dataset.imageFallback;
   if (fallback === 'poster') image.src = PLACEHOLDER_SVG;
   else image.style.visibility = 'hidden';

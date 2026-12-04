@@ -1,4 +1,4 @@
-import { LIB_SITES, parseLibTitleUrl, safeImageUrl } from './utils.js?v=89';
+import { LIB_SITES, parseLibTitleUrl, safeImageUrl } from './utils.js?v=90';
 
 const API_URL = 'https://api.cdnlibs.org/api';
 const SITES = new Map(Object.entries(LIB_SITES).map(([host, site]) => [site.id, { ...site, host }]));
@@ -62,6 +62,27 @@ function folderStatus(folderId, folderName) {
   return 'planned';
 }
 
+function libCoverFields(cover) {
+  const valid = value => {
+    const url = safeImageUrl(value);
+    return url.startsWith('https://') ? url : '';
+  };
+  const posterLarge = valid(cover?.default) || valid(cover?.md);
+  const poster = valid(cover?.thumbnail) || posterLarge;
+  return { ...(poster ? { poster } : {}), ...(posterLarge ? { posterLarge } : {}) };
+}
+
+export async function fetchLibTitleCover(externalUrl, signal) {
+  const title = parseLibTitleUrl(externalUrl);
+  if (!title) return {};
+  const url = new URL(title.externalUrl);
+  const site = LIB_SITES[url.hostname];
+  const slug = url.pathname.split('/').pop();
+  const type = site.id === 5 ? 'anime' : 'manga';
+  const answer = await getPublicData(`/${type}/${slug}`, null, site.id, signal);
+  return libCoverFields(answer.data?.cover);
+}
+
 function normalizeBookmark(bookmark, site, folders) {
   const media = bookmark?.media;
   if (!media || typeof media.slug_url !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,179}$/i.test(media.slug_url)) return null;
@@ -74,8 +95,7 @@ function normalizeBookmark(bookmark, site, folders) {
     if (type === 'манхва' || type === 'manhwa') card.mediaType = 'manhwa';
     if (type === 'маньхуа' || type === 'manhua') card.mediaType = 'manhua';
   }
-  const poster = safeImageUrl(media.cover?.thumbnail || media.cover?.default);
-  if (poster.startsWith('https://')) card.poster = poster;
+  Object.assign(card, libCoverFields(media.cover));
   const folderId = Number(bookmark.status);
   const folder = folders.get(folderId);
   const favorite = [5, 25].includes(folderId) || Boolean(folder && /любим|избран/i.test(folder.name));

@@ -864,15 +864,14 @@ main {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  image-rendering: -webkit-optimize-contrast;
   transition: transform 0.35s var(--ease);
 }
 .card:hover .poster { transform: scale(1.03); }
 .poster-grad {
   position: absolute;
   inset: auto 0 0 0;
-  height: 44%;
-  background: linear-gradient(to top, rgba(11, 13, 19, 0.85), transparent);
+  height: 26%;
+  background: linear-gradient(to top, rgba(11, 13, 19, 0.5), transparent);
   pointer-events: none;
 }
 

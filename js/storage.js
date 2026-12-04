@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP } from './constants.js?v=89';
-import { parseLibTitleUrl, safeImageUrl } from './utils.js?v=89';
+import { LIST_STATUS_MAP } from './constants.js?v=90';
+import { parseLibTitleUrl, safeImageUrl } from './utils.js?v=90';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -255,6 +255,7 @@ export function setListEntry(item, patch, save = true) {
     titleEn: item.titleEn || (item.source === 'anilist' ? item.title : (item.origTitle || item.title || '')),
     origTitle: item.origTitle || '',
     poster: item.poster,
+    ...(item.posterLarge ? { posterLarge: item.posterLarge } : {}),
     score: item.score || null,
     format: item.format || '',
     status: item.status || '',
@@ -298,6 +299,7 @@ export function setListEntry(item, patch, save = true) {
     titleRu: item.titleRu || prev.titleRu || '',
     titleEn: item.titleEn || prev.titleEn || '',
     poster: item.poster || prev.poster,
+    ...(item.posterLarge ? { posterLarge: item.posterLarge } : {}),
     ...(item.source === 'lib' && item.externalUrl ? { externalUrl: item.externalUrl } : {}),
     score: item.score ?? prev.score,
     status: item.status || prev.status,

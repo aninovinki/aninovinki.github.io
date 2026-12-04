@@ -1,11 +1,15 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=89';
+} from './constants.js?v=90';
 import {
-  esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel,
+  esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=89';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier } from './storage.js?v=89';
+} from './utils.js?v=90';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier } from './storage.js?v=90';
+
+function posterAttributes({ src, fallback }) {
+  return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
+}
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -20,6 +24,7 @@ export function renderSkeletons(count = 12) {
 
 export function cardHTML(item, showListControls = false, activeSource = 'shiki', sharedInfo = null, eager = false) {
   const entry = getListEntry(item.key);
+  const cover = posterSources(item, item.source === 'lib');
   const st = entry?.listStatus || '';
   const mediaType = item.mediaType || entry?.mediaType || 'anime';
   const isRead = isReadMedia(mediaType);
@@ -104,7 +109,7 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
       </button>
       <button class="card-open" type="button" data-source="${esc(openSource)}" data-id="${esc(openId)}" data-media="${esc(mediaType)}" ${openByMal ? 'data-by-mal="1"' : ''} aria-label="Подробнее: ${esc(displayTitle)}">
         <span class="poster-wrap">
-          <img class="poster" src="${esc(item.poster || PLACEHOLDER_SVG)}" alt="Постер «${esc(displayTitle)}»" loading="${eager ? 'eager' : 'lazy'}"${eager ? ' fetchpriority="high"' : ''} decoding="async" data-image-fallback="poster">
+          <img class="poster" ${posterAttributes(cover)}${item.source === 'lib' && cover.src === PLACEHOLDER_SVG ? ' data-lib-cover' : ''} alt="Постер «${esc(displayTitle)}»" loading="${eager ? 'eager' : 'lazy'}"${eager ? ' fetchpriority="high"' : ''} decoding="async">
           <span class="poster-grad" aria-hidden="true"></span>
           ${item.score ? `<span class="badge-score ${scoreClass(item.score)}">★ ${item.score.toFixed(1)}</span>` : ''}
           ${epBadge ? `<span class="badge-ep">${esc(epBadge)}</span>` : ''}
@@ -179,10 +184,10 @@ export function renderScheduleHTML(items) {
 
 export function renderModalSkeleton(preview) {
   const title = preview?.title || 'Загрузка…';
-  const poster = preview?.poster || PLACEHOLDER_SVG;
+  const cover = posterSources(preview, preview?.source === 'lib');
   return `
     <div class="sheet-main">
-      <img class="sheet-poster" src="${esc(poster)}" alt="${esc(title)}" data-image-fallback="poster">
+      <img class="sheet-poster" ${posterAttributes(cover)} alt="${esc(title)}">
       <div class="sheet-head">
         <h3 id="m-title">${esc(title)}</h3>
         ${preview?.origTitle ? `<p class="orig-names">${esc(preview.origTitle)}</p>` : ''}
@@ -723,6 +728,7 @@ function renderWatchBoxHTML(d, mediaType, isRead) {
 }
 
 export function renderModalFull(d) {
+  const cover = posterSources(d, true);
   const entry = getListEntry(d.key);
   const listStatus = entry?.listStatus || '';
   const watchedEp = entry?.watchedEp || 0;
@@ -781,8 +787,8 @@ export function renderModalFull(d) {
 
   return `
     <div class="sheet-main">
-      <button type="button" class="sheet-poster-btn" data-open-poster="${esc(d.posterLarge)}" aria-label="Открыть обложку в полном размере" title="Нажмите, чтобы открыть обложку в полном размере">
-        <img class="sheet-poster" src="${esc(d.posterLarge)}" alt="Постер «${esc(d.title)}»" fetchpriority="high" decoding="async" data-image-fallback="poster">
+      <button type="button" class="sheet-poster-btn" data-open-poster="${esc(cover.src)}" aria-label="Открыть обложку в полном размере" title="Нажмите, чтобы открыть обложку в полном размере">
+        <img class="sheet-poster" ${posterAttributes(cover)} alt="Постер «${esc(d.title)}»" fetchpriority="high" decoding="async">
         <span class="poster-zoom-badge" aria-hidden="true">⤢</span>
       </button>
       <div class="sheet-head">

@@ -1,4 +1,4 @@
-import { RU_SEASON } from './constants.js?v=89';
+import { PLACEHOLDER_SVG, RU_SEASON } from './constants.js?v=90';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,6 +23,27 @@ export function safeImageUrl(u) {
   if (/^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
   if (/^https?:\/\/[^\s"'()<>\\`]+$/i.test(s)) return s;
   return '';
+}
+
+export function libCoverUrl(value, full = false) {
+  const valid = safeImageUrl(value);
+  if (!valid.startsWith('https://')) return '';
+  try {
+    const url = new URL(valid);
+    if (url.hostname !== 'cover.cdnlibs.org' || url.port || url.username || url.password
+        || !/^\/uploads\/(?:cover|anime|book)\/[^/]+\/cover\/[^/]+\.(?:jpe?g|png|webp)$/i.test(url.pathname)) return '';
+    if (full) url.pathname = url.pathname.replace(/_thumb(\.(?:jpe?g|png|webp))$/i, '$1');
+    return url.href;
+  } catch {
+    return '';
+  }
+}
+
+export function posterSources(item, full = false) {
+  const poster = safeImageUrl(item?.poster);
+  const large = safeImageUrl(item?.posterLarge) || libCoverUrl(poster, true);
+  const src = (full ? large || poster : poster || large) || PLACEHOLDER_SVG;
+  return { src, fallback: src === large && poster !== large ? poster : '' };
 }
 
 export const LIB_SITES = {

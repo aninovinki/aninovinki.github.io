@@ -2,11 +2,11 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=89';
+} from './constants.js?v=90';
 import {
   formatDate, formatDescription, formatSeasonStr, normalizeUrl,
   expandSearchCandidates, fuzzyTitleScore,
-} from './utils.js?v=89';
+} from './utils.js?v=90';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -259,7 +259,7 @@ const AL_DETAIL_Q = `
             season
             seasonYear
             startDate { year month day }
-            coverImage { large }
+            coverImage { extraLarge large }
           }
         }
       }
@@ -421,7 +421,7 @@ const AL_MANGA_DETAIL_Q = `
             season
             seasonYear
             startDate { year month day }
-            coverImage { large }
+            coverImage { extraLarge large }
           }
         }
       }
@@ -925,7 +925,7 @@ function mapAlRelatedList(edges = []) {
           ? (formatSeasonStr(null, e.node.season, e.node.seasonYear) || (e.node.startDate?.year ? `${e.node.startDate.year} г.` : ''))
           : (e.node.startDate?.year ? `${e.node.startDate.year} г.` : ''),
         sortDate: dateSortValue(e.node.startDate, null, e.node.season, e.node.seasonYear),
-        poster: e.node.coverImage?.large || PLACEHOLDER_SVG,
+        poster: e.node.coverImage?.extraLarge || e.node.coverImage?.large || PLACEHOLDER_SVG,
       };
     })
     .sort((x, y) => x.sortDate - y.sortDate);
