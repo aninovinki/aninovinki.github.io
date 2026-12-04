@@ -1,11 +1,12 @@
-import { LIST_STATUS_MAP } from './constants.js?v=61';
-import { safeImageUrl } from './utils.js?v=61';
+import { LIST_STATUS_MAP } from './constants.js?v=62';
+import { safeImageUrl } from './utils.js?v=62';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
 
 const LIST_KEY = 'aninovinki_mylist_v2';
 const NOTES_KEY = 'aninovinki_notes_v1';
+const NOTIF_KEY = 'aninovinki_notifs_v1';
 const PROFILE_KEY = 'aninovinki_profile_v1';
 const LEGACY_FAV_KEY = 'aninovinki_favs_v1';
 const THEME_KEY = 'aninovinki_theme_v1';
@@ -227,6 +228,8 @@ export function setListEntry(item, patch) {
     userScore: 0,
     watchedDate: '',
     userNote: '',
+    notifyEp: true,
+    nextEpisodeAt: item.nextEpisodeAt || null,
     addedAt: now,
   };
 
@@ -253,6 +256,8 @@ export function setListEntry(item, patch) {
     episodes: item.episodes ?? prev.episodes,
     episodesAired: item.episodesAired ?? prev.episodesAired,
     volumes: item.volumes ?? prev.volumes,
+    nextEpisodeAt: item.nextEpisodeAt ?? prev.nextEpisodeAt ?? null,
+    notifyEp: prev.notifyEp !== false,
     ...patch,
     favorite: patch.favorite !== undefined ? Boolean(patch.favorite) : Boolean(prev.favorite),
     addedAt: prev.addedAt || now,
@@ -267,8 +272,83 @@ export function setListEntry(item, patch) {
   if (next.episodes && next.watchedEp > next.episodes) next.watchedEp = next.episodes;
 
   userList[key] = next;
+  recordInitialSeenEp(next);
   persistList();
   return next;
+}
+
+// --- Уведомления о выходе новых серий ---
+const DEFAULT_NOTIF_STATE = {
+  browserEnabled: false,
+  seenEp: {},
+  items: [],
+  lastCheckAt: 0,
+};
+
+export function getNotifState() {
+  const raw = readJSON(NOTIF_KEY, null);
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_NOTIF_STATE, seenEp: {}, items: [] };
+  return {
+    browserEnabled: Boolean(raw.browserEnabled),
+    seenEp: raw.seenEp && typeof raw.seenEp === 'object' ? raw.seenEp : {},
+    items: Array.isArray(raw.items) ? raw.items.slice(0, 40) : [],
+    lastCheckAt: Number(raw.lastCheckAt) || 0,
+  };
+}
+
+export function saveNotifState(next) {
+  writeJSON(NOTIF_KEY, {
+    browserEnabled: Boolean(next.browserEnabled),
+    seenEp: next.seenEp && typeof next.seenEp === 'object' ? next.seenEp : {},
+    items: Array.isArray(next.items) ? next.items.slice(0, 40) : [],
+    lastCheckAt: Number(next.lastCheckAt) || 0,
+  });
+}
+
+export function recordInitialSeenEp(entry) {
+  if (!entry || !isSafeKey(entry.key)) return;
+  const st = getNotifState();
+  if (st.seenEp[entry.key] === undefined) {
+    st.seenEp[entry.key] = Number(entry.episodesAired) || 0;
+    saveNotifState(st);
+  }
+}
+
+export function getUnreadNotifCount() {
+  return getNotifState().items.filter(it => !it.read).length;
+}
+
+export function markAllNotifsRead() {
+  const st = getNotifState();
+  let changed = false;
+  for (const it of st.items) {
+    if (!it.read) { it.read = true; changed = true; }
+  }
+  if (changed) saveNotifState(st);
+}
+
+export function markNotifRead(id) {
+  const st = getNotifState();
+  const hit = st.items.find(it => it.id === id);
+  if (hit && !hit.read) {
+    hit.read = true;
+    saveNotifState(st);
+  }
+}
+
+export function clearAllNotifs() {
+  const st = getNotifState();
+  st.items = [];
+  saveNotifState(st);
+}
+
+export function toggleEntryNotify(key) {
+  const ent = userList[key];
+  if (!ent) return false;
+  ent.notifyEp = ent.notifyEp === false;
+  ent.updatedAt = Date.now();
+  persistList();
+  return ent.notifyEp;
 }
 
 export function exportListJSON() {

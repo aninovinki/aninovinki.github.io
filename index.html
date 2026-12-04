@@ -20,16 +20,16 @@
   <link rel="dns-prefetch" href="https://shikimori.one">
   <link rel="dns-prefetch" href="https://desu.shikimori.io">
   <link rel="dns-prefetch" href="https://www.gstatic.com">
-  <link rel="modulepreload" href="js/app.js?v=61">
-  <link rel="modulepreload" href="js/constants.js?v=61">
-  <link rel="modulepreload" href="js/utils.js?v=61">
-  <link rel="modulepreload" href="js/storage.js?v=61">
-  <link rel="modulepreload" href="js/api.js?v=61">
-  <link rel="modulepreload" href="js/ui.js?v=61">
-  <link rel="modulepreload" href="js/auth.js?v=61">
+  <link rel="modulepreload" href="js/app.js?v=62">
+  <link rel="modulepreload" href="js/constants.js?v=62">
+  <link rel="modulepreload" href="js/utils.js?v=62">
+  <link rel="modulepreload" href="js/storage.js?v=62">
+  <link rel="modulepreload" href="js/api.js?v=62">
+  <link rel="modulepreload" href="js/ui.js?v=62">
+  <link rel="modulepreload" href="js/auth.js?v=62">
   <script>try{var r=document.documentElement,t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')r.dataset.theme=t;var p=JSON.parse(localStorage.getItem('aninovinki_profile_v1')||'null');if(p){if(p.accent&&/^[a-z]{3,16}$/.test(p.accent)&&p.accent!=='indigo')r.dataset.accent=p.accent;if(p.density==='list'||p.density==='grid')r.dataset.density=p.density;}}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}body{opacity:0}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=61">
+  <link rel="stylesheet" href="css/styles.css?v=62">
   <noscript><style>body{opacity:1!important}</style></noscript>
 </head>
 <body>
@@ -95,6 +95,13 @@
             </svg>
           </button>
         </div>
+        <button class="icon-btn notif-btn" id="notif-btn" type="button" aria-label="Уведомления о новых сериях" title="Уведомления о выходе новых серий">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+          </svg>
+          <span class="notif-badge" id="notif-badge" hidden>0</span>
+        </button>
         <button class="pill-btn" id="account-btn" type="button" title="Аккаунт и облачная синхронизация списков">
           <span class="acc-avatar" id="acc-avatar" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M5 20a7 7 0 0 1 14 0"></path></svg>
@@ -815,6 +822,28 @@
 <!-- Всплывающий предпросмотр при долгом наведении на карточку (ПК) -->
 <div class="hover-preview" id="hover-preview" hidden aria-hidden="true"></div>
 
+<!-- Окно уведомлений о выходе новых серий -->
+<div class="modal util-modal notif-modal" id="notif-modal" hidden>
+  <div class="util-sheet notif-sheet" role="dialog" aria-modal="true" aria-labelledby="notif-modal-title">
+    <div class="util-head">
+      <div>
+        <h3 id="notif-modal-title">Уведомления о сериях</h3>
+        <p class="util-sub" id="notif-modal-sub">Автоматически проверяем новые серии для онгоингов из вашего списка</p>
+      </div>
+      <button class="circle-btn" id="notif-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="notif-toolbar">
+      <button type="button" class="mini-pill-btn" id="notif-browser-btn">🔔 Уведомления браузера: Выкл</button>
+      <div class="notif-toolbar-right">
+        <button type="button" class="mini-pill-btn" id="notif-check-btn">Проверить сейчас</button>
+        <button type="button" class="mini-pill-btn" id="notif-read-btn" hidden>Прочитать все</button>
+        <button type="button" class="mini-pill-btn" id="notif-clear-btn" hidden>Очистить</button>
+      </div>
+    </div>
+    <div class="notif-body" id="notif-body"></div>
+  </div>
+</div>
+
 <!-- Окно подтверждения важных действий (удаление из списка / 3-этапный сброс профиля) -->
 <div class="modal util-modal confirm-modal" id="confirm-modal" hidden>
   <div class="confirm-sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc">
@@ -834,6 +863,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=61"></script>
+<script type="module" src="js/app.js?v=62"></script>
 </body>
 </html>

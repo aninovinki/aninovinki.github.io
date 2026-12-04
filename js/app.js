@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=61';
-import { esc } from './utils.js?v=61';
+} from './constants.js?v=62';
+import { esc, formatCountdown } from './utils.js?v=62';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote,
@@ -10,23 +10,25 @@ import {
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=61';
+  getNotifState, saveNotifState, getUnreadNotifCount, markAllNotifsRead,
+  markNotifRead, clearAllNotifs, toggleEntryNotify,
+} from './storage.js?v=62';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=61';
+} from './api.js?v=62';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=61';
+} from './ui.js?v=62';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=61';
+} from './auth.js?v=62';
 
 // --- Состояние приложения ---
 const state = {
@@ -1040,6 +1042,7 @@ let isLoadingPage = false;
 function isAnyModalOpen() {
   return Boolean(
     !$modal.hidden || !$authModal.hidden || !$cropModal.hidden || !$historyModal.hidden
+    || ($notifModal && !$notifModal.hidden)
     || ($sideDrawer && !$sideDrawer.hidden)
     || ($shikiModal && !$shikiModal.hidden)
     || ($shareModal && !$shareModal.hidden)
@@ -3319,6 +3322,7 @@ function wireModalTracker(detail) {
   const $watchDate = document.getElementById('m-watch-date');
   const $dateToday = document.getElementById('m-date-today');
   const $dateClear = document.getElementById('m-date-clear');
+  const $epNotifyBtn = document.getElementById('m-ep-notify');
   const $userNote = document.getElementById('m-user-note');
   if (!$statusBtn || !$statusMenu) return;
 
@@ -3341,6 +3345,13 @@ function wireModalTracker(detail) {
     $removeBtn.hidden = !inList;
     if ($hint) $hint.hidden = !showEp;
     if ($dateWrap) $dateWrap.hidden = !inList;
+    if ($epNotifyBtn) {
+      const on = entry?.notifyEp !== false;
+      $epNotifyBtn.hidden = !inList;
+      $epNotifyBtn.classList.toggle('is-on', on);
+      $epNotifyBtn.classList.toggle('is-muted', !on);
+      $epNotifyBtn.textContent = on ? '🔔 Серии: Вкл' : '🔕 Серии: Выкл';
+    }
 
     $statusBtn.className = `status-trigger ${st ? `st-${st}` : ''}`;
     const dot = $statusBtn.querySelector('.status-dot');
@@ -3400,6 +3411,14 @@ function wireModalTracker(detail) {
     const next = setListEntry(detail, { watchedDate: '' });
     syncTrackerUI(next, true);
     showToast('Дата очищена');
+  });
+
+  $epNotifyBtn?.addEventListener('click', () => {
+    const cur = getListEntry(detail.key);
+    if (!cur) return;
+    const on = toggleEntryNotify(detail.key);
+    syncTrackerUI(getListEntry(detail.key), true);
+    showToast(on ? 'Уведомления о новых сериях включены' : 'Уведомления для этого тайтла отключены');
   });
   let noteSaveTimer = null;
   const saveNoteNow = () => {
@@ -3733,6 +3752,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if ($quickStatusPop && !$quickStatusPop.hidden) return closeQuickStatusPop();
     if ($confirmModal && !$confirmModal.hidden) return closeConfirmDialog();
+    if ($notifModal && !$notifModal.hidden) return closeNotifModal();
     if ($onboardModal && !$onboardModal.hidden) return closeOnboardModal();
     if ($tcopyModal && !$tcopyModal.hidden) return closeTitleCopyModal();
     if ($adminModal && !$adminModal.hidden) return closeAdminModal();
@@ -4408,6 +4428,289 @@ $grid?.addEventListener('pointerout', e => {
 });
 $grid?.addEventListener('click', hideHoverPreview, true);
 window.addEventListener('scroll', hideHoverPreview, { passive: true });
+
+// --- Уведомления о выходе новых серий ---
+const $notifBtn = document.getElementById('notif-btn');
+const $notifBadge = document.getElementById('notif-badge');
+const $notifModal = document.getElementById('notif-modal');
+const $notifClose = document.getElementById('notif-close');
+const $notifBody = document.getElementById('notif-body');
+const $notifBrowserBtn = document.getElementById('notif-browser-btn');
+const $notifCheckBtn = document.getElementById('notif-check-btn');
+const $notifReadBtn = document.getElementById('notif-read-btn');
+const $notifClearBtn = document.getElementById('notif-clear-btn');
+
+function getTrackedOngoingEntries() {
+  return Object.values(userList).filter(e => {
+    if (!e || e.mediaType !== 'anime') return false;
+    if (e.listStatus === 'dropped' || e.listStatus === 'completed') return false;
+    if (e.notifyEp === false) return false;
+    const isOngoing = e.status === 'ongoing' || e.status === 'RELEASING' || e.status === 'anons' || e.status === 'NOT_YET_RELEASED';
+    const unfinished = !e.episodes || (Number(e.episodesAired) || 0) < Number(e.episodes);
+    return (isOngoing || unfinished) && (e.shikiId || e.malId);
+  });
+}
+
+function updateNotifBadge() {
+  const count = getUnreadNotifCount();
+  if ($notifBadge) {
+    $notifBadge.hidden = count <= 0;
+    $notifBadge.textContent = count > 99 ? '99+' : String(count);
+  }
+  $notifBtn?.classList.toggle('has-unread', count > 0);
+}
+
+function syncNotifToolbarUI() {
+  const st = getNotifState();
+  const hasPerm = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  const browserOn = Boolean(st.browserEnabled && hasPerm);
+  if ($notifBrowserBtn) {
+    $notifBrowserBtn.textContent = browserOn ? '🔔 Уведомления браузера: Вкл' : '🔕 Уведомления браузера: Выкл';
+    $notifBrowserBtn.classList.toggle('is-active', browserOn);
+  }
+  const hasItems = st.items.length > 0;
+  const hasUnread = st.items.some(it => !it.read);
+  if ($notifReadBtn) $notifReadBtn.hidden = !hasUnread;
+  if ($notifClearBtn) $notifClearBtn.hidden = !hasItems;
+}
+
+function formatNotifTime(ts) {
+  const diff = Math.max(0, Date.now() - (Number(ts) || 0));
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return 'только что';
+  if (min < 60) return `${min} мин. назад`;
+  const hrs = Math.floor(min / 60);
+  if (hrs < 24) return `${hrs} ч. назад`;
+  const days = Math.floor(hrs / 24);
+  return `${days} дн. назад`;
+}
+
+function renderNotifModal() {
+  if (!$notifBody) return;
+  syncNotifToolbarUI();
+  const st = getNotifState();
+  const tracked = getTrackedOngoingEntries();
+  const upcoming = tracked
+    .filter(e => e.nextEpisodeAt && new Date(e.nextEpisodeAt).getTime() > Date.now() - 60000)
+    .sort((a, b) => new Date(a.nextEpisodeAt) - new Date(b.nextEpisodeAt))
+    .slice(0, 6);
+
+  const itemsHtml = st.items.length
+    ? `<ul class="notif-list">
+        ${st.items.map(it => `
+          <li>
+            <button type="button" class="notif-item ${it.read ? 'is-read' : 'is-unread'}"
+              data-notif-id="${esc(it.id)}"
+              data-notif-source="${esc(it.source || 'shiki')}"
+              data-notif-open-id="${esc(it.openId)}">
+              <img class="notif-poster" src="${esc(it.poster || '')}" alt="" loading="lazy">
+              <span class="notif-info">
+                <span class="notif-item-title">${esc(it.title)}</span>
+                <span class="notif-item-ep">Вышла <strong>${esc(String(it.ep))}</strong> серия${it.totalEp ? ` из ${esc(String(it.totalEp))}` : ''}</span>
+                <span class="notif-item-time">${esc(formatNotifTime(it.at))}</span>
+              </span>
+              ${!it.read ? '<span class="notif-dot" aria-label="Непрочитано"></span>' : ''}
+            </button>
+          </li>
+        `).join('')}
+      </ul>`
+    : `<div class="notif-empty">
+        <p><strong>Пока новых серий нет</strong></p>
+        <p>Добавляйте выходящие аниме в список («Смотрю» или «В планах») — мы автоматически отслеживаем <strong>${tracked.length}</strong> ${tracked.length === 1 ? 'тайтл' : 'тайтлов'} и сообщим, как только выйдет новая серия.</p>
+      </div>`;
+
+  const upcomingHtml = upcoming.length
+    ? `<div class="notif-upcoming">
+        <div class="notif-sec-title">Скоро выйдут в вашем списке</div>
+        <ul class="notif-upcoming-list">
+          ${upcoming.map(e => {
+            const cd = formatCountdown(e.nextEpisodeAt);
+            const nextNum = (Number(e.episodesAired) || 0) + 1;
+            return `
+              <li>
+                <button type="button" class="notif-up-row" data-notif-source="${esc(e.source || 'shiki')}" data-notif-open-id="${esc(e.shikiId || e.malId || e.id)}">
+                  <span class="notif-up-name">${esc(e.titleRu || e.title)}</span>
+                  <span class="notif-up-meta">${nextNum} серия · ${esc(cd || 'скоро')}</span>
+                </button>
+              </li>`;
+          }).join('')}
+        </ul>
+      </div>`
+    : '';
+
+  $notifBody.innerHTML = itemsHtml + upcomingHtml;
+}
+
+function openNotifModal() {
+  if (!$notifModal) return;
+  renderNotifModal();
+  $notifModal.hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+
+function closeNotifModal() {
+  if (!$notifModal) return;
+  $notifModal.hidden = true;
+  if (!isAnyModalOpen()) document.body.style.overflow = '';
+}
+
+async function checkNewEpisodes({ manual = false } = {}) {
+  const tracked = getTrackedOngoingEntries();
+  if (!tracked.length) {
+    if (manual) showToast('В списке нет отслеживаемых онгоингов');
+    return 0;
+  }
+  const st = getNotifState();
+  const now = Date.now();
+  if (!manual && now - st.lastCheckAt < 1000 * 60 * 5) {
+    return 0;
+  }
+  const ids = tracked.map(e => e.shikiId || e.malId).filter(Boolean).slice(0, 50);
+  if (!ids.length) return 0;
+
+  try {
+    const freshList = await hydrateShikiTitlesByIds(ids, undefined, false);
+    const byKey = new Map(freshList.map(x => [x.key, x]));
+    let addedCount = 0;
+    let listUpdated = false;
+    const newNotifs = [];
+
+    for (const ent of tracked) {
+      const fresh = byKey.get(ent.key);
+      if (!fresh) continue;
+      const aired = Number(fresh.episodesAired) || 0;
+      const prevSeen = st.seenEp[ent.key] !== undefined ? Number(st.seenEp[ent.key]) : (Number(ent.episodesAired) || aired);
+
+      if (aired > prevSeen) {
+        const title = fresh.titleRu || ent.titleRu || ent.title;
+        const nItem = {
+          id: `${ent.key}:ep${aired}:${now}`,
+          key: ent.key,
+          title,
+          poster: fresh.poster || ent.poster || '',
+          ep: aired,
+          totalEp: fresh.episodes || ent.episodes || null,
+          mediaType: 'anime',
+          source: 'shiki',
+          openId: ent.shikiId || ent.malId || fresh.id,
+          at: now,
+          read: false,
+        };
+        newNotifs.push(nItem);
+        addedCount += 1;
+      }
+
+      st.seenEp[ent.key] = Math.max(prevSeen, aired);
+      if (
+        ent.episodesAired !== aired ||
+        (fresh.nextEpisodeAt && ent.nextEpisodeAt !== fresh.nextEpisodeAt) ||
+        (fresh.status && ent.status !== fresh.status)
+      ) {
+        ent.episodesAired = aired;
+        if (fresh.nextEpisodeAt) ent.nextEpisodeAt = fresh.nextEpisodeAt;
+        if (fresh.status) ent.status = fresh.status;
+        if (fresh.episodes) ent.episodes = fresh.episodes;
+        listUpdated = true;
+      }
+    }
+
+    st.lastCheckAt = now;
+    if (newNotifs.length) {
+      st.items = [...newNotifs, ...st.items].slice(0, 40);
+    }
+    saveNotifState(st);
+    if (listUpdated) persistList(false);
+    updateNotifBadge();
+
+    if (newNotifs.length) {
+      const first = newNotifs[0];
+      showToast(newNotifs.length === 1
+        ? `Вышла ${first.ep} серия: ${first.title}`
+        : `Вышли новые серии (${newNotifs.length} тайтла)`);
+      if (st.browserEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        newNotifs.slice(0, 3).forEach(n => {
+          try {
+            const notif = new Notification(`${n.title} — ${n.ep} серия`, {
+              body: `Вышла новая серия${n.totalEp ? ` (${n.ep} из ${n.totalEp})` : ''}. Нажмите, чтобы открыть на АниНовинки.`,
+              icon: n.poster || undefined,
+              tag: `anv-ep-${n.key}-${n.ep}`,
+            });
+            notif.onclick = () => {
+              window.focus();
+              openModal('shiki', n.openId, true, { mediaType: 'anime' });
+              notif.close();
+            };
+          } catch {}
+        });
+      }
+    } else if (manual) {
+      showToast('Пока новых серий нет');
+    }
+
+    if ($notifModal && !$notifModal.hidden) renderNotifModal();
+    return addedCount;
+  } catch {
+    if (manual) showToast('Не удалось проверить новые серии, попробуйте позже');
+    return 0;
+  }
+}
+
+$notifBtn?.addEventListener('click', openNotifModal);
+$notifClose?.addEventListener('click', closeNotifModal);
+$notifModal?.addEventListener('click', e => {
+  if (e.target === $notifModal) closeNotifModal();
+});
+$notifBrowserBtn?.addEventListener('click', async () => {
+  if (typeof Notification === 'undefined') {
+    showToast('Ваш браузер не поддерживает push-уведомления');
+    return;
+  }
+  const st = getNotifState();
+  if (st.browserEnabled && Notification.permission === 'granted') {
+    st.browserEnabled = false;
+    saveNotifState(st);
+    syncNotifToolbarUI();
+    showToast('Уведомления браузера выключены');
+    return;
+  }
+  const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  if (perm === 'granted') {
+    st.browserEnabled = true;
+    saveNotifState(st);
+    syncNotifToolbarUI();
+    showToast('Уведомления браузера включены!');
+  } else {
+    showToast('Разрешение на уведомления отклонено в настройках браузера');
+  }
+});
+$notifCheckBtn?.addEventListener('click', async () => {
+  if ($notifCheckBtn) $notifCheckBtn.disabled = true;
+  await checkNewEpisodes({ manual: true });
+  if ($notifCheckBtn) $notifCheckBtn.disabled = false;
+});
+$notifReadBtn?.addEventListener('click', () => {
+  markAllNotifsRead();
+  updateNotifBadge();
+  renderNotifModal();
+});
+$notifClearBtn?.addEventListener('click', () => {
+  clearAllNotifs();
+  updateNotifBadge();
+  renderNotifModal();
+});
+$notifBody?.addEventListener('click', e => {
+  const btn = e.target.closest('[data-notif-open-id]');
+  if (!btn) return;
+  const nid = btn.dataset.notifId;
+  if (nid) markNotifRead(nid);
+  updateNotifBadge();
+  closeNotifModal();
+  openModal(btn.dataset.notifSource || 'shiki', btn.dataset.notifOpenId, true, { mediaType: 'anime' });
+});
+
+updateNotifBadge();
+setTimeout(() => { checkNewEpisodes({ manual: false }); }, 3500);
+setInterval(() => { checkNewEpisodes({ manual: false }); }, 1000 * 60 * 15);
 
 // --- Старт ---
 initStarPicker();
