@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=60';
+} from './constants.js?v=61';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=60';
-import { getListEntry, getUserNote } from './storage.js?v=60';
+} from './utils.js?v=61';
+import { getListEntry, getUserNote } from './storage.js?v=61';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -651,9 +651,9 @@ export function renderCharacterFull(ch, roleText = '') {
 }
 
 const WATCH_PROVIDERS = [
-  { name: 'AniLibria', url: q => `https://www.anilibria.top/search?search=${q}`, badge: 'Озвучка' },
+  { name: 'AniLiberty', url: q => `https://www.aniliberty.top/anime/catalog?search=${q}`, badge: 'Озвучка' },
   { name: 'AnimeLib', url: q => `https://animelib.org/ru/catalog?q=${q}`, badge: 'Плееры' },
-  { name: 'YummyAnime', url: q => `https://yummyani.me/catalog?q=${q}`, badge: 'Каталог' },
+  { name: 'YummyAnime', url: q => `https://old.yummyani.me/search?word=${q}`, badge: 'Каталог' },
   { name: 'AnimeGO', url: q => `https://animego.org/search/all?q=${q}`, badge: 'Суб / Озв' },
 ];
 
