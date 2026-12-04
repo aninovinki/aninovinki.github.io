@@ -1,10 +1,10 @@
-import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=72';
+import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=73';
 import {
   userList, mergeRemoteList, onListChange,
   userNotes, mergeRemoteNotes,
   userProfile, mergeRemoteProfile, onProfileChange,
   resetLocalAccountData,
-} from './storage.js?v=72';
+} from './storage.js?v=73';
 
 const FB_VER = '11.0.2';
 const FB_BASE = `https://www.gstatic.com/firebasejs/${FB_VER}`;

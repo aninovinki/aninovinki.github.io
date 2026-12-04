@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=72';
-import { esc, formatCountdown } from './utils.js?v=72';
+} from './constants.js?v=73';
+import { esc, formatCountdown } from './utils.js?v=73';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote,
@@ -15,23 +15,23 @@ import {
   TIER_IDS, getTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   getWheelItems, saveWheelItems,
-} from './storage.js?v=72';
+} from './storage.js?v=73';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=72';
+} from './api.js?v=73';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=72';
+} from './ui.js?v=73';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=72';
+} from './auth.js?v=73';
 
 // --- Состояние приложения ---
 const state = {
@@ -330,6 +330,10 @@ $drawerRandomBtn?.addEventListener('click', () => {
 $drawerHistoryBtn?.addEventListener('click', () => {
   closeSideDrawer();
   setTimeout(() => openHistoryModal(), 120);
+});
+document.getElementById('drawer-wheel-btn')?.addEventListener('click', () => {
+  closeSideDrawer();
+  setTimeout(() => openWheelModal(), 120);
 });
 $drawerThemeBtn?.addEventListener('click', () => {
   switchThemeAnimated($drawerThemeBtn);
