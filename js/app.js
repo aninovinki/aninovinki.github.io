@@ -1,10 +1,10 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=101';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=101';
+} from './constants.js?v=102';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=102';
 import {
-  userList, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
+  userList, importListFile, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
   userProfile, setProfilePatch,
   getCropMeta, saveCropMeta, clearCropMeta,
@@ -16,25 +16,25 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   changeTierTitle, toggleTierListPoolItem, isCharSavedForTier, tierCharacterSection, tierCharacterKey, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=101';
+} from './storage.js?v=102';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   alternativeChapterTotal, fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources, findExactCatalogTitle,
-} from './api.js?v=101';
+} from './api.js?v=102';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner, readingChapterBadge, animeEpisodeLabel, rememberChapterCount, notificationButton,
-} from './ui.js?v=101';
+} from './ui.js?v=102';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=101';
-import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=101';
-import { openAccountDeletion } from './account-delete.js?v=101';
+} from './auth.js?v=102';
+import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=102';
+import { openAccountDeletion } from './account-delete.js?v=102';
 
 // --- Состояние приложения ---
 const state = {
@@ -3120,6 +3120,26 @@ function showLibImportStatus(text = '', style = '') {
   $libImportStatus.className = `util-status ${style}`;
   $libImportStatus.hidden = !text;
 }
+
+const backupButton = document.getElementById('mylist-backup-btn');
+const backupFile = document.getElementById('mylist-backup-file');
+backupButton.addEventListener('click', () => backupFile.click());
+backupFile.addEventListener('change', async () => {
+  const file = backupFile.files[0];
+  if (!file) return;
+  backupButton.disabled = true;
+  try {
+    const { added, existing } = await importListFile(file);
+    renderTabs();
+    if (state.view === 'mylist' && !sharedViewState.active) renderMyList();
+    showToast(`Восстановлено: ${added}. Уже в списках: ${existing}.`);
+  } catch (error) {
+    showToast(error instanceof SyntaxError ? 'Не удалось прочитать JSON. Выберите копию списков АниНовинок.' : error.message);
+  } finally {
+    backupFile.value = '';
+    backupButton.disabled = false;
+  }
+});
 
 document.getElementById('mylist-lib-btn')?.addEventListener('click', openLibImportModal);
 

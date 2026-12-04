@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=101';
-import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=101';
+import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=102';
+import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=102';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -479,7 +479,6 @@ export function exportListJSON() {
 }
 
 export async function importListFile(file) {
-  if (file.size > 5 * 1024 * 1024) throw new Error('JSON-файл превышает 5 МБ.');
   const text = await file.text();
   const parsed = JSON.parse(text);
   const items = parsed?.items && typeof parsed.items === 'object' ? parsed.items : parsed;
@@ -495,33 +494,57 @@ export async function importListFile(file) {
     if (!isSafeKey(key)) continue;
     const lib = raw.source === 'lib' ? parseLibTitleUrl(raw.externalUrl, raw.title) : null;
     if (raw.source === 'lib' && !lib) continue;
-    imported[lib?.key || key] = {
+    const fields = {};
+    for (const field of ['titleRu', 'titleEn', 'origTitle', 'format', 'status', 'statusRu', 'seasonRu', 'nextEpisodeAt', 'userNote', 'watchedDate', 'malId', 'alId', 'shikiId']) {
+      if (typeof raw[field] === 'string' || typeof raw[field] === 'number') fields[field] = String(raw[field]);
+    }
+    const entry = normalizeEntry(key, {
+      ...fields,
       key,
-      source: raw.source === 'anilist' ? 'anilist' : 'shiki',
       id: String(raw.id),
+      source: ['anilist', 'kitsu', 'manual', 'lib'].includes(raw.source) ? raw.source : 'shiki',
+      mediaType: typeof raw.mediaType === 'string' ? raw.mediaType : undefined,
       title: String(raw.title),
-      origTitle: String(raw.origTitle || ''),
-      poster: String(raw.poster || ''),
-      score: finiteNumber(raw.score, null),
-      format: String(raw.format || ''),
-      status: String(raw.status || ''),
-      statusRu: String(raw.statusRu || ''),
-      episodes: finiteNumber(raw.episodes, null),
-      episodesAired: finiteNumber(raw.episodesAired, null),
-      seasonRu: String(raw.seasonRu || ''),
-      genres: Array.isArray(raw.genres) ? raw.genres.slice(0, 4) : [],
+      ...(lib ? { externalUrl: lib.externalUrl } : {}),
+      poster: safeImageUrl(raw.poster),
+      posterLarge: safeImageUrl(raw.posterLarge),
+      genres: Array.isArray(raw.genres) ? raw.genres.filter(g => g && typeof g.ru === 'string').map(g => ({ id: String(g.id || ''), ru: g.ru })) : [],
+      score: raw.score,
+      episodes: raw.episodes,
+      episodesAired: raw.episodesAired,
+      volumes: progressCount(raw.volumes),
+      duration: progressCount(raw.duration),
       listStatus: status,
-      watchedEp: Math.max(0, finiteNumber(raw.watchedEp)),
-      userScore: Math.min(10, Math.max(0, finiteNumber(raw.userScore))),
-      updatedAt: finiteNumber(raw.updatedAt) || Date.now(),
-      ...(lib || {}),
-    };
+      watchedEp: raw.watchedEp,
+      userScore: raw.userScore,
+      favorite: raw.favorite === true,
+      notifyEp: raw.notifyEp !== false,
+      addedAt: finiteNumber(raw.addedAt) || finiteNumber(raw.updatedAt) || Date.now(),
+      updatedAt: Date.now(),
+    });
+    imported[entry.key] = entry;
   }
-  const count = Object.keys(imported).length;
-  if (count === 0) throw new Error('В файле не найдено записей аниме.');
-  Object.assign(userList, imported);
-  persistList();
-  return count;
+  const entries = Object.values(imported);
+  if (!entries.length && !(parsed?.app === 'AniNovinki' && Object.keys(items).length === 0)) {
+    throw new Error('В файле не найдено списков АниНовинок.');
+  }
+  const missing = entries.filter(entry => !Object.hasOwn(userList, entry.key));
+  if (missing.length) {
+    const merged = { ...userList };
+    for (const entry of missing) merged[entry.key] = entry;
+    // Проверяем, что копия помещается в хранилище, до изменения открытого списка.
+    try { localStorage.setItem(LIST_KEY, JSON.stringify(merged)); }
+    catch { throw new Error('Не удалось сохранить список в браузере. Проверьте свободное место.'); }
+    for (const entry of missing) {
+      userList[entry.key] = entry;
+      if (entry.userNote) userNotes[entry.key] = entry.userNote;
+      if (entry.watchedDate) userDates[entry.key] = entry.watchedDate;
+    }
+    writeJSON(NOTES_KEY, userNotes);
+    writeJSON(DATES_KEY, userDates);
+    if (onListChangeCb) onListChangeCb(userList);
+  }
+  return { added: missing.length, existing: entries.length - missing.length };
 }
 
 export function getSavedTheme() {

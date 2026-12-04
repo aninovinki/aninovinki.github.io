@@ -1,5 +1,5 @@
-import { deleteOwnAccount, getAccountDeleteProviders, verifyAccountForDeletion } from './auth.js?v=101';
-import { exportListJSON } from './storage.js?v=101';
+import { deleteOwnAccount, getAccountDeleteProviders, verifyAccountForDeletion } from './auth.js?v=102';
+import { exportListJSON } from './storage.js?v=102';
 
 const dialog = document.getElementById('delete-account-dialog');
 const byId = id => document.getElementById(`delete-account-${id}`);
@@ -56,6 +56,7 @@ function showStep(nextStep) {
   byId('provider-row').hidden = step !== 3;
   byId('phrase-row').hidden = step !== 4;
   byId('export').hidden = step !== 2;
+  byId('restore-hint').hidden = step !== 2;
   back.textContent = step ? 'Назад' : 'Отмена';
   phrase.value = '';
   password.value = '';
