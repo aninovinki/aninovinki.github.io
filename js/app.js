@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=65';
-import { esc, formatCountdown } from './utils.js?v=65';
+} from './constants.js?v=66';
+import { esc, formatCountdown } from './utils.js?v=66';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote,
@@ -13,23 +13,24 @@ import {
   getNotifState, saveNotifState, getUnreadNotifCount, markAllNotifsRead,
   markNotifRead, clearAllNotifs, toggleEntryNotify,
   TIER_IDS, getTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
-} from './storage.js?v=65';
+  addCustomTier, removeCustomTier,
+} from './storage.js?v=66';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=65';
+} from './api.js?v=66';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=65';
+} from './ui.js?v=66';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=65';
+} from './auth.js?v=66';
 
 // --- Состояние приложения ---
 const state = {
@@ -886,7 +887,8 @@ function renderListSubtabs() {
   }
 
   const tl = getTierList();
-  const placedTotal = TIER_IDS.reduce((acc, tid) => acc + tl.titles[tid].length + tl.characters[tid].length, 0);
+  const placedTotal = tl.tierDefs.titles.reduce((acc, t) => acc + (tl.titles[t.id]?.length || 0), 0)
+    + tl.tierDefs.characters.reduce((acc, t) => acc + (tl.characters[t.id]?.length || 0), 0);
   counts.tierlist = placedTotal;
 
   const tabs = [
@@ -1872,21 +1874,31 @@ $cropApply.addEventListener('click', () => {
       setProfilePatch({ banner: croppedUrl, bannerPos: 50, showBanner: true });
       showToast('Область баннера сохранена!');
     } else {
-      setProfilePatch({ avatar: croppedUrl, avatarPosX: 50, avatarPosY: 50 });
+      setProfilePatch({ avatar: croppedUrl, avatarPosX: 50, avatarPosY: 50, avatarZoom: 1 });
       showToast('Область аватара сохранена!');
     }
   } else {
-    // Запасной вариант для внешних URL без CORS — переводим положение в проценты
+    // Запасной вариант для внешних URL без CORS — сохраняем и позицию, и приближение
     const maxX = Math.max(0, (dispW - cropState.frameW) / 2);
     const maxY = Math.max(0, (dispH - cropState.frameH) / 2);
+    const normX = maxX > 0 ? cropState.offX / maxX : 0;
+    const normY = maxY > 0 ? cropState.offY / maxY : 0;
     const px = maxX > 0 ? Math.round(((maxX - cropState.offX) / (2 * maxX)) * 100) : 50;
     const py = maxY > 0 ? Math.round(((maxY - cropState.offY) / (2 * maxY)) * 100) : 50;
+    if (cropState.sourceToSave) {
+      saveCropMeta(cropState.mode, {
+        src: cropState.sourceToSave,
+        zoom: cropState.zoom,
+        normX,
+        normY,
+      });
+    }
     if (isBanner) {
       setProfilePatch({ bannerPos: py });
       showToast('Положение баннера обновлено!');
     } else {
-      setProfilePatch({ avatarPosX: px, avatarPosY: py });
-      showToast('Положение аватара обновлено!');
+      setProfilePatch({ avatarPosX: px, avatarPosY: py, avatarZoom: cropState.zoom });
+      showToast('Область аватара обновлена!');
     }
   }
 
@@ -2012,7 +2024,7 @@ function renderAuthModal() {
   });
   document.getElementById('pers-avatar-clear')?.addEventListener('click', () => {
     clearCropMeta('avatar');
-    setProfilePatch({ avatar: '', avatarPosX: 50, avatarPosY: 50 });
+    setProfilePatch({ avatar: '', avatarPosX: 50, avatarPosY: 50, avatarZoom: 1 });
     updateAuthUI();
     showToast('Фото аватара удалено');
   });
@@ -3561,8 +3573,15 @@ async function openCharacterModal(source, id, preview) {
 
   try {
     const ch = await fetchCharacterDetail(source, id, charController.signal);
-    activeCharacterObj = ch;
-    $cBody.innerHTML = renderCharacterFull(ch, preview?.role || '');
+    const savedChar = getTierList().savedChars[`${source}:${id}`];
+    const fromTitle = preview?.fromTitle || savedChar?.fromTitle || (activeDetail ? {
+      source: activeDetail.source,
+      id: String(activeDetail.id),
+      mediaType: activeDetail.mediaType || 'anime',
+      title: activeDetail.title,
+    } : null);
+    activeCharacterObj = { ...ch, fromTitle };
+    $cBody.innerHTML = renderCharacterFull(ch, preview?.role || '', fromTitle);
   } catch (err) {
     if (err.name === 'AbortError') return;
     $cBody.innerHTML = `
@@ -3610,6 +3629,17 @@ $cBody.addEventListener('click', e => {
     copyTextWithToast(copyEl.dataset.copyText);
     return;
   }
+  const fromTitleBtn = e.target.closest('[data-open-from-title]');
+  if (fromTitleBtn) {
+    const src = fromTitleBtn.dataset.ftSource || 'shiki';
+    const id = fromTitleBtn.dataset.ftId;
+    const mt = fromTitleBtn.dataset.ftMedia || 'anime';
+    if (id) {
+      closeCharacterModal();
+      openModal(src, id, true, { mediaType: mt });
+    }
+    return;
+  }
   const tierBtn = e.target.closest('[data-toggle-char-tier]');
   if (tierBtn && activeCharacterObj) {
     const res = toggleCharForTier(activeCharacterObj);
@@ -3622,10 +3652,11 @@ $cBody.addEventListener('click', e => {
   }
   const avBtn = e.target.closest('[data-set-char-avatar]');
   if (!avBtn) return;
+  const avUrl = avBtn.dataset.setCharAvatar;
   clearCropMeta('avatar');
-  setProfilePatch({ avatar: avBtn.dataset.setCharAvatar, avatarPosX: 50, avatarPosY: 50 });
+  setProfilePatch({ avatar: avUrl, avatarPosX: 50, avatarPosY: 50, avatarZoom: 1 });
   updateAuthUI();
-  showToast('Персонаж установлен на аватар профиля!');
+  openCropModal('avatar', avUrl, avUrl, null);
 });
 
 // --- Галерея кадров с перелистыванием ---
@@ -4761,6 +4792,7 @@ const tierState = {
   charSearching: false,
   syncingListChars: false,
   scannedTitleKeys: new Set(),
+  showAddTier: false,
 };
 let tierCharCtrl = null;
 
@@ -4817,6 +4849,12 @@ async function syncCharsFromUserList() {
           name: c.name,
           image: c.image,
           mediaType: ent.mediaType || 'anime',
+          fromTitle: {
+            source: src,
+            id: String(id),
+            mediaType: ent.mediaType || 'anime',
+            title: ent.titleRu || ent.title || det?.title || '',
+          },
         }));
         addCharsBatchForTier(picked);
       }));
@@ -4839,10 +4877,11 @@ function renderTierListView() {
     syncCharsFromUserList();
   }
   const itemMap = getTierSourceMap();
+  const defs = tl.tierDefs[kind];
   const buckets = tl[kind];
   const placedSet = new Set();
-  for (const tid of TIER_IDS) {
-    for (const k of buckets[tid]) {
+  for (const t of defs) {
+    for (const k of (buckets[t.id] || [])) {
       if (itemMap.has(k)) placedSet.add(k);
     }
   }
@@ -4862,9 +4901,16 @@ function renderTierListView() {
           <button type="button" class="mini-pill-btn ${tierState.scope === 'all' ? 'is-active' : ''}" data-tl-toggle-scope="1">
             ${tierState.scope === 'all' ? 'Показаны: все разделы' : 'Показан: текущий раздел'}
           </button>` : ''}
+        <button type="button" class="mini-pill-btn ${tierState.showAddTier ? 'is-active' : ''}" data-tl-toggle-add="1">+ Свой тир</button>
         <button type="button" class="mini-pill-btn" data-tl-reset="1">Сбросить тиры</button>
       </div>
     </div>
+    ${tierState.showAddTier ? `
+      <div class="tl-add-tier-bar">
+        <input type="text" class="tl-new-tier-name" id="tl-new-tier-name" maxlength="24" placeholder="Название тира (например: Шедевр, Топ-1)…">
+        <input type="color" class="tl-new-tier-color" id="tl-new-tier-color" value="#a78bfa" title="Цвет тира">
+        <button type="button" class="btn-primary" id="tl-create-tier-btn">Создать</button>
+      </div>` : ''}
     ${kind === 'characters' ? `
       <div class="tl-char-finder">
         <input type="search" class="tl-char-input" id="tl-char-search" value="${esc(tierState.charSearch)}" placeholder="Найти и добавить персонажа (например: Луффи, Годжо, Лелуш)…">
@@ -4887,13 +4933,16 @@ function renderTierListView() {
 
   const rowsHtml = `
     <div class="tl-board">
-      ${TIER_IDS.map(tid => {
-        const keys = buckets[tid].filter(k => itemMap.has(k));
+      ${defs.map(t => {
+        const keys = (buckets[t.id] || []).filter(k => itemMap.has(k));
         return `
-          <div class="tl-row" data-tl-drop="${tid}">
-            <div class="tl-label tl-badge-${tid}">${tid}</div>
-            <div class="tl-cells" data-tl-drop="${tid}">
-              ${keys.map(k => tierCardHTML(itemMap.get(k), tid)).join('')}
+          <div class="tl-row" data-tl-drop="${esc(t.id)}">
+            <div class="tl-label" style="background:${esc(t.color)}">
+              <span class="tl-label-text">${esc(t.label)}</span>
+              ${defs.length > 1 ? `<button type="button" class="tl-label-del" data-tl-del-tier="${esc(t.id)}" title="Удалить тир">×</button>` : ''}
+            </div>
+            <div class="tl-cells" data-tl-drop="${esc(t.id)}">
+              ${keys.map(k => tierCardHTML(itemMap.get(k), t.id)).join('')}
             </div>
           </div>`;
       }).join('')}
@@ -4956,6 +5005,36 @@ $tierlistWrap?.addEventListener('click', e => {
     renderTierListView();
     return;
   }
+  if (e.target.closest('[data-tl-toggle-add]')) {
+    tierState.showAddTier = !tierState.showAddTier;
+    renderTierListView();
+    if (tierState.showAddTier) document.getElementById('tl-new-tier-name')?.focus();
+    return;
+  }
+  if (e.target.closest('#tl-create-tier-btn')) {
+    const nameEl = document.getElementById('tl-new-tier-name');
+    const colorEl = document.getElementById('tl-new-tier-color');
+    const label = (nameEl?.value || '').trim();
+    if (!label) {
+      showToast('Введите название тира');
+      nameEl?.focus();
+      return;
+    }
+    addCustomTier(tierState.mode, label, colorEl?.value || '#a78bfa');
+    tierState.showAddTier = false;
+    renderListSubtabs();
+    renderTierListView();
+    showToast(`Тир «${label}» добавлен!`);
+    return;
+  }
+  const delTierBtn = e.target.closest('[data-tl-del-tier]');
+  if (delTierBtn) {
+    removeCustomTier(tierState.mode, delTierBtn.dataset.tlDelTier);
+    renderListSubtabs();
+    renderTierListView();
+    showToast('Тир удалён, карточки возвращены в пул');
+    return;
+  }
   if (e.target.closest('[data-tl-reset]')) {
     resetTierList(tierState.mode);
     renderListSubtabs();
@@ -5005,6 +5084,9 @@ $tierlistWrap?.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target?.id === 'tl-char-search') {
     e.preventDefault();
     runTierCharSearch();
+  } else if (e.key === 'Enter' && e.target?.id === 'tl-new-tier-name') {
+    e.preventDefault();
+    document.getElementById('tl-create-tier-btn')?.click();
   }
 });
 

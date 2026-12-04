@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP } from './constants.js?v=65';
-import { safeImageUrl } from './utils.js?v=65';
+import { LIST_STATUS_MAP } from './constants.js?v=66';
+import { safeImageUrl } from './utils.js?v=66';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -629,21 +629,47 @@ export function clearRandomHistory() {
 // --- Тир-лист (тайтлы и персонажи) ---
 const TIERLIST_KEY = 'aninovinki_tierlist_v1';
 export const TIER_IDS = ['S', 'A', 'B', 'C', 'D'];
+export const DEFAULT_TIERS = [
+  { id: 'S', label: 'S', color: '#ff7f7f' },
+  { id: 'A', label: 'A', color: '#ffbf7f' },
+  { id: 'B', label: 'B', color: '#ffdf7f' },
+  { id: 'C', label: 'C', color: '#bfff7f' },
+  { id: 'D', label: 'D', color: '#7fbfff' },
+];
 
-function emptyTierBuckets() {
-  return { S: [], A: [], B: [], C: [], D: [] };
+function normalizeTierDefs(rawDefs) {
+  if (!Array.isArray(rawDefs) || !rawDefs.length) return DEFAULT_TIERS.map(t => ({ ...t }));
+  const seen = new Set();
+  const out = [];
+  for (const t of rawDefs) {
+    const id = typeof t?.id === 'string' && t.id && !BAD_KEYS.has(t.id) ? t.id : '';
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      label: String(t.label || id).slice(0, 24),
+      color: /^#[0-9a-fA-F]{6}$/.test(t.color || '') ? t.color : '#a78bfa',
+    });
+  }
+  return out.length ? out : DEFAULT_TIERS.map(t => ({ ...t }));
 }
 
-function normalizeTierBuckets(raw) {
-  const out = emptyTierBuckets();
+function emptyTierBuckets(defs = DEFAULT_TIERS) {
+  const out = {};
+  for (const t of defs) out[t.id] = [];
+  return out;
+}
+
+function normalizeTierBuckets(raw, defs = DEFAULT_TIERS) {
+  const out = emptyTierBuckets(defs);
   if (!raw || typeof raw !== 'object') return out;
   const used = new Set();
-  for (const tid of TIER_IDS) {
-    const arr = Array.isArray(raw[tid]) ? raw[tid] : [];
+  for (const t of defs) {
+    const arr = Array.isArray(raw[t.id]) ? raw[t.id] : [];
     for (const k of arr) {
       if (typeof k === 'string' && k && !BAD_KEYS.has(k) && !used.has(k)) {
         used.add(k);
-        out[tid].push(k);
+        out[t.id].push(k);
       }
     }
   }
@@ -658,18 +684,24 @@ export function getTierList() {
       if (isSafeKey(k) && v && v.id && v.name) savedChars[k] = v;
     }
   }
+  const titleTiers = normalizeTierDefs(raw?.tierDefs?.titles);
+  const charTiers = normalizeTierDefs(raw?.tierDefs?.characters);
   return {
-    titles: normalizeTierBuckets(raw?.titles),
-    characters: normalizeTierBuckets(raw?.characters),
+    tierDefs: { titles: titleTiers, characters: charTiers },
+    titles: normalizeTierBuckets(raw?.titles, titleTiers),
+    characters: normalizeTierBuckets(raw?.characters, charTiers),
     savedChars,
     dismissedChars: Array.isArray(raw?.dismissedChars) ? raw.dismissedChars.filter(k => typeof k === 'string') : [],
   };
 }
 
 export function saveTierList(tl) {
+  const titleTiers = normalizeTierDefs(tl?.tierDefs?.titles);
+  const charTiers = normalizeTierDefs(tl?.tierDefs?.characters);
   writeJSON(TIERLIST_KEY, {
-    titles: normalizeTierBuckets(tl?.titles),
-    characters: normalizeTierBuckets(tl?.characters),
+    tierDefs: { titles: titleTiers, characters: charTiers },
+    titles: normalizeTierBuckets(tl?.titles, titleTiers),
+    characters: normalizeTierBuckets(tl?.characters, charTiers),
     savedChars: tl?.savedChars || {},
     dismissedChars: Array.isArray(tl?.dismissedChars) ? tl.dismissedChars.slice(-300) : [],
   });
@@ -678,12 +710,13 @@ export function saveTierList(tl) {
 export function setTierPlacement(kind, itemKey, targetTier, insertBeforeKey = null) {
   if (!isSafeKey(itemKey) || (kind !== 'titles' && kind !== 'characters')) return getTierList();
   const tl = getTierList();
+  const defs = tl.tierDefs[kind];
   const buckets = tl[kind];
-  for (const tid of TIER_IDS) {
-    buckets[tid] = buckets[tid].filter(k => k !== itemKey);
+  for (const t of defs) {
+    buckets[t.id] = (buckets[t.id] || []).filter(k => k !== itemKey);
   }
-  if (TIER_IDS.includes(targetTier)) {
-    const arr = buckets[targetTier];
+  if (defs.some(t => t.id === targetTier)) {
+    const arr = buckets[targetTier] || (buckets[targetTier] = []);
     const idx = insertBeforeKey ? arr.indexOf(insertBeforeKey) : -1;
     if (idx >= 0) arr.splice(idx, 0, itemKey);
     else arr.push(itemKey);
@@ -695,7 +728,30 @@ export function setTierPlacement(kind, itemKey, targetTier, insertBeforeKey = nu
 export function resetTierList(kind) {
   if (kind !== 'titles' && kind !== 'characters') return getTierList();
   const tl = getTierList();
-  tl[kind] = emptyTierBuckets();
+  tl[kind] = emptyTierBuckets(tl.tierDefs[kind]);
+  saveTierList(tl);
+  return tl;
+}
+
+export function addCustomTier(kind, label, color = '#a78bfa') {
+  if (kind !== 'titles' && kind !== 'characters') return null;
+  const clean = String(label || '').trim().slice(0, 24);
+  if (!clean) return null;
+  const tl = getTierList();
+  const id = `c_${Date.now().toString(36)}`;
+  const safeColor = /^#[0-9a-fA-F]{6}$/.test(color || '') ? color : '#a78bfa';
+  tl.tierDefs[kind].push({ id, label: clean, color: safeColor });
+  tl[kind][id] = [];
+  saveTierList(tl);
+  return tl;
+}
+
+export function removeCustomTier(kind, tierId) {
+  if (kind !== 'titles' && kind !== 'characters') return getTierList();
+  const tl = getTierList();
+  if (tl.tierDefs[kind].length <= 1) return tl;
+  tl.tierDefs[kind] = tl.tierDefs[kind].filter(t => t.id !== tierId);
+  delete tl[kind][tierId];
   saveTierList(tl);
   return tl;
 }
@@ -726,6 +782,7 @@ export function toggleCharForTier(ch) {
     name: ch.name || 'Персонаж',
     image: ch.image || '',
     mediaType: ch.mediaType || '',
+    fromTitle: ch.fromTitle || null,
   };
   saveTierList(tl);
   return { saved: true, tierList: tl };
@@ -735,10 +792,17 @@ export function addCharsBatchForTier(chars) {
   if (!Array.isArray(chars) || !chars.length) return 0;
   const tl = getTierList();
   const dismissed = new Set(tl.dismissedChars);
-  let added = 0;
+  let changed = false;
   for (const ch of chars) {
     const key = ch?.key || (ch?.source && ch?.id ? `${ch.source}:${ch.id}` : '');
-    if (!isSafeKey(key) || tl.savedChars[key] || dismissed.has(key)) continue;
+    if (!isSafeKey(key) || dismissed.has(key)) continue;
+    if (tl.savedChars[key]) {
+      if (!tl.savedChars[key].fromTitle && ch.fromTitle) {
+        tl.savedChars[key].fromTitle = ch.fromTitle;
+        changed = true;
+      }
+      continue;
+    }
     tl.savedChars[key] = {
       key,
       id: String(ch.id),
@@ -746,9 +810,10 @@ export function addCharsBatchForTier(chars) {
       name: ch.name || 'Персонаж',
       image: ch.image || '',
       mediaType: ch.mediaType || '',
+      fromTitle: ch.fromTitle || null,
     };
-    added += 1;
+    changed = true;
   }
-  if (added) saveTierList(tl);
-  return added;
+  if (changed) saveTierList(tl);
+  return changed ? 1 : 0;
 }

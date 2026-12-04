@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=65';
+} from './constants.js?v=66';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=65';
-import { getListEntry, getUserNote, isCharSavedForTier } from './storage.js?v=65';
+} from './utils.js?v=66';
+import { getListEntry, getUserNote, isCharSavedForTier } from './storage.js?v=66';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -220,7 +220,8 @@ export function renderAvatarInner(profile, user) {
   const av = safeImageUrl(profile?.avatar);
   const px = Number.isFinite(Number(profile?.avatarPosX)) ? Number(profile.avatarPosX) : 50;
   const py = Number.isFinite(Number(profile?.avatarPosY)) ? Number(profile.avatarPosY) : 50;
-  const posStyle = `object-position:${px}% ${py}%`;
+  const zoom = Math.max(1, Math.min(3, Number(profile?.avatarZoom) || 1));
+  const posStyle = `object-position:${px}% ${py}%${zoom > 1 ? `;transform:scale(${zoom.toFixed(2)});transform-origin:${px}% ${py}%` : ''}`;
   if (av) return `<img src="${esc(av)}" alt="" style="${posStyle}">`;
   const userPhoto = safeImageUrl(user?.photoURL);
   if (userPhoto) return `<img src="${esc(userPhoto)}" alt="" style="${posStyle}">`;
@@ -631,9 +632,10 @@ export function renderCharacterSkeleton(preview) {
     </div>`;
 }
 
-export function renderCharacterFull(ch, roleText = '') {
+export function renderCharacterFull(ch, roleText = '', fromTitle = null) {
   const chKey = `${ch.source || 'shiki'}:${ch.id}`;
   const inTier = isCharSavedForTier(chKey);
+  const ft = fromTitle || ch.fromTitle || null;
   return `
     <div class="char-layout">
       <button type="button" class="char-portrait-btn" data-open-poster="${esc(ch.image)}" aria-label="Открыть портрет в полном размере" title="Нажмите, чтобы увеличить">
@@ -642,7 +644,10 @@ export function renderCharacterFull(ch, roleText = '') {
       <div class="char-info">
         <h3 id="c-title" class="copyable-text" data-copy-text="${esc(ch.name)}" title="Нажмите, чтобы скопировать имя">${esc(ch.name)}</h3>
         ${ch.altNames?.length ? `<p class="orig-names copyable-text" data-copy-text="${esc(ch.altNames[0])}" title="Нажмите, чтобы скопировать">${esc(ch.altNames.join(' · '))}</p>` : ''}
-        ${roleText ? `<span class="char-role-pill">${esc(roleText)}</span>` : ''}
+        <div class="char-pills-row">
+          ${roleText ? `<span class="char-role-pill">${esc(roleText)}</span>` : ''}
+          ${ft?.id && ft?.title ? `<button type="button" class="char-from-title-btn" data-open-from-title="1" data-ft-source="${esc(ft.source || 'shiki')}" data-ft-id="${esc(ft.id)}" data-ft-media="${esc(ft.mediaType || 'anime')}">Из тайтла: ${esc(ft.title)} ↗</button>` : ''}
+        </div>
         <div class="char-desc">${ch.descriptionHtml || 'Описание персонажа пока не добавлено.'}</div>
         <div class="char-actions-row">
           ${ch.image && /^https?:\/\//i.test(ch.image) ? `<button type="button" class="btn-primary" data-set-char-avatar="${esc(ch.image)}">Поставить на аватар</button>` : ''}
