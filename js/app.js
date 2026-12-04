@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=90';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, makeManualListCard, parseLibTitleUrl, posterSources, safeImageUrl } from './utils.js?v=90';
+} from './constants.js?v=91';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, makeManualListCard, parseLibTitleUrl, posterSources, safeImageUrl } from './utils.js?v=91';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -16,25 +16,25 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   toggleTierListPoolItem, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=90';
+} from './storage.js?v=91';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=90';
+} from './api.js?v=91';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=90';
+} from './ui.js?v=91';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=90';
-import { fetchLibTitleCover, fetchLibUserLists } from './lib-import.js?v=90';
-import { openAccountDeletion } from './account-delete.js?v=90';
+} from './auth.js?v=91';
+import { fetchLibTitleCover, fetchLibUserLists } from './lib-import.js?v=91';
+import { openAccountDeletion } from './account-delete.js?v=91';
 
 // --- Состояние приложения ---
 const state = {
@@ -1549,11 +1549,17 @@ function updateCardProgressInPlace(key) {
   if (!entry) return false;
   const card = $grid.querySelector(`article.card[data-card-key="${CSS.escape(key)}"]`);
   if (!card) return false;
-  const isRead = isReadMedia(entry.mediaType);
-  const epEl = card.querySelector('.prog-ep');
-  if (epEl) {
-    epEl.textContent = `${isRead ? 'Главы' : 'Серии'}: ${entry.watchedEp || 0}${entry.episodes ? ` / ${entry.episodes}` : ''}`;
+  const value = card.querySelector('[data-ep-value]');
+  if (value) value.value = String(entry.watchedEp || 0);
+  const total = card.querySelector('.prog-total');
+  if (total) {
+    total.hidden = !entry.episodes;
+    total.textContent = entry.episodes ? ` · всего ${entry.episodes}` : '';
   }
+  const minus = card.querySelector('[data-ep-delta="-1"]');
+  const plus = card.querySelector('[data-ep-delta="1"]');
+  if (minus) minus.disabled = !(entry.watchedEp > 0);
+  if (plus) plus.disabled = Boolean(entry.episodes && entry.watchedEp >= entry.episodes);
   const infoEl = card.querySelector('.prog-info');
   if (infoEl) {
     let rateEl = infoEl.querySelector('.prog-rate');
@@ -1570,6 +1576,47 @@ function updateCardProgressInPlace(key) {
   }
   return true;
 }
+
+function saveCardProgress(key, value) {
+  const entry = getListEntry(key);
+  if (!entry) return;
+  if (Number.isSafeInteger(value)) {
+    const clamped = Math.max(0, Math.min(value, entry.episodes || Number.MAX_SAFE_INTEGER));
+    if ((entry.watchedEp || 0) !== clamped) setListEntry(entry, { watchedEp: clamped });
+  }
+  updateCardProgressInPlace(key);
+}
+
+function readProgressInput(input) {
+  return /^\d+$/.test(input.value.trim()) ? Number(input.value.trim()) : NaN;
+}
+
+$grid.addEventListener('focusin', event => {
+  if (event.target.matches('[data-ep-value]')) event.target.select();
+});
+
+$grid.addEventListener('focusout', event => {
+  const input = event.target;
+  if (input.matches('[data-ep-value]')) saveCardProgress(input.dataset.epValue, readProgressInput(input));
+});
+
+$grid.addEventListener('keydown', event => {
+  const input = event.target;
+  if (!input.matches('[data-ep-value]')) return;
+  const entry = getListEntry(input.dataset.epValue);
+  if (!entry) return;
+  if (event.key === 'Enter' || event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') input.value = String(entry.watchedEp || 0);
+    input.blur();
+  } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    event.preventDefault();
+    const current = readProgressInput(input);
+    const start = Number.isSafeInteger(current) ? current : Number(entry.watchedEp) || 0;
+    saveCardProgress(input.dataset.epValue, start + (event.key === 'ArrowUp' ? 1 : -1));
+  }
+});
 
 // --- Обновление всех бейджей списка на карточках ---
 const FAV_HEART_SVG = '<svg class="fav-mini-heart" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
@@ -3439,8 +3486,7 @@ $grid.addEventListener('click', e => {
     const entry = getListEntry(key);
     if (!entry) return;
     const delta = Number(epBtn.dataset.epDelta);
-    setListEntry(entry, { watchedEp: (entry.watchedEp || 0) + delta });
-    refreshCardStatusUI(key, { inPlaceOnly: true });
+    saveCardProgress(key, (Number(entry.watchedEp) || 0) + delta);
     return;
   }
   const quickBtn = e.target.closest('[data-quick-list]');

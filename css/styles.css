@@ -998,8 +998,34 @@ main {
   min-width: 0;
 }
 .prog-ep { font-weight: 700; color: var(--text); }
+.prog-total { color: var(--text-muted); font-weight: 500; }
 .prog-rate { font-size: 11px; color: var(--warn); font-weight: 600; }
-.prog-btns { display: flex; gap: 4px; }
+.prog-info-editable { flex: 1 0 100%; }
+.prog-btns {
+  display: grid;
+  grid-template-columns: minmax(32px, 1fr) minmax(0, 1.2fr) minmax(44px, 1.35fr);
+  gap: 4px;
+  width: 100%;
+}
+.prog-step, .prog-value {
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: center;
+  font-size: 16px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.prog-step { cursor: pointer; touch-action: manipulation; }
+.prog-step-add { background: var(--accent); border-color: transparent; color: #111827; }
+.prog-step:not(:disabled):hover { border-color: var(--accent); }
+.prog-step-add:not(:disabled):hover { filter: brightness(1.1); }
+.prog-step:disabled { cursor: default; opacity: 0.48; }
+.prog-value:focus-visible, .prog-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .card-list-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .card-list-actions button { min-height: 30px; }
 .quick-status-pop { max-width: calc(100vw - 20px); overflow-y: auto; overscroll-behavior: contain; }
@@ -2892,7 +2918,6 @@ html[data-density="list"] .list-quick-btn:hover {
 }
 html[data-density="list"] .card-progress {
   order: 3;
-  height: 100%;
   border-top: 0;
   border-left: 1px solid var(--border);
   padding: 0 10px;
@@ -2900,6 +2925,7 @@ html[data-density="list"] .card-progress {
   gap: 8px;
   background: transparent;
 }
+html[data-density="list"] .card-progress:has(.prog-btns) { width: clamp(158px, 23vw, 230px); }
 html[data-density="list"] .card-progress .prog-info {
   gap: 1px;
 }
@@ -2929,6 +2955,7 @@ html[data-density="list"] .card:has(.card-progress) .list-quick-btn {
     border-top: 1px solid var(--border);
     padding: 6px 10px;
   }
+  html[data-density="list"] .card-progress:has(.prog-btns) { width: 100%; }
 }
 
 /* Fullscreen Profile Page */
@@ -4575,7 +4602,7 @@ html.theme-fading .view-switcher {
   .card-progress { padding-inline: 6px; }
   .card-list-actions { width: 100%; }
   .card-list-actions button { flex: 1 1 auto; min-height: 44px; white-space: normal; }
-  .card-progress .mini-btn { width: 34px; height: 34px; }
+  .prog-step, .prog-value { min-height: 44px; }
 }
 
 /* Icon-text buttons & Utility modals (Shikimori import, Share guide, Feedback) */

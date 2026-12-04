@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=90';
+} from './constants.js?v=91';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=90';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier } from './storage.js?v=90';
+} from './utils.js?v=91';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier } from './storage.js?v=91';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
@@ -59,6 +59,8 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
   const genresStr = (item.genres || []).map(g => g.ru).slice(0, 3).join(' • ');
 
   const isAnnounced = item.status === 'anons' || item.status === 'NOT_YET_RELEASED';
+  const watched = Math.max(0, Number(entry?.watchedEp) || 0);
+  const total = Math.max(0, Number(entry?.episodes) || 0);
 
   const notifyOn = entry?.notifyEp !== false;
   const listActions = `<div class="card-list-actions">
@@ -75,13 +77,14 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
           ${listActions}
         </div>`
       : `<div class="card-progress">
-          <div class="prog-info">
-            <span class="prog-ep">${isRead ? 'Главы' : 'Серии'}: ${esc(entry.watchedEp || 0)}${entry.episodes ? ` / ${esc(entry.episodes)}` : ''}</span>
+          <div class="prog-info prog-info-editable">
+            <span class="prog-ep">${isRead ? 'Главы' : 'Серии'}<span class="prog-total"${total ? '' : ' hidden'}> · всего ${total}</span></span>
             ${entry.userScore ? `<span class="prog-rate">Оценка: ★ ${esc(entry.userScore)}</span>` : ''}
           </div>
-          <div class="prog-btns">
-            <button class="mini-btn" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Уменьшить главу' : 'Уменьшить серию'}">−</button>
-            <button class="mini-btn" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Прибавить главу' : 'Прибавить серию'}">+</button>
+          <div class="prog-btns" role="group" aria-label="${isRead ? 'Прогресс чтения' : 'Прогресс просмотра'}">
+            <button class="prog-step" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Убавить одну главу' : 'Убавить одну серию'}"${watched === 0 ? ' disabled' : ''}>−1</button>
+            <input class="prog-value" type="text" inputmode="numeric" maxlength="15" autocomplete="off" data-ep-value="${esc(item.key)}" value="${watched}" aria-label="${isRead ? 'Сколько глав прочитано' : 'Сколько серий просмотрено'}" title="Нажмите, чтобы ввести число">
+            <button class="prog-step prog-step-add" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Отметить ещё одну главу' : 'Отметить ещё одну серию'}"${total && watched >= total ? ' disabled' : ''}>+1</button>
           </div>
           ${listActions}
         </div>`
