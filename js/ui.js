@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=67';
+} from './constants.js?v=68';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=67';
-import { getListEntry, getUserNote, isCharSavedForTier } from './storage.js?v=67';
+} from './utils.js?v=68';
+import { getListEntry, getUserNote, isCharSavedForTier } from './storage.js?v=68';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -668,7 +668,6 @@ const WATCH_PROVIDERS = [
 const MANGA_PROVIDERS = [
   { name: 'MangaLib', url: q => `https://mangalib.me/ru/catalog?q=${q}`, badge: 'Читалка' },
   { name: 'Remanga', url: q => `https://remanga.org/search?field=titles&query=${q}`, badge: 'Каталог' },
-  { name: 'MangaPoisk', url: q => `https://mangapoisk.ru/search?q=${q}`, badge: 'Переводы' },
 ];
 
 const RANOBE_PROVIDERS = [
