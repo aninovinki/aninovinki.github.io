@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP } from './constants.js?v=91';
-import { parseLibTitleUrl, safeImageUrl } from './utils.js?v=91';
+import { LIST_STATUS_MAP } from './constants.js?v=92';
+import { parseLibTitleUrl, safeImageUrl } from './utils.js?v=92';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -940,24 +940,35 @@ export function removeCustomTier(kind, tierId) {
   return tl;
 }
 
-export function isCharSavedForTier(charKey) {
+export function isCharSavedForTier(charKey, tl = getTierList()) {
   if (!isSafeKey(charKey)) return false;
-  return Boolean(getTierList().savedChars[charKey]);
+  const character = tl.savedChars[charKey];
+  if (!character) return false;
+  if (tl.id === 'default' || tl.poolChars.includes(charKey)) return true;
+  const title = character.fromTitle;
+  return Boolean(title?.id && tl.poolTitles.some(key => {
+    const entry = userList[key];
+    return entry && (
+      title.key === key || String(entry.shikiId || entry.malId || entry.id) === String(title.id)
+    );
+  }));
 }
 
 export function toggleCharForTier(ch) {
   const key = ch?.key || (ch?.source && ch?.id ? `${ch.source}:${ch.id}` : '');
   if (!isSafeKey(key)) return { saved: false, tierList: getTierList() };
   const tl = getTierList();
-  if (tl.savedChars[key]) {
+  if (isCharSavedForTier(key, tl)) {
     delete tl.savedChars[key];
-    for (const tid of TIER_IDS) {
+    tl.poolChars = tl.poolChars.filter(candidate => candidate !== key);
+    for (const tid of Object.keys(tl.characters)) {
       tl.characters[tid] = tl.characters[tid].filter(k => k !== key);
     }
     if (!tl.dismissedChars.includes(key)) tl.dismissedChars.push(key);
     saveTierList(tl);
     return { saved: false, tierList: tl };
   }
+  if (tl.id !== 'default' && !tl.poolChars.includes(key)) tl.poolChars.push(key);
   tl.dismissedChars = tl.dismissedChars.filter(k => k !== key);
   tl.savedChars[key] = {
     key,

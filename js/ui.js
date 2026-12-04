@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=91';
+} from './constants.js?v=92';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=91';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier } from './storage.js?v=91';
+} from './utils.js?v=92';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier } from './storage.js?v=92';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
@@ -82,9 +82,9 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
             ${entry.userScore ? `<span class="prog-rate">Оценка: ★ ${esc(entry.userScore)}</span>` : ''}
           </div>
           <div class="prog-btns" role="group" aria-label="${isRead ? 'Прогресс чтения' : 'Прогресс просмотра'}">
-            <button class="prog-step" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Убавить одну главу' : 'Убавить одну серию'}"${watched === 0 ? ' disabled' : ''}>−1</button>
+            <button class="prog-step" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Убавить одну главу' : 'Убавить одну серию'}"${watched === 0 ? ' disabled' : ''}>−</button>
             <input class="prog-value" type="text" inputmode="numeric" maxlength="15" autocomplete="off" data-ep-value="${esc(item.key)}" value="${watched}" aria-label="${isRead ? 'Сколько глав прочитано' : 'Сколько серий просмотрено'}" title="Нажмите, чтобы ввести число">
-            <button class="prog-step prog-step-add" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Отметить ещё одну главу' : 'Отметить ещё одну серию'}"${total && watched >= total ? ' disabled' : ''}>+1</button>
+            <button class="prog-step prog-step-add" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Отметить ещё одну главу' : 'Отметить ещё одну серию'}"${total && watched >= total ? ' disabled' : ''}>+</button>
           </div>
           ${listActions}
         </div>`
@@ -867,6 +867,7 @@ export function renderModalFull(d) {
             `<a class="${idx === 0 ? 'btn-primary' : 'btn-secondary'}" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">▶ ${esc(v.label)}</a>`
           ).join('')}
           ${d.externalUrl ? `<a class="btn-secondary" href="${esc(d.externalUrl)}" target="_blank" rel="noopener noreferrer">${esc(d.externalLabel)}</a>` : ''}
+          ${d.libLink ? `<a class="btn-secondary" href="${esc(d.libLink)}" target="_blank" rel="noopener noreferrer">Открыть в ${esc(d.libLabel)}</a>` : ''}
         </div>
 
         ${renderWatchBoxHTML(d, mediaType, isRead)}

@@ -1,4 +1,4 @@
-import { LIB_SITES, parseLibTitleUrl, safeImageUrl } from './utils.js?v=91';
+import { LIB_SITES, parseLibTitleUrl, safeImageUrl } from './utils.js?v=92';
 
 const API_URL = 'https://api.cdnlibs.org/api';
 const SITES = new Map(Object.entries(LIB_SITES).map(([host, site]) => [site.id, { ...site, host }]));
@@ -72,15 +72,23 @@ function libCoverFields(cover) {
   return { ...(poster ? { poster } : {}), ...(posterLarge ? { posterLarge } : {}) };
 }
 
-export async function fetchLibTitleCover(externalUrl, signal) {
+export async function fetchLibTitleInfo(externalUrl, signal) {
   const title = parseLibTitleUrl(externalUrl);
   if (!title) return {};
   const url = new URL(title.externalUrl);
   const site = LIB_SITES[url.hostname];
   const slug = url.pathname.split('/').pop();
   const type = site.id === 5 ? 'anime' : 'manga';
-  const answer = await getPublicData(`/${type}/${slug}`, null, site.id, signal);
-  return libCoverFields(answer.data?.cover);
+  const answer = await getPublicData(`/${type}/${slug}`, { 'fields[]': 'releaseDate' }, site.id, signal);
+  const data = answer.data;
+  const link = data?.shikimori_href;
+  const shikiId = typeof link === 'string' ? link.match(/^https?:\/\/shikimori\.(?:io|one|me)\/(?:animes|mangas)\/[a-z]?(\d+)(?:[/?#-]|$)/i)?.[1] : null;
+  const alId = /^\d{1,10}$/.test(String(data?.anilist_id || '')) ? String(data.anilist_id) : null;
+  return {
+    ...libCoverFields(data?.cover), shikiId, alId,
+    names: [data?.name, data?.rus_name, data?.eng_name].filter(name => typeof name === 'string' && name.trim()),
+    year: Number(String(data?.releaseDate || '').slice(0, 4)) || null,
+  };
 }
 
 function normalizeBookmark(bookmark, site, folders) {

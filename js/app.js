@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=91';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, makeManualListCard, parseLibTitleUrl, posterSources, safeImageUrl } from './utils.js?v=91';
+} from './constants.js?v=92';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, makeManualListCard, parseLibTitleUrl, posterSources, safeImageUrl } from './utils.js?v=92';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -14,27 +14,27 @@ import {
   markNotifRead, clearAllNotifs, toggleEntryNotify,
   TIER_IDS, getTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
-  toggleTierListPoolItem, getWheelItems, saveWheelItems,
+  toggleTierListPoolItem, isCharSavedForTier, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=91';
+} from './storage.js?v=92';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
-  prefetchOtherSources,
-} from './api.js?v=91';
+  prefetchOtherSources, findExactCatalogTitle,
+} from './api.js?v=92';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=91';
+} from './ui.js?v=92';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=91';
-import { fetchLibTitleCover, fetchLibUserLists } from './lib-import.js?v=91';
-import { openAccountDeletion } from './account-delete.js?v=91';
+} from './auth.js?v=92';
+import { fetchLibTitleInfo, fetchLibUserLists } from './lib-import.js?v=92';
+import { openAccountDeletion } from './account-delete.js?v=92';
 
 // --- Состояние приложения ---
 const state = {
@@ -96,6 +96,12 @@ const $filterToggle = document.getElementById('filter-toggle');
 const $filterCount = document.getElementById('filter-count');
 const $filtersPanel = document.getElementById('filters-panel');
 const $mylistBar = document.getElementById('mylist-bar');
+const $mylistFilters = document.getElementById('mylist-filters');
+const $mylistSearch = document.getElementById('mylist-search');
+const $mylistGenre = document.getElementById('mylist-genre');
+const $mylistProgress = document.getElementById('mylist-progress');
+const $mylistSort = document.getElementById('mylist-sort');
+const $mylistFilterReset = document.getElementById('mylist-filter-reset');
 const $listSubtabs = document.getElementById('list-subtabs');
 const $fGenre = document.getElementById('f-genre');
 const $fKind = document.getElementById('f-kind');
@@ -791,6 +797,10 @@ function applyHashState() {
   state.view = Object.hasOwn(views, view) ? view : 'ongoing';
   state.listTab = p.get('list') || 'all';
   state.search = (p.get('q') || '').slice(0, 200);
+  if (state.view === 'mylist' && state.search) {
+    $mylistSearch.value = state.search.slice(0, 120);
+    state.search = '';
+  }
   state.genre = p.get('genre') || '';
   state.kind = p.get('kind') || '';
   state.season = p.get('season') || '';
@@ -1038,6 +1048,7 @@ function updateHeading() {
   if ($viewSwitcher) $viewSwitcher.hidden = isSchedule || isTierList;
   if (hideFilters) setFiltersOpen(false);
   $mylistBar.hidden = !isMyList;
+  $mylistFilters.hidden = !isMyList || isTierList;
   $grid.hidden = isSchedule || isTierList;
   $schedule.hidden = !isSchedule;
   if ($tierlistWrap) $tierlistWrap.hidden = !isTierList;
@@ -1078,31 +1089,74 @@ function hideState() { $stateBox.hidden = true; }
 // --- Рендер «Моих списков» (раздельно для Аниме / Манги / Манхвы) ---
 let myListRenderRevision = 0;
 const libCoverRequests = new Map();
+const libCatalogMatches = new Map();
+
+function readLibTitleInfo(url) {
+  if (!libCoverRequests.has(url)) {
+    if (libCoverRequests.size >= 120) libCoverRequests.delete(libCoverRequests.keys().next().value);
+    libCoverRequests.set(url, fetchLibTitleInfo(url).catch(() => {
+      libCoverRequests.delete(url);
+      return null;
+    }));
+  }
+  return libCoverRequests.get(url);
+}
+
+async function resolveLibCatalogDetail(item, signal) {
+  if (!parseLibTitleUrl(item?.externalUrl)) return null;
+  const info = await readLibTitleInfo(item.externalUrl);
+  signal?.throwIfAborted();
+  const ids = [];
+  if (info?.shikiId || item.shikiId) ids.push({ source: 'shiki', id: info?.shikiId || item.shikiId });
+  if (info?.alId || item.alId) ids.push({ source: 'anilist', id: info?.alId || item.alId });
+  const previous = libCatalogMatches.get(item.externalUrl);
+  if (previous) ids.unshift(previous);
+  for (const candidate of ids) {
+    try { return await fetchAnimeDetail(candidate.source, candidate.id, signal, { mediaType: item.mediaType }); }
+    catch (error) { if (signal?.aborted || error?.name === 'AbortError') throw error; }
+  }
+  const names = [...(info?.names || []), item.titleRu, item.titleEn, item.title];
+  const match = await findExactCatalogTitle(names, info?.year, item.mediaType, signal);
+  if (!match) return null;
+  const detail = await fetchAnimeDetail(match.source, match.id, signal, { mediaType: item.mediaType });
+  libCatalogMatches.set(item.externalUrl, match);
+  return detail;
+}
+
+function applyLibCover(item, image, fields) {
+  if (!fields?.poster) return;
+  const saved = getListEntry(item.key);
+  if (saved?.externalUrl === item.externalUrl && saved.poster !== fields.poster) {
+    Object.assign(saved, fields);
+    persistList(false);
+  }
+  Object.assign(item, fields);
+  if (!image.isConnected) return;
+  const cover = posterSources(item, true);
+  if (cover.fallback) image.dataset.posterFallback = cover.fallback;
+  image.dataset.imageFallback = 'poster';
+  if (image.src !== cover.src) image.src = cover.src;
+  const zoom = image.closest('[data-open-poster]');
+  if (zoom) zoom.dataset.openPoster = cover.src;
+}
 
 function loadMissingLibCover(item, image) {
   if (!item?.externalUrl || !image || !image.isConnected) return;
-  let request = libCoverRequests.get(item.externalUrl);
-  if (!request) {
-    if (libCoverRequests.size >= 120) libCoverRequests.delete(libCoverRequests.keys().next().value);
-    request = fetchLibTitleCover(item.externalUrl).catch(() => null);
-    libCoverRequests.set(item.externalUrl, request);
-  }
-  request.then(fields => {
-    if (!fields?.poster) return;
-    const saved = getListEntry(item.key);
-    if (saved?.externalUrl === item.externalUrl && !saved.poster) {
-      Object.assign(saved, fields);
-      persistList(false);
+  readLibTitleInfo(item.externalUrl).then(info => {
+    if (info?.poster) {
+      applyLibCover(item, image, { poster: info.poster, ...(info.posterLarge ? { posterLarge: info.posterLarge } : {}) });
+    } else {
+      loadCatalogCoverForLib(item, image);
     }
-    Object.assign(item, fields);
-    if (!image.isConnected) return;
-    const cover = posterSources(item, true);
-    if (cover.fallback) image.dataset.posterFallback = cover.fallback;
-    image.dataset.imageFallback = 'poster';
-    image.src = cover.src;
-    const zoom = image.closest('[data-open-poster]');
-    if (zoom) zoom.dataset.openPoster = cover.src;
   });
+}
+
+function loadCatalogCoverForLib(item, image) {
+  if (!item || !image.isConnected || image.dataset.catalogCoverTried) return;
+  image.dataset.catalogCoverTried = '1';
+  resolveLibCatalogDetail(item).then(detail => {
+    if (safeImageUrl(detail?.poster)) applyLibCover(item, image, { poster: detail.poster, posterLarge: detail.posterLarge || detail.poster });
+  }).catch(() => {});
 }
 
 const libCoverObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
@@ -1126,6 +1180,7 @@ function renderMyList() {
   $moreWrap.hidden = true;
   renderListSubtabs();
   if (state.listTab === 'tierlist') {
+    $mylistFilters.hidden = true;
     if ($grid) $grid.hidden = true;
     if ($tierlistWrap) $tierlistWrap.hidden = false;
     renderTierListView();
@@ -1133,14 +1188,32 @@ function renderMyList() {
   }
   if ($grid) $grid.hidden = false;
   if ($tierlistWrap) $tierlistWrap.hidden = true;
+  $mylistFilters.hidden = false;
 
   // Стабильная сортировка по времени добавления — карточки не прыгают при +/-!
   const all = getSectionEntries(state.media).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
-  const filtered = state.listTab === 'all'
+  const scoped = state.listTab === 'all'
     ? all
     : state.listTab === 'favorite'
     ? all.filter(it => Boolean(it.favorite))
     : all.filter(it => it.listStatus === state.listTab);
+  const selectedGenre = $mylistGenre.value;
+  const names = [...new Set(all.flatMap(listGenres))].sort((a, b) => a.localeCompare(b, 'ru'));
+  $mylistGenre.replaceChildren(new Option('Все жанры', ''), ...names.map(name => new Option(name, name)));
+  $mylistGenre.value = names.includes(selectedGenre) ? selectedGenre : '';
+  const query = $mylistSearch.value.trim();
+  const genre = $mylistGenre.value;
+  const progress = $mylistProgress.value;
+  const sorting = $mylistSort.value;
+  const hasFilters = Boolean(query || genre || progress);
+  $mylistFilterReset.hidden = !hasFilters && sorting === 'recent';
+  const filtered = scoped.filter(item => {
+    if (query && fuzzyTitleScore(item, query) < 120) return false;
+    if (genre && !listGenres(item).includes(genre)) return false;
+    return matchesListProgress(item, progress);
+  });
+  if (sorting === 'title') filtered.sort((a, b) => (a.titleRu || a.title).localeCompare(b.titleRu || b.title, 'ru'));
+  if (sorting === 'score') filtered.sort((a, b) => (Number(b.userScore) || 0) - (Number(a.userScore) || 0));
   filtered.forEach(it => cardIndex.set(it.key, it));
 
   const isRead = isReadMedia(state.media);
@@ -1151,9 +1224,9 @@ function renderMyList() {
       ? `Добавляйте ${itemWord} кнопкой «+ В список» на карточке или внутри окна тайтла. Войдите в аккаунт для синхронизации между устройствами.`
       : 'В этой категории пока нет тайтлов.';
     showState(
-      all.length === 0 ? 'Ваш список пока пуст' : 'Здесь пока пусто',
-      emptyMsg,
-      '<button class="btn-primary" type="button" data-action="go-ongoing">Перейти к новинкам</button>'
+      hasFilters && all.length ? 'Ничего не найдено' : all.length === 0 ? 'Ваш список пока пуст' : 'Здесь пока пусто',
+      hasFilters && all.length ? 'Измените запрос или сбросьте фильтры списка.' : emptyMsg,
+      hasFilters && all.length ? '' : '<button class="btn-primary" type="button" data-action="go-ongoing">Перейти к новинкам</button>'
     );
     return;
   }
@@ -1195,6 +1268,24 @@ function renderMyList() {
     }
   }
 }
+
+function listGenres(item) {
+  return (Array.isArray(item.genres) ? item.genres : []).map(genre => typeof genre === 'string' ? genre : genre?.ru)
+    .filter(name => typeof name === 'string' && name.trim());
+}
+
+function matchesListProgress(item, progress) {
+  const watched = Number(item.watchedEp) || 0;
+  const finished = item.listStatus === 'completed' || (item.episodes > 0 && watched >= item.episodes);
+  if (progress === 'new') return !watched && !finished;
+  if (progress === 'started') return watched > 0 && !finished;
+  if (progress === 'finished') return finished;
+  return true;
+}
+
+$mylistFilters.addEventListener('submit', event => event.preventDefault());
+$mylistFilters.addEventListener('input', () => renderMyList());
+$mylistFilters.addEventListener('reset', () => queueMicrotask(renderMyList));
 
 // --- Рендер «Расписания» ---
 async function renderScheduleView() {
@@ -1582,7 +1673,13 @@ function saveCardProgress(key, value) {
   if (!entry) return;
   if (Number.isSafeInteger(value)) {
     const clamped = Math.max(0, Math.min(value, entry.episodes || Number.MAX_SAFE_INTEGER));
-    if ((entry.watchedEp || 0) !== clamped) setListEntry(entry, { watchedEp: clamped });
+    if ((entry.watchedEp || 0) !== clamped) {
+      const updated = setListEntry(entry, { watchedEp: clamped });
+      if (state.view === 'mylist' && !sharedViewState.active && !matchesListProgress(updated, $mylistProgress.value)) {
+        renderMyList();
+        return;
+      }
+    }
   }
   updateCardProgressInPlace(key);
 }
@@ -1710,6 +1807,11 @@ $q.addEventListener('input', () => {
   syncSearchUI();
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
+    if (state.view === 'mylist' && state.listTab !== 'tierlist' && !sharedViewState.active) {
+      $mylistSearch.value = $q.value.trim().slice(0, 120);
+      renderMyList();
+      return;
+    }
     state.search = $q.value.trim();
     reloadCatalog();
   }, 360);
@@ -1717,6 +1819,7 @@ $q.addEventListener('input', () => {
 
 $qClear.addEventListener('click', () => {
   $q.value = '';
+  if (state.view === 'mylist') $mylistSearch.value = '';
   state.search = '';
   syncSearchUI();
   reloadCatalog();
@@ -3138,6 +3241,7 @@ async function openSharedView(shareCode) {
 
   $sharedBanner.hidden = false;
   $mylistBar.hidden = true;
+  $mylistFilters.hidden = true;
   $filtersControls.style.display = 'none';
   setFiltersOpen(false);
   $schedule.hidden = true;
@@ -3699,6 +3803,7 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
   if (isLocal && !localCard) return;
   if (modalController) modalController.abort();
   modalController = new AbortController();
+  const signal = modalController.signal;
 
   const wasHidden = $modal.hidden;
   if (wasHidden) {
@@ -3726,6 +3831,34 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
 
   if (localCard) {
     const link = source === 'lib' ? parseLibTitleUrl(localCard.externalUrl) : null;
+    let catalog = null;
+    if (link) {
+      try { catalog = await resolveLibCatalogDetail(localCard, signal); }
+      catch (err) { if (signal.aborted || err?.name === 'AbortError') return; }
+    }
+    if (signal.aborted || $modal.hidden) return;
+    if (catalog) {
+      const trackerItem = {
+        ...catalog, ...localCard, source: 'lib', genres: catalog.genres, format: catalog.format,
+        poster: catalog.poster || localCard.poster, posterLarge: catalog.posterLarge || localCard.posterLarge,
+        shikiId: catalog.shikiId || localCard.shikiId, malId: catalog.malId || localCard.malId,
+        alId: catalog.alId || localCard.alId, episodes: catalog.episodes || localCard.episodes,
+        episodesAired: catalog.episodesAired ?? localCard.episodesAired, status: catalog.status || localCard.status,
+        statusRu: catalog.statusRu || localCard.statusRu, nextEpisodeAt: catalog.nextEpisodeAt || localCard.nextEpisodeAt,
+      };
+      const existing = getListEntry(localCard.key);
+      if (existing && (!existing.shikiId && trackerItem.shikiId || !existing.alId && trackerItem.alId
+        || trackerItem.poster !== existing.poster || trackerItem.episodes !== existing.episodes
+        || trackerItem.genres?.length > (existing.genres?.length || 0))) {
+        setListEntry(trackerItem, { genres: trackerItem.genres, format: trackerItem.format });
+      }
+      activeDetail = { ...catalog, key: localCard.key, libLink: link.externalUrl, libLabel: link.externalLabel };
+      setupAnimeBackdrop(activeDetail, preview);
+      renderSideCharacters(activeDetail.characters);
+      $mBody.innerHTML = renderModalFull(activeDetail);
+      wireModalTracker(activeDetail, trackerItem);
+      return;
+    }
     activeDetail = {
       ...localCard, altTitles: [],
       studios: [], genres: [], characters: [], videos: [],
@@ -3796,7 +3929,7 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
   }
 }
 
-function wireModalTracker(detail) {
+function wireModalTracker(detail, trackerItem = detail) {
   const $dropdown = document.getElementById('m-list-dropdown');
   const $statusBtn = document.getElementById('m-list-status');
   const $statusLabel = document.getElementById('m-list-status-label');
@@ -3944,13 +4077,13 @@ function wireModalTracker(detail) {
     setMenuOpen(false);
     if (val === '') {
       askConfirmRemove(detail.title, () => {
-        setListEntry(detail, { listStatus: '' });
+        setListEntry(trackerItem, { listStatus: '' });
         syncTrackerUI(null, false);
         showToast('Убрано из списков');
       });
       return;
     }
-    const next = setListEntry(detail, { listStatus: val });
+    const next = setListEntry(trackerItem, { listStatus: val });
     syncTrackerUI(next, false);
     showToast(`Статус: ${getStatusLabel(next.listStatus, isRead)}`);
   });
@@ -3969,7 +4102,7 @@ function wireModalTracker(detail) {
   $favBtn?.addEventListener('click', () => {
     const cur = getListEntry(detail.key);
     const nextFav = !cur?.favorite;
-    const next = setListEntry(detail, { favorite: nextFav });
+    const next = setListEntry(trackerItem, { favorite: nextFav });
     syncTrackerUI(next, false);
     showToast(nextFav ? 'Добавлено в «Любимое»' : 'Убрано из «Любимого»');
   });
@@ -3977,7 +4110,7 @@ function wireModalTracker(detail) {
   $removeBtn.addEventListener('click', () => {
     setMenuOpen(false);
     askConfirmRemove(detail.title, () => {
-      setListEntry(detail, { listStatus: '' });
+      setListEntry(trackerItem, { listStatus: '' });
       syncTrackerUI(null, false);
       showToast('Убрано из списков');
     });
@@ -3985,24 +4118,24 @@ function wireModalTracker(detail) {
 
   $epDec.addEventListener('click', () => {
     const cur = parseEp($epInput.value);
-    const next = setListEntry(detail, { watchedEp: Math.max(0, cur - 1) });
+    const next = setListEntry(trackerItem, { watchedEp: Math.max(0, cur - 1) });
     syncTrackerUI(next, true);
   });
 
   $epInc.addEventListener('click', () => {
     const cur = parseEp($epInput.value);
-    const next = setListEntry(detail, { watchedEp: cur + 1 });
+    const next = setListEntry(trackerItem, { watchedEp: cur + 1 });
     syncTrackerUI(next, true);
   });
 
   $epInput.addEventListener('change', () => {
     const val = parseEp($epInput.value);
-    const next = setListEntry(detail, { watchedEp: val });
+    const next = setListEntry(trackerItem, { watchedEp: val });
     syncTrackerUI(next, true);
   });
 
   $scoreSel.addEventListener('change', () => {
-    const next = setListEntry(detail, { userScore: Number($scoreSel.value) || 0 });
+    const next = setListEntry(trackerItem, { userScore: Number($scoreSel.value) || 0 });
     syncTrackerUI(next, true);
   });
 }
@@ -4959,14 +5092,20 @@ $grid?.addEventListener('pointerover', e => {
 
     if (!cached && src && id) {
       hpCtrl = new AbortController();
-      fetchAnimeDetail(src, id, hpCtrl.signal, { mediaType: mt, byMalId: byMal })
+      const operation = src === 'lib' ? resolveLibCatalogDetail(base, hpCtrl.signal)
+        : src === 'manual' ? Promise.resolve(base) : fetchAnimeDetail(src, id, hpCtrl.signal, { mediaType: mt, byMalId: byMal });
+      operation
         .then(detail => {
+          detail ||= base;
           hpDetailCache.set(dKey, detail);
           if (hpActiveCard !== card || $hoverPreview.hidden) return;
           $hoverPreview.innerHTML = renderHoverPreviewHTML(base, detail);
           positionHoverPreview(card);
         })
-        .catch(() => {});
+        .catch(() => {
+          if (hpActiveCard !== card || $hoverPreview.hidden) return;
+          $hoverPreview.innerHTML = renderHoverPreviewHTML(base, base);
+        });
     }
   }, 460);
 });
@@ -5289,17 +5428,7 @@ function getTierSourceMap() {
   const tl = getTierList();
   const isCustom = tl.id !== 'default';
   if (tierState.mode === 'characters') {
-    const all = Object.entries(tl.savedChars);
-    if (!isCustom) return new Map(all);
-    const allowedChars = new Set(tl.poolChars || []);
-    const titleIds = new Set();
-    for (const tk of (tl.poolTitles || [])) {
-      const ent = userList[tk];
-      if (ent) titleIds.add(String(ent.shikiId || ent.malId || ent.id));
-    }
-    return new Map(all.filter(([k, ch]) =>
-      allowedChars.has(k) || (ch?.fromTitle?.id && titleIds.has(String(ch.fromTitle.id)))
-    ));
+    return new Map(Object.entries(tl.savedChars).filter(([key]) => isCharSavedForTier(key, tl)));
   }
   const list = tierState.scope === 'all'
     ? Object.values(userList)
@@ -5341,23 +5470,27 @@ async function syncCharsFromUserList() {
     for (let i = 0; i < entries.length; i += 3) {
       const batch = entries.slice(i, i + 3);
       await Promise.allSettled(batch.map(async ent => {
-        tierState.scannedTitleKeys.add(ent.key);
+        if (ent.source === 'manual') { tierState.scannedTitleKeys.add(ent.key); return; }
         const src = ent.shikiId ? 'shiki' : (ent.source || 'shiki');
         const id = ent.shikiId || ent.malId || ent.id;
         if (!id) return;
-        const det = await fetchAnimeDetail(src, id, undefined, { mediaType: ent.mediaType || 'anime' });
+        const det = ent.source === 'lib' ? await resolveLibCatalogDetail(ent)
+          : await fetchAnimeDetail(src, id, undefined, { mediaType: ent.mediaType || 'anime' });
+        tierState.scannedTitleKeys.add(ent.key);
+        if (!det) return;
         const chars = Array.isArray(det?.characters) ? det.characters : [];
         const mains = chars.filter(c => c.isMain);
         const picked = (mains.length ? mains : chars).slice(0, 4).map(c => ({
-          key: `${c.source || src}:${c.id}`,
+          key: `${c.source || det.source}:${c.id}`,
           id: String(c.id),
-          source: c.source || src,
+          source: c.source || det.source,
           name: c.name,
           image: c.image,
           mediaType: ent.mediaType || 'anime',
           fromTitle: {
-            source: src,
-            id: String(id),
+            key: ent.key,
+            source: det.source,
+            id: String(det.id),
             mediaType: ent.mediaType || 'anime',
             title: ent.titleRu || ent.title || det?.title || '',
           },
@@ -5481,7 +5614,7 @@ function renderTierListView() {
       ${tierState.charResults.length ? `
         <div class="tl-char-results">
           ${tierState.charResults.map(c => {
-            const added = Boolean(tl.savedChars[c.key]);
+            const added = isCharSavedForTier(c.key, tl);
             return `
               <button type="button" class="tl-char-pick ${added ? 'is-added' : ''}" data-tl-add-char="${esc(c.key)}">
                 <img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy">
@@ -5536,8 +5669,11 @@ async function runTierCharSearch() {
   const hadFocus = document.activeElement?.id === 'tl-char-search';
   const selPos = hadFocus ? inp.selectionStart : null;
   tierState.charSearch = q;
+  tierCharCtrl?.abort();
+  tierCharCtrl = null;
   if (!q) {
     tierState.charResults = [];
+    tierState.charSearching = false;
     renderTierListView();
     if (hadFocus) {
       const n = document.getElementById('tl-char-search');
@@ -5546,15 +5682,17 @@ async function runTierCharSearch() {
     }
     return;
   }
-  if (tierCharCtrl) tierCharCtrl.abort();
-  tierCharCtrl = new AbortController();
+  const controller = new AbortController();
+  tierCharCtrl = controller;
   tierState.charSearching = true;
   try {
-    tierState.charResults = await searchCharactersShiki(q, tierCharCtrl.signal);
+    const results = await searchCharactersShiki(q, controller.signal);
+    if (tierCharCtrl === controller) tierState.charResults = results;
   } catch (err) {
     if (err?.name === 'AbortError') return;
     showToast('Не удалось найти персонажей');
   } finally {
+    if (tierCharCtrl !== controller) return;
     tierState.charSearching = false;
     if (state.view === 'mylist' && state.listTab === 'tierlist') {
       const fNow = document.activeElement?.id === 'tl-char-search';
@@ -5708,10 +5846,6 @@ $tierlistWrap?.addEventListener('click', e => {
     const ch = tierState.charResults.find(c => c.key === addCharBtn.dataset.tlAddChar);
     if (ch) {
       const res = toggleCharForTier(ch);
-      const curTl = getTierList();
-      if (res.saved && curTl.id !== 'default' && !(curTl.poolChars || []).includes(ch.key)) {
-        toggleTierListPoolItem('characters', ch.key);
-      }
       renderListSubtabs();
       renderTierListView();
       showToast(res.saved ? `${ch.name} добавлен в пул` : `${ch.name} убран из тир-листа`);
@@ -5757,6 +5891,7 @@ $tierlistWrap?.addEventListener('keydown', e => {
 let tierCharDebounce = null;
 $tierlistWrap?.addEventListener('input', e => {
   if (e.target?.id !== 'tl-char-search') return;
+  tierCharCtrl?.abort();
   clearTimeout(tierCharDebounce);
   tierCharDebounce = setTimeout(() => runTierCharSearch(), 340);
 });
@@ -6336,6 +6471,9 @@ document.addEventListener('error', event => {
     if (zoom) zoom.dataset.openPoster = alternate;
     return;
   }
+  const key = image.closest('[data-card-key]')?.dataset.cardKey;
+  const imported = key && (getListEntry(key) || cardIndex.get(key));
+  if (imported?.source === 'lib' && !image.dataset.catalogCoverTried) loadCatalogCoverForLib(imported, image);
   delete image.dataset.imageFallback;
   if (fallback === 'poster') image.src = PLACEHOLDER_SVG;
   else image.style.visibility = 'hidden';

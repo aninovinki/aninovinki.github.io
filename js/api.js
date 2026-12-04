@@ -2,11 +2,11 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=91';
+} from './constants.js?v=92';
 import {
   formatDate, formatDescription, formatSeasonStr, normalizeUrl,
   expandSearchCandidates, fuzzyTitleScore,
-} from './utils.js?v=91';
+} from './utils.js?v=92';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -1481,11 +1481,53 @@ export async function fetchAnimeDetail(source, id, signal, opts = {}) {
   });
 }
 
+function exactCatalogTitle(value) {
+  return String(value || '').normalize('NFKC').toLowerCase().replace(/ё/g, 'е')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+export async function findExactCatalogTitle(names, year, mediaType, signal) {
+  const queries = [...new Set(names.filter(name => typeof name === 'string' && name.trim()))].slice(0, 3);
+  const titles = new Set(queries.map(exactCatalogTitle).filter(Boolean));
+  const isRead = isReadMedia(mediaType);
+  const root = isRead ? 'mangas' : 'animes';
+  const shikiQuery = `query($search: String) { ${root}(search: $search, limit: 10, censored: true) { id name russian english airedOn { year } } }`;
+  const alQuery = `query($search: String, $type: MediaType) { Page(perPage: 10) { media(search: $search, type: $type, isAdult: false) { id title { romaji english native } startDate { year } } } }`;
+  function choose(rows, fields, getYear) {
+    const matched = rows.filter(row => fields(row).some(title => titles.has(exactCatalogTitle(title))));
+    const dated = year ? matched.filter(row => Number(getYear(row)) === year) : [];
+    if (dated.length === 1) return dated[0];
+    if (matched.length === 1 && (!year || !getYear(matched[0]) || Number(getYear(matched[0])) === year)) return matched[0];
+    return null;
+  }
+  for (const search of queries) {
+    try {
+      const data = await gqlFetch(SHIKI_API, shikiQuery, { search }, signal);
+      const match = choose(data?.[root] || [], row => [row.name, row.russian, row.english], row => row.airedOn?.year);
+      if (match) return { source: 'shiki', id: String(match.id) };
+    } catch (err) {
+      if (signal?.aborted || err?.name === 'AbortError') throw err;
+      break;
+    }
+  }
+  for (const search of queries) {
+    try {
+      const data = await gqlFetch(ANILIST_API, alQuery, { search, type: isRead ? 'MANGA' : 'ANIME' }, signal);
+      const match = choose(data?.Page?.media || [], row => [row.title?.romaji, row.title?.english, row.title?.native], row => row.startDate?.year);
+      if (match) return { source: 'anilist', id: String(match.id) };
+    } catch (err) {
+      if (signal?.aborted || err?.name === 'AbortError') throw err;
+      break;
+    }
+  }
+  return null;
+}
+
 export async function searchCharactersShiki(query, signal) {
   const q = String(query || '').trim();
   if (!q) return [];
   const data = await gqlFetch(SHIKI_API, `
-    query ($search: String, $limit: Int) {
+    query ($search: String, $limit: PositiveInt) {
       characters(search: $search, limit: $limit) {
         id
         name
