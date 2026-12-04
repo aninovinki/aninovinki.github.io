@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=63';
-import { esc, formatCountdown } from './utils.js?v=63';
+} from './constants.js?v=64';
+import { esc, formatCountdown } from './utils.js?v=64';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote,
@@ -12,23 +12,24 @@ import {
   getSavedTheme, saveTheme, getSavedSource, saveSource,
   getNotifState, saveNotifState, getUnreadNotifCount, markAllNotifsRead,
   markNotifRead, clearAllNotifs, toggleEntryNotify,
-} from './storage.js?v=63';
+  TIER_IDS, getTierList, setTierPlacement, resetTierList, toggleCharForTier,
+} from './storage.js?v=64';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
-  fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
+  fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=63';
+} from './api.js?v=64';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=63';
+} from './ui.js?v=64';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=63';
+} from './auth.js?v=64';
 
 // --- Состояние приложения ---
 const state = {
@@ -883,10 +884,15 @@ function renderListSubtabs() {
     if (e.favorite) counts.favorite += 1;
   }
 
+  const tl = getTierList();
+  const placedTotal = TIER_IDS.reduce((acc, tid) => acc + tl.titles[tid].length + tl.characters[tid].length, 0);
+  counts.tierlist = placedTotal;
+
   const tabs = [
     { id: 'all', label: 'Все' },
     { id: 'favorite', label: 'Любимое' },
     ...LIST_STATUSES.map(s => ({ id: s.id, label: isRead ? s.readLabel : s.label })),
+    { id: 'tierlist', label: 'Тир-лист' },
   ];
   $listSubtabs.innerHTML = tabs.map(t => `
     <button class="subtab" role="tab" type="button" data-subtab="${t.id}" aria-selected="${state.listTab === t.id}">
@@ -898,16 +904,18 @@ function updateHeading() {
   const views = getViewsForMedia(state.media);
   if (!views[state.view] || (state.view === 'foryou' && !recsEnabled)) state.view = 'ongoing';
   const isMyList = state.view === 'mylist' && !state.search;
+  const isTierList = isMyList && state.listTab === 'tierlist';
   const isSchedule = state.media === 'anime' && state.view === 'schedule' && !state.search;
   const isForYou = state.view === 'foryou' && !state.search;
   const hideFilters = isMyList || isSchedule || isForYou;
 
   $filtersControls.style.display = hideFilters ? 'none' : '';
-  if ($viewSwitcher) $viewSwitcher.hidden = isSchedule;
+  if ($viewSwitcher) $viewSwitcher.hidden = isSchedule || isTierList;
   if (hideFilters) setFiltersOpen(false);
   $mylistBar.hidden = !isMyList;
-  $grid.hidden = isSchedule;
+  $grid.hidden = isSchedule || isTierList;
   $schedule.hidden = !isSchedule;
+  if ($tierlistWrap) $tierlistWrap.hidden = !isTierList;
 
   const activeCount = [
     state.genre,
@@ -947,6 +955,14 @@ function renderMyList() {
   if (listController) listController.abort();
   $moreWrap.hidden = true;
   renderListSubtabs();
+  if (state.listTab === 'tierlist') {
+    if ($grid) $grid.hidden = true;
+    if ($tierlistWrap) $tierlistWrap.hidden = false;
+    renderTierListView();
+    return;
+  }
+  if ($grid) $grid.hidden = false;
+  if ($tierlistWrap) $tierlistWrap.hidden = true;
 
   // Стабильная сортировка по времени добавления — карточки не прыгают при +/-!
   const all = getSectionEntries(state.media).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
@@ -3533,6 +3549,7 @@ function closeModal(updateUrl = true, fromPop = false) {
 }
 
 // --- Карточка персонажа ---
+let activeCharacterObj = null;
 async function openCharacterModal(source, id, preview) {
   if (charController) charController.abort();
   charController = new AbortController();
@@ -3543,6 +3560,7 @@ async function openCharacterModal(source, id, preview) {
 
   try {
     const ch = await fetchCharacterDetail(source, id, charController.signal);
+    activeCharacterObj = ch;
     $cBody.innerHTML = renderCharacterFull(ch, preview?.role || '');
   } catch (err) {
     if (err.name === 'AbortError') return;
@@ -3589,6 +3607,16 @@ $cBody.addEventListener('click', e => {
   const copyEl = e.target.closest('[data-copy-text]');
   if (copyEl && !window.getSelection?.()?.toString().trim()) {
     copyTextWithToast(copyEl.dataset.copyText);
+    return;
+  }
+  const tierBtn = e.target.closest('[data-toggle-char-tier]');
+  if (tierBtn && activeCharacterObj) {
+    const res = toggleCharForTier(activeCharacterObj);
+    tierBtn.classList.toggle('is-in-tier', res.saved);
+    tierBtn.textContent = res.saved ? 'В тир-листе ✓' : '+ В тир-лист';
+    if (state.view === 'mylist' && state.listTab === 'tierlist') renderTierListView();
+    renderListSubtabs();
+    showToast(res.saved ? 'Персонаж добавлен в тир-лист!' : 'Персонаж убран из тир-листа');
     return;
   }
   const avBtn = e.target.closest('[data-set-char-avatar]');
@@ -4720,6 +4748,297 @@ $notifBody?.addEventListener('click', e => {
 updateNotifBadge();
 setTimeout(() => { checkNewEpisodes({ manual: false }); }, 3500);
 setInterval(() => { checkNewEpisodes({ manual: false }); }, 1000 * 60 * 15);
+
+// --- Тир-лист (тайтлы из списка и персонажи) ---
+const $tierlistWrap = document.getElementById('tierlist-wrap');
+const tierState = {
+  mode: 'titles', // 'titles' | 'characters'
+  scope: 'section', // 'section' | 'all'
+  selectedKey: null,
+  dragKey: null,
+  charSearch: '',
+  charResults: [],
+  charSearching: false,
+};
+let tierCharCtrl = null;
+
+function getTierSourceMap() {
+  const tl = getTierList();
+  if (tierState.mode === 'characters') {
+    return new Map(Object.entries(tl.savedChars));
+  }
+  const list = tierState.scope === 'all'
+    ? Object.values(userList)
+    : getSectionEntries(state.media);
+  list.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  return new Map(list.map(it => [it.key, it]));
+}
+
+function tierCardHTML(item, currentTier = '') {
+  const isChar = tierState.mode === 'characters';
+  const title = isChar ? item.name : (item.titleRu || item.title);
+  const img = isChar ? item.image : item.poster;
+  const selected = tierState.selectedKey === item.key;
+  return `
+    <div class="tl-item ${selected ? 'is-selected' : ''}" draggable="true" data-tl-key="${esc(item.key)}" data-tl-tier="${esc(currentTier)}" title="${esc(title)}">
+      <img src="${esc(img || '')}" alt="${esc(title)}" loading="lazy" decoding="async">
+      <span class="tl-item-name">${esc(title)}</span>
+    </div>`;
+}
+
+function renderTierListView() {
+  if (!$tierlistWrap) return;
+  hideState();
+  const tl = getTierList();
+  const kind = tierState.mode;
+  const itemMap = getTierSourceMap();
+  const buckets = tl[kind];
+  const placedSet = new Set();
+  for (const tid of TIER_IDS) {
+    for (const k of buckets[tid]) {
+      if (itemMap.has(k)) placedSet.add(k);
+    }
+  }
+  const poolItems = [];
+  for (const [k, v] of itemMap.entries()) {
+    if (!placedSet.has(k)) poolItems.push(v);
+  }
+
+  const selItem = tierState.selectedKey ? itemMap.get(tierState.selectedKey) : null;
+  let selTier = '';
+  if (selItem) {
+    for (const tid of TIER_IDS) {
+      if (buckets[tid].includes(selItem.key)) { selTier = tid; break; }
+    }
+  }
+
+  const toolbarHtml = `
+    <div class="tl-toolbar">
+      <div class="tl-mode-tabs" role="tablist" aria-label="Режим тир-листа">
+        <button type="button" class="tl-mode-btn ${kind === 'titles' ? 'is-active' : ''}" data-tl-mode="titles">Тайтлы</button>
+        <button type="button" class="tl-mode-btn ${kind === 'characters' ? 'is-active' : ''}" data-tl-mode="characters">Персонажи (${Object.keys(tl.savedChars).length})</button>
+      </div>
+      <div class="tl-tools-right">
+        ${kind === 'titles' ? `
+          <button type="button" class="mini-pill-btn ${tierState.scope === 'all' ? 'is-active' : ''}" data-tl-toggle-scope="1">
+            ${tierState.scope === 'all' ? 'Показаны: все разделы' : 'Показан: текущий раздел'}
+          </button>` : ''}
+        <button type="button" class="mini-pill-btn" data-tl-reset="1">Сбросить тиры</button>
+      </div>
+    </div>
+    ${kind === 'characters' ? `
+      <div class="tl-char-finder">
+        <input type="search" class="tl-char-input" id="tl-char-search" value="${esc(tierState.charSearch)}" placeholder="Найти и добавить персонажа (например: Луффи, Годжо, Лелуш)…">
+        <button type="button" class="btn-secondary" id="tl-char-find-btn">Найти</button>
+      </div>
+      ${tierState.charSearching ? '<div class="tl-char-hint">Ищем персонажей…</div>' : ''}
+      ${tierState.charResults.length ? `
+        <div class="tl-char-results">
+          ${tierState.charResults.map(c => {
+            const added = Boolean(tl.savedChars[c.key]);
+            return `
+              <button type="button" class="tl-char-pick ${added ? 'is-added' : ''}" data-tl-add-char="${esc(c.key)}">
+                <img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy">
+                <span>${esc(c.name)}</span>
+                <span class="tl-char-badge">${added ? '✓' : '+'}</span>
+              </button>`;
+          }).join('')}
+        </div>` : ''}` : ''}`;
+
+  const pickerBarHtml = selItem ? `
+    <div class="tl-picker-bar" id="tl-picker-bar">
+      <span class="tl-picker-title">${esc(kind === 'characters' ? selItem.name : (selItem.titleRu || selItem.title))}</span>
+      <div class="tl-picker-btns">
+        ${TIER_IDS.map(tid => `
+          <button type="button" class="tl-pick-tier tl-badge-${tid} ${selTier === tid ? 'is-current' : ''}" data-tl-assign="${tid}">${tid}</button>
+        `).join('')}
+        ${selTier ? '<button type="button" class="mini-pill-btn" data-tl-assign="">В пул</button>' : ''}
+        <button type="button" class="mini-pill-btn" data-tl-open-item="1">Открыть</button>
+        ${kind === 'characters' ? '<button type="button" class="mini-pill-btn" data-tl-del-char="1">Удалить</button>' : ''}
+        <button type="button" class="mini-pill-btn" data-tl-close-pick="1">✕</button>
+      </div>
+    </div>` : '';
+
+  const rowsHtml = `
+    <div class="tl-board">
+      ${TIER_IDS.map(tid => {
+        const keys = buckets[tid].filter(k => itemMap.has(k));
+        return `
+          <div class="tl-row" data-tl-drop="${tid}">
+            <div class="tl-label tl-badge-${tid}">${tid}</div>
+            <div class="tl-cells" data-tl-drop="${tid}">
+              ${keys.map(k => tierCardHTML(itemMap.get(k), tid)).join('')}
+            </div>
+          </div>`;
+      }).join('')}
+    </div>`;
+
+  const emptyHint = itemMap.size === 0
+    ? (kind === 'characters'
+      ? '<p class="tl-empty">Пока нет добавленных персонажей. Найдите их через поиск выше или нажмите «+ В тир-лист» в окне любого персонажа.</p>'
+      : '<p class="tl-empty">В этом разделе пока нет тайтлов. Добавьте аниме или мангу в список, чтобы расставить их по тирам.</p>')
+    : (poolItems.length === 0 ? '<p class="tl-empty">Все элементы распределены по тирам!</p>' : '');
+
+  const poolHtml = `
+    <div class="tl-pool-wrap" data-tl-drop="">
+      <div class="tl-pool-head">
+        <span>Не распределены (${poolItems.length})</span>
+        <span class="tl-pool-tip">Перетащите карточку или нажмите на неё, чтобы выбрать тир S–D</span>
+      </div>
+      <div class="tl-pool" data-tl-drop="">
+        ${poolItems.map(it => tierCardHTML(it, '')).join('')}
+        ${emptyHint}
+      </div>
+    </div>`;
+
+  $tierlistWrap.innerHTML = toolbarHtml + pickerBarHtml + rowsHtml + poolHtml;
+}
+
+async function runTierCharSearch() {
+  const inp = document.getElementById('tl-char-search');
+  const q = (inp ? inp.value : tierState.charSearch).trim();
+  tierState.charSearch = q;
+  if (!q) {
+    tierState.charResults = [];
+    renderTierListView();
+    return;
+  }
+  if (tierCharCtrl) tierCharCtrl.abort();
+  tierCharCtrl = new AbortController();
+  tierState.charSearching = true;
+  renderTierListView();
+  try {
+    tierState.charResults = await searchCharactersShiki(q, tierCharCtrl.signal);
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
+    showToast('Не удалось найти персонажей');
+  } finally {
+    tierState.charSearching = false;
+    if (state.view === 'mylist' && state.listTab === 'tierlist') renderTierListView();
+  }
+}
+
+$tierlistWrap?.addEventListener('click', e => {
+  const modeBtn = e.target.closest('[data-tl-mode]');
+  if (modeBtn) {
+    tierState.mode = modeBtn.dataset.tlMode === 'characters' ? 'characters' : 'titles';
+    tierState.selectedKey = null;
+    renderTierListView();
+    return;
+  }
+  if (e.target.closest('[data-tl-toggle-scope]')) {
+    tierState.scope = tierState.scope === 'all' ? 'section' : 'all';
+    tierState.selectedKey = null;
+    renderTierListView();
+    return;
+  }
+  if (e.target.closest('[data-tl-reset]')) {
+    resetTierList(tierState.mode);
+    tierState.selectedKey = null;
+    renderListSubtabs();
+    renderTierListView();
+    showToast('Тир-лист очищен');
+    return;
+  }
+  if (e.target.closest('#tl-char-find-btn')) {
+    runTierCharSearch();
+    return;
+  }
+  const addCharBtn = e.target.closest('[data-tl-add-char]');
+  if (addCharBtn) {
+    const ch = tierState.charResults.find(c => c.key === addCharBtn.dataset.tlAddChar);
+    if (ch) {
+      const res = toggleCharForTier(ch);
+      renderListSubtabs();
+      renderTierListView();
+      showToast(res.saved ? `${ch.name} добавлен в пул` : `${ch.name} убран из тир-листа`);
+    }
+    return;
+  }
+  const assignBtn = e.target.closest('[data-tl-assign]');
+  if (assignBtn && tierState.selectedKey) {
+    setTierPlacement(tierState.mode, tierState.selectedKey, assignBtn.dataset.tlAssign);
+    renderListSubtabs();
+    renderTierListView();
+    return;
+  }
+  if (e.target.closest('[data-tl-open-item]') && tierState.selectedKey) {
+    const map = getTierSourceMap();
+    const it = map.get(tierState.selectedKey);
+    if (it) {
+      if (tierState.mode === 'characters') openCharacterModal(it.source || 'shiki', it.id, it);
+      else openModal(it.source || 'shiki', it.shikiId || it.malId || it.id, true, { mediaType: it.mediaType || 'anime' });
+    }
+    return;
+  }
+  if (e.target.closest('[data-tl-del-char]') && tierState.selectedKey && tierState.mode === 'characters') {
+    const ch = getTierSourceMap().get(tierState.selectedKey);
+    if (ch) toggleCharForTier(ch);
+    tierState.selectedKey = null;
+    renderListSubtabs();
+    renderTierListView();
+    return;
+  }
+  if (e.target.closest('[data-tl-close-pick]')) {
+    tierState.selectedKey = null;
+    renderTierListView();
+    return;
+  }
+  const itemEl = e.target.closest('[data-tl-key]');
+  if (itemEl) {
+    const k = itemEl.dataset.tlKey;
+    tierState.selectedKey = tierState.selectedKey === k ? null : k;
+    renderTierListView();
+  }
+});
+
+$tierlistWrap?.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target?.id === 'tl-char-search') {
+    e.preventDefault();
+    runTierCharSearch();
+  }
+});
+
+$tierlistWrap?.addEventListener('dragstart', e => {
+  const itemEl = e.target.closest('[data-tl-key]');
+  if (!itemEl) return;
+  tierState.dragKey = itemEl.dataset.tlKey;
+  itemEl.classList.add('is-dragging');
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', tierState.dragKey);
+  }
+});
+
+$tierlistWrap?.addEventListener('dragend', e => {
+  const itemEl = e.target.closest('[data-tl-key]');
+  itemEl?.classList.remove('is-dragging');
+  $tierlistWrap.querySelectorAll('.is-drop-over').forEach(el => el.classList.remove('is-drop-over'));
+  tierState.dragKey = null;
+});
+
+$tierlistWrap?.addEventListener('dragover', e => {
+  if (!tierState.dragKey) return;
+  const zone = e.target.closest('[data-tl-drop]');
+  if (!zone) return;
+  e.preventDefault();
+  $tierlistWrap.querySelectorAll('.is-drop-over').forEach(el => { if (el !== zone) el.classList.remove('is-drop-over'); });
+  zone.classList.add('is-drop-over');
+});
+
+$tierlistWrap?.addEventListener('drop', e => {
+  if (!tierState.dragKey) return;
+  const zone = e.target.closest('[data-tl-drop]');
+  if (!zone) return;
+  e.preventDefault();
+  const targetTier = zone.dataset.tlDrop || '';
+  const beforeEl = e.target.closest('[data-tl-key]');
+  const beforeKey = beforeEl && beforeEl.dataset.tlKey !== tierState.dragKey ? beforeEl.dataset.tlKey : null;
+  setTierPlacement(tierState.mode, tierState.dragKey, targetTier, beforeKey);
+  tierState.dragKey = null;
+  renderListSubtabs();
+  renderTierListView();
+});
 
 // --- Старт ---
 initStarPicker();

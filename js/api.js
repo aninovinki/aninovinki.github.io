@@ -2,11 +2,11 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=63';
+} from './constants.js?v=64';
 import {
   formatDate, formatDescription, formatSeasonStr, normalizeUrl,
   expandSearchCandidates, fuzzyTitleScore,
-} from './utils.js?v=63';
+} from './utils.js?v=64';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -1479,6 +1479,27 @@ export async function fetchAnimeDetail(source, id, signal, opts = {}) {
     cacheSet(detailCache, key, detail);
     return detail;
   });
+}
+
+export async function searchCharactersShiki(query, signal) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const data = await gqlFetch(SHIKI_API, `
+    query ($search: String, $limit: Int) {
+      characters(search: $search, limit: $limit) {
+        id
+        name
+        russian
+        poster { main2xUrl mainUrl originalUrl }
+      }
+    }`, { search: q, limit: 18 }, signal);
+  return (data.characters || []).map(c => ({
+    key: `shiki:${c.id}`,
+    id: String(c.id),
+    source: 'shiki',
+    name: c.russian || c.name || 'Персонаж',
+    image: c.poster?.main2xUrl || c.poster?.mainUrl || c.poster?.originalUrl || PLACEHOLDER_SVG,
+  }));
 }
 
 export async function fetchCharacterDetail(source, id, signal) {

@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=63';
+} from './constants.js?v=64';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=63';
-import { getListEntry, getUserNote } from './storage.js?v=63';
+} from './utils.js?v=64';
+import { getListEntry, getUserNote, isCharSavedForTier } from './storage.js?v=64';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -632,6 +632,8 @@ export function renderCharacterSkeleton(preview) {
 }
 
 export function renderCharacterFull(ch, roleText = '') {
+  const chKey = `${ch.source || 'shiki'}:${ch.id}`;
+  const inTier = isCharSavedForTier(chKey);
   return `
     <div class="char-layout">
       <button type="button" class="char-portrait-btn" data-open-poster="${esc(ch.image)}" aria-label="Открыть портрет в полном размере" title="Нажмите, чтобы увеличить">
@@ -644,6 +646,7 @@ export function renderCharacterFull(ch, roleText = '') {
         <div class="char-desc">${ch.descriptionHtml || 'Описание персонажа пока не добавлено.'}</div>
         <div class="char-actions-row">
           ${ch.image && /^https?:\/\//i.test(ch.image) ? `<button type="button" class="btn-primary" data-set-char-avatar="${esc(ch.image)}">Поставить на аватар</button>` : ''}
+          <button type="button" class="btn-secondary ${inTier ? 'is-in-tier' : ''}" data-toggle-char-tier="${esc(chKey)}">${inTier ? 'В тир-листе ✓' : '+ В тир-лист'}</button>
           ${ch.externalUrl ? `<a class="btn-secondary" href="${esc(ch.externalUrl)}" target="_blank" rel="noopener noreferrer">${esc(ch.externalLabel)}</a>` : ''}
         </div>
       </div>

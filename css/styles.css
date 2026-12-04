@@ -6034,3 +6034,289 @@ html[data-theme="light"] .personal-date-input {
 .ep-notify-btn.is-muted {
   opacity: 0.72;
 }
+
+/* --- Тир-лист в разделе «Мои списки» --- */
+.tierlist-wrap[hidden] { display: none; }
+.tierlist-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.tl-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tl-mode-tabs {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  gap: 4px;
+}
+.tl-mode-btn {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 700;
+  transition: background 0.16s, color 0.16s;
+}
+.tl-mode-btn.is-active {
+  background: var(--accent);
+  color: #fff;
+}
+.tl-tools-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tl-tools-right .is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.tl-char-finder {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tl-char-input {
+  flex: 1;
+  min-width: 220px;
+  padding: 9px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+}
+.tl-char-hint {
+  font-size: 13px;
+  color: var(--muted);
+}
+.tl-char-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.tl-char-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  transition: border-color 0.15s;
+}
+.tl-char-pick:hover { border-color: var(--accent); }
+.tl-char-pick.is-added {
+  border-color: rgba(34, 197, 94, 0.5);
+  background: rgba(34, 197, 94, 0.1);
+}
+.tl-char-pick img {
+  width: 32px;
+  height: 42px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.tl-char-pick > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tl-char-badge {
+  font-weight: 800;
+  color: var(--accent);
+}
+.tl-picker-bar {
+  position: sticky;
+  top: 72px;
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(124, 140, 255, 0.5);
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+}
+.tl-picker-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tl-picker-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tl-pick-tier {
+  width: 32px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  font-weight: 800;
+  font-size: 13px;
+  color: #111827;
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.tl-pick-tier.is-current {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent);
+  transform: scale(1.06);
+}
+.tl-board {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.tl-row {
+  display: flex;
+  min-height: 92px;
+  border-bottom: 1px solid var(--border);
+}
+.tl-row:last-child { border-bottom: 0; }
+.tl-label {
+  width: 68px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 900;
+  color: #111827;
+  letter-spacing: 0.03em;
+  user-select: none;
+}
+.tl-badge-S { background: #ff7f7f; }
+.tl-badge-A { background: #ffbf7f; }
+.tl-badge-B { background: #ffdf7f; }
+.tl-badge-C { background: #bfff7f; }
+.tl-badge-D { background: #7fbfff; }
+.tl-cells {
+  flex: 1;
+  min-height: 92px;
+  padding: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 8px;
+  transition: background 0.15s;
+}
+.tl-row.is-drop-over .tl-cells,
+.tl-cells.is-drop-over,
+.tl-pool-wrap.is-drop-over .tl-pool {
+  background: rgba(124, 140, 255, 0.14);
+}
+.tl-item {
+  width: 72px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: grab;
+  user-select: none;
+  transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s;
+}
+.tl-item:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+}
+.tl-item.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.tl-item.is-dragging { opacity: 0.45; }
+.tl-item img {
+  width: 72px;
+  height: 94px;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+.tl-item-name {
+  padding: 4px 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tl-pool-wrap {
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.tl-pool-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.tl-pool-tip {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.tl-pool {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 70px;
+  border-radius: 10px;
+}
+.tl-empty {
+  margin: 8px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.btn-secondary.is-in-tier {
+  border-color: rgba(34, 197, 94, 0.5);
+  color: #4ade80;
+}
+@media (max-width: 600px) {
+  .tl-label { width: 48px; font-size: 18px; }
+  .tl-item { width: 62px; }
+  .tl-item img { width: 62px; height: 82px; }
+}
