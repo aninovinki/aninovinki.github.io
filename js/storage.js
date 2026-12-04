@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=96';
-import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=96';
+import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=97';
+import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=97';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -295,8 +295,9 @@ export function setListEntry(item, patch, save = true) {
     }
     for (const charKey of linked) delete store.savedChars[charKey];
     writeTierStore(store, false);
+    const date = getUserDate(key);
     delete userList[key];
-    if (userDates[key]) setUserDate(key, '', false);
+    if (date) setUserDate(key, date, false);
     const notifications = getNotifState();
     delete notifications.seenEp[key];
     notifications.items = notifications.items.filter(item => item.key !== key);

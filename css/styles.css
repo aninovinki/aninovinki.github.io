@@ -2811,6 +2811,8 @@ main {
 
 .list-score-pill,
 .list-ep-sep { display: none; }
+.card-chapters { display:block; color:var(--text-muted); font-size:.8rem; line-height:1.35; }
+.tl-item [data-tier-chapters] { padding:0 4px 5px; color:var(--text-muted); text-align:center; font-size:.7rem; }
 
 /* High-density Compact List view mode (2 columns on desktop, many titles visible) */
 html[data-density="list"] .grid {

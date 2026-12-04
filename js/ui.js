@@ -1,19 +1,35 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=96';
+} from './constants.js?v=97';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU, progressLimit, progressLimitLabel,
-} from './utils.js?v=96';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey } from './storage.js?v=96';
+} from './utils.js?v=97';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey } from './storage.js?v=97';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
 }
 
+const chapterCacheKey = 'aninovinki_public_chapters_v1';
+let chapterCounts = new Map();
+try {
+  chapterCounts = new Map(JSON.parse(localStorage.getItem(chapterCacheKey) || '[]').filter(
+    ([key, row]) => typeof key === 'string' && Number.isSafeInteger(row?.count) && row.count > 0
+      && Date.now() - row.at < 86400000));
+} catch {}
+
+export function rememberChapterCount(key, count) {
+  if (!key || !Number.isSafeInteger(count) || count <= 0) return;
+  chapterCounts.delete(key);
+  chapterCounts.set(key, { count, at: Date.now() });
+  if (chapterCounts.size > 400) chapterCounts.delete(chapterCounts.keys().next().value);
+  try { localStorage.setItem(chapterCacheKey, JSON.stringify([...chapterCounts])); } catch {}
+}
+
 export function readingChapterBadge(item) {
   const total = Number(item.episodes) || 0;
-  const available = progressLimit(item);
+  const available = progressLimit(item) ?? chapterCounts.get(item.key)?.count;
   if (available && total && available < total) return `Доступно ${available} из ${total} гл.`;
   if (total) return `Всего ${total} гл.`;
   return available ? `Доступно ${available} гл.` : 'Число глав неизвестно';
@@ -123,13 +139,14 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
           <img class="poster" ${posterAttributes(cover)}${item.source === 'lib' && cover.src === PLACEHOLDER_SVG ? ' data-lib-cover' : ''} alt="Постер «${esc(displayTitle)}»" loading="${eager ? 'eager' : 'lazy'}"${eager ? ' fetchpriority="high"' : ''} decoding="async">
           <span class="poster-grad" aria-hidden="true"></span>
           ${item.score ? `<span class="badge-score ${scoreClass(item.score)}">★ ${item.score.toFixed(1)}</span>` : ''}
-          ${epBadge ? `<span class="badge-ep">${esc(epBadge)}</span>` : ''}
+          ${!isRead && epBadge ? `<span class="badge-ep">${esc(epBadge)}</span>` : ''}
         </span>
         <span class="card-body">
           <span class="card-title">${esc(displayTitle)}</span>
+          ${isRead ? `<span class="card-chapters">${esc(epBadge)}</span>` : ''}
           <span class="card-meta">
             ${item.score ? `<span class="list-score-pill ${scoreClass(item.score)}">★ ${item.score.toFixed(1)}</span>` : ''}
-            <span class="card-meta-text">${esc(meta || item.statusRu)}${epBadge ? `<span class="list-ep-sep"> · ${esc(epBadge)}</span>` : ''}</span>
+            <span class="card-meta-text">${esc(meta || item.statusRu)}${!isRead && epBadge ? `<span class="list-ep-sep"> · ${esc(epBadge)}</span>` : ''}</span>
           </span>
           ${genresStr ? `<span class="card-genres">${esc(genresStr)}</span>` : ''}
         </span>
@@ -750,7 +767,6 @@ export function renderModalFull(d) {
     ['Оценка', d.score ? `★ ${d.score.toFixed(1)} / 10` : null],
     ['Формат', d.format],
     ['Статус', d.statusRu],
-    ['Главы', epValue !== '—' ? epValue : null],
     ['Тома', d.volumes || null],
     ['Начало выхода', d.airedRu],
     ['Автор', d.authors?.length ? d.authors.join(', ') : null],
@@ -782,6 +798,7 @@ export function renderModalFull(d) {
   const yearMatch = String(d.airedRu || '').match(/\b(19|20)\d{2}\b/);
   const seasonYearBadge = d.seasonRu || (yearMatch ? `${yearMatch[0]} г.` : '');
   const titleBadges = [
+    isRead ? { text: epValue, accent: false } : null,
     seasonYearBadge ? { text: seasonYearBadge, accent: true } : null,
     d.format ? { text: d.format, accent: false } : null,
     d.statusRu ? { text: d.statusRu, accent: false } : null,

@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=96';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=96';
+} from './constants.js?v=97';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=97';
 import {
   userList, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -16,25 +16,25 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   changeTierTitle, toggleTierListPoolItem, isCharSavedForTier, tierCharacterSection, tierCharacterKey, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=96';
+} from './storage.js?v=97';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources, findExactCatalogTitle,
-} from './api.js?v=96';
+} from './api.js?v=97';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
-  renderAuthModalHTML, renderAvatarInner, readingChapterBadge,
-} from './ui.js?v=96';
+  renderAuthModalHTML, renderAvatarInner, readingChapterBadge, rememberChapterCount,
+} from './ui.js?v=97';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=96';
-import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=96';
-import { openAccountDeletion } from './account-delete.js?v=96';
+} from './auth.js?v=97';
+import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=97';
+import { openAccountDeletion } from './account-delete.js?v=97';
 
 // --- Состояние приложения ---
 const state = {
@@ -1142,6 +1142,7 @@ async function loadTitleProgress(item) {
     const url = parseLibTitleUrl(item.externalUrl)?.externalUrl || await findLibReadingTitle(item, signal);
     if (!url) return null;
     const episodesAired = await fetchLibChapterCount(url, signal);
+    if (episodesAired) rememberChapterCount(item.key, episodesAired);
     return episodesAired ? { episodesAired } : null;
   }
   const detail = item.source === 'lib' ? await resolveLibCatalogDetail(item, signal)
@@ -1212,19 +1213,25 @@ function observeMissingLibCovers() {
 }
 
 function observeCatalogChapters() {
-  if (!isReadMedia(state.media)) return;
   $grid.querySelectorAll('[data-card-key]').forEach(card => {
     const item = cardIndex.get(card.dataset.cardKey);
-    if (!item || item.episodes || progressLimit(item) || card.dataset.catalogChapters) return;
+    if (!isReadMedia(item?.mediaType) || item.episodes || progressLimit(item) || card.dataset.catalogChapters) return;
     card.dataset.catalogChapters = '1';
     progressObserver?.observe(card);
   });
 }
 
 function updateChapterBadges(card, item) {
-  card.querySelectorAll('.badge-ep, .list-ep-sep').forEach(badge => {
+  card.querySelectorAll('.card-chapters, .badge-ep, .list-ep-sep').forEach(badge => {
     badge.textContent = `${badge.matches('.list-ep-sep') ? ' · ' : ''}${readingChapterBadge(item)}`;
   });
+}
+
+const tierChapterItems = new WeakMap();
+function observeTierChapter(label, item) {
+  if (!label || !item || item.episodes || progressLimit(item)) return;
+  tierChapterItems.set(label, item);
+  progressObserver?.observe(label);
 }
 
 const progressObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
@@ -1247,12 +1254,24 @@ async function loadVisibleProgress() {
       batch.forEach(card => visibleProgressQueue.delete(card));
       await Promise.allSettled(batch.map(async card => {
         if (!card.isConnected) return;
+        const tierItem = tierChapterItems.get(card);
+        if (tierItem) {
+          const fields = await readTitleProgress(tierItem);
+          if (fields && card.isConnected) card.textContent = readingChapterBadge({ ...tierItem, ...fields });
+          return;
+        }
         const key = card.dataset.cardKey;
         if (card.dataset.catalogChapters) {
           const item = cardIndex.get(key);
           if (!item) return;
           const fields = await readTitleProgress(item);
-          if (fields && card.isConnected) updateChapterBadges(card, { ...item, ...fields });
+          if (fields && card.isConnected) {
+            updateChapterBadges(card, { ...item, ...fields });
+            if (hpActiveCard === card) {
+              const label = $hoverPreview.querySelector('[data-hover-chapters]');
+              if (label) label.textContent = readingChapterBadge({ ...item, ...fields });
+            }
+          }
           return;
         }
         if (state.view !== 'mylist' || sharedViewState.active) return;
@@ -3320,6 +3339,7 @@ function renderSharedGrid() {
   hideState();
   $grid.innerHTML = shown.map(x => cardHTML(x.card, false, 'shiki', x.info)).join('');
   observeMissingLibCovers();
+  observeCatalogChapters();
 }
 
 async function openSharedView(shareCode) {
@@ -5135,7 +5155,7 @@ function renderHoverPreviewHTML(base, detail) {
     d.seasonRu || d.airedRu || '',
     d.format || '',
     d.statusRu || '',
-    d.episodes ? (isRead ? `${d.episodes} гл.` : `${d.episodes} эп.`) : '',
+    !isRead && d.episodes ? `${d.episodes} эп.` : '',
     detail?.ratingRu ? detail.ratingRu.split(' ')[0] : '',
   ].filter(Boolean);
 
@@ -5152,6 +5172,7 @@ function renderHoverPreviewHTML(base, detail) {
         <div class="hp-title">${esc(title)}</div>
         ${d.score ? `<span class="hp-score">★ ${Number(d.score).toFixed(1)}</span>` : ''}
         ${metaParts.length ? `<div class="hp-meta">${esc(metaParts.join(' · '))}</div>` : ''}
+        ${isRead ? `<div class="hp-meta" data-hover-chapters>${esc(readingChapterBadge({ ...base, ...d, key: base.key, episodes: d.episodes || base.episodes, episodesAired: d.episodesAired || base.episodesAired }))}</div>` : ''}
         ${infoLines || (!detail ? `<div class="hp-studio hp-muted">Загрузка подробностей…</div>` : '')}
       </div>
     </div>
@@ -5566,6 +5587,7 @@ function tierCardHTML(item, currentTier) {
       <button type="button" class="tl-item-del" ${isChar ? 'data-tl-del-char' : 'data-tl-del-title'}="${esc(item.key)}" aria-label="Убрать ${esc(title)} из тир-листа">×</button>
       <img src="${esc(img || '')}" alt="${esc(title)}" loading="lazy" decoding="async">
       <span class="tl-item-name">${esc(title)}</span>
+      ${!isChar && isReadMedia(item.mediaType) ? `<small data-tier-chapters="${esc(item.key)}">${esc(readingChapterBadge(item))}</small>` : ''}
     </div>`;
 }
 
@@ -5779,6 +5801,7 @@ function renderTierListView() {
 
   $tierlistWrap.className = `tierlist-wrap tl-size-${tierState.cardSize || 'md'}`;
   $tierlistWrap.innerHTML = toolbarHtml + rowsHtml + poolHtml;
+  $tierlistWrap.querySelectorAll('[data-tier-chapters]').forEach(label => observeTierChapter(label, itemMap.get(label.dataset.tierChapters)));
 }
 
 async function runTierCharSearch() {
@@ -5856,7 +5879,7 @@ $tierlistWrap?.addEventListener('input', event => {
         const alt = [item.titleEn, item.origTitle].find(name => name && name !== title);
         const cover = posterSources(item);
         button.innerHTML = `<img src="${esc(cover.src)}" alt="" loading="lazy" data-image-fallback="poster">
-          <span class="tl-result-text"><strong>${esc(title)}</strong>${alt ? `<small>${esc(alt)}</small>` : ''}</span>
+          <span class="tl-result-text"><strong>${esc(title)}</strong>${alt ? `<small>${esc(alt)}</small>` : ''}${isReadMedia(item.mediaType) ? `<small data-tier-chapters="${esc(item.key)}">${esc(readingChapterBadge(item))}</small>` : ''}</span>
           <span aria-hidden="true">${button.disabled ? '✓' : '+'}</span>`;
         button.setAttribute('aria-label', (button.disabled ? 'Уже в тир-листе — ' : 'Добавить — ') + title);
         button.onclick = () => {
@@ -5870,6 +5893,7 @@ $tierlistWrap?.addEventListener('input', event => {
           input.focus({ preventScroll: true });
         };
         results.append(button);
+        observeTierChapter(button.querySelector('[data-tier-chapters]'), item);
       }
     } catch {
       if (input.isConnected && !controller.signal.aborted) results.textContent = 'Не удалось загрузить результаты';
