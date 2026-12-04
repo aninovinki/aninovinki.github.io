@@ -20,16 +20,16 @@
   <link rel="dns-prefetch" href="https://shikimori.one">
   <link rel="dns-prefetch" href="https://desu.shikimori.io">
   <link rel="dns-prefetch" href="https://www.gstatic.com">
-  <link rel="modulepreload" href="js/app.js?v=82">
-  <link rel="modulepreload" href="js/constants.js?v=82">
-  <link rel="modulepreload" href="js/utils.js?v=82">
-  <link rel="modulepreload" href="js/storage.js?v=82">
-  <link rel="modulepreload" href="js/api.js?v=82">
-  <link rel="modulepreload" href="js/ui.js?v=82">
-  <link rel="modulepreload" href="js/auth.js?v=82">
+  <link rel="modulepreload" href="js/app.js?v=83">
+  <link rel="modulepreload" href="js/constants.js?v=83">
+  <link rel="modulepreload" href="js/utils.js?v=83">
+  <link rel="modulepreload" href="js/storage.js?v=83">
+  <link rel="modulepreload" href="js/api.js?v=83">
+  <link rel="modulepreload" href="js/ui.js?v=83">
+  <link rel="modulepreload" href="js/auth.js?v=83">
   <script>try{var r=document.documentElement,t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')r.dataset.theme=t;var p=JSON.parse(localStorage.getItem('aninovinki_profile_v1')||'null');if(p){if(p.accent&&/^[a-z]{3,16}$/.test(p.accent)&&p.accent!=='indigo')r.dataset.accent=p.accent;if(p.density==='list'||p.density==='grid')r.dataset.density=p.density;}}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}body{opacity:0}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=82">
+  <link rel="stylesheet" href="css/styles.css?v=83">
   <noscript><style>body{opacity:1!important}</style></noscript>
 </head>
 <body>
@@ -511,32 +511,23 @@
     </div>
 
     <div class="drawer-body">
-      <section class="drawer-sec drawer-mobile-only">
-        <h4 class="drawer-sec-title">Быстрые действия</h4>
+      <details class="drawer-acc" open>
+        <summary class="drawer-acc-head">
+          <span class="drawer-sec-title">Быстрые действия</span>
+          <span class="drawer-acc-chev" aria-hidden="true">▾</span>
+        </summary>
         <div class="drawer-actions">
-          <button type="button" class="drawer-item" id="drawer-random-btn">
+          <button type="button" class="drawer-item" id="drawer-tierlist-btn">
             <span class="drawer-ic accent" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-                <path d="M12 2.5L14.2 9.1L21 11.3L14.2 13.5L12 20.1L9.8 13.5L3 11.3L9.8 9.1L12 2.5Z" fill="currentColor"></path>
-              </svg>
-            </span>
-            <span class="drawer-item-text">
-              <strong>Случайный тайтл</strong>
-              <span>Открыть случайное произведение</span>
-            </span>
-          </button>
-
-          <button type="button" class="drawer-item" id="drawer-history-btn">
-            <span class="drawer-ic" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
-                <path d="M3 3v5h5"></path>
-                <path d="M12 7v5l3 2"></path>
+                <rect x="3" y="4" width="18" height="4" rx="1"></rect>
+                <rect x="3" y="10" width="18" height="4" rx="1"></rect>
+                <rect x="3" y="16" width="18" height="4" rx="1"></rect>
               </svg>
             </span>
             <span class="drawer-item-text">
-              <strong>История случайных</strong>
-              <span>Всё, что выпадало ранее</span>
+              <strong>Тир-лист</strong>
+              <span>Свои тир-листы тайтлов и персонажей</span>
             </span>
           </button>
 
@@ -553,7 +544,33 @@
             </span>
           </button>
 
-          <button type="button" class="drawer-item" id="drawer-theme-btn">
+          <button type="button" class="drawer-item drawer-mobile-only" id="drawer-random-btn">
+            <span class="drawer-ic accent" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+                <path d="M12 2.5L14.2 9.1L21 11.3L14.2 13.5L12 20.1L9.8 13.5L3 11.3L9.8 9.1L12 2.5Z" fill="currentColor"></path>
+              </svg>
+            </span>
+            <span class="drawer-item-text">
+              <strong>Случайный тайтл</strong>
+              <span>Открыть случайное произведение</span>
+            </span>
+          </button>
+
+          <button type="button" class="drawer-item drawer-mobile-only" id="drawer-history-btn">
+            <span class="drawer-ic" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+                <path d="M3 3v5h5"></path>
+                <path d="M12 7v5l3 2"></path>
+              </svg>
+            </span>
+            <span class="drawer-item-text">
+              <strong>История случайных</strong>
+              <span>Всё, что выпадало ранее</span>
+            </span>
+          </button>
+
+          <button type="button" class="drawer-item drawer-mobile-only" id="drawer-theme-btn">
             <span class="drawer-ic" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="4"></circle>
@@ -566,13 +583,16 @@
             </span>
           </button>
         </div>
-      </section>
+      </details>
 
-      <section class="drawer-sec">
-        <div class="drawer-sec-head">
-          <h4 class="drawer-sec-title">Источник каталога</h4>
-          <span class="drawer-badge" id="drawer-source-badge">Shikimori RU</span>
-        </div>
+      <details class="drawer-acc">
+        <summary class="drawer-acc-head">
+          <span class="drawer-sec-title">Источник каталога</span>
+          <span class="drawer-acc-right">
+            <span class="drawer-badge" id="drawer-source-badge">Shikimori RU</span>
+            <span class="drawer-acc-chev" aria-hidden="true">▾</span>
+          </span>
+        </summary>
         <div class="drawer-sources" role="radiogroup" aria-label="Выбор источника данных">
           <button type="button" class="source-option-btn" data-set-source="shiki" aria-checked="true">
             <span class="source-dot"></span>
@@ -599,10 +619,13 @@
             <span class="source-check" aria-hidden="true">✓</span>
           </button>
         </div>
-      </section>
+      </details>
 
-      <section class="drawer-sec">
-        <h4 class="drawer-sec-title">Настройки</h4>
+      <details class="drawer-acc">
+        <summary class="drawer-acc-head">
+          <span class="drawer-sec-title">Настройки и помощь</span>
+          <span class="drawer-acc-chev" aria-hidden="true">▾</span>
+        </summary>
         <div class="drawer-actions">
           <button type="button" class="drawer-item drawer-switch-item" id="drawer-recs-toggle" role="switch" aria-checked="true">
             <span class="drawer-ic accent" aria-hidden="true">
@@ -616,12 +639,6 @@
             </span>
             <span class="switch-pill" aria-hidden="true"><span class="switch-knob"></span></span>
           </button>
-        </div>
-      </section>
-
-      <section class="drawer-sec">
-        <h4 class="drawer-sec-title">Связь и поддержка</h4>
-        <div class="drawer-actions">
           <button type="button" class="drawer-item" id="drawer-guide-btn">
             <span class="drawer-ic accent" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -632,7 +649,7 @@
             </span>
             <span class="drawer-item-text">
               <strong>Как пользоваться</strong>
-              <span>Импорт с Shikimori, обмен списками и трекер</span>
+              <span>Колесо, тир-листы, уведомления и импорт</span>
             </span>
           </button>
           <button type="button" class="drawer-item" id="drawer-feedback-btn">
@@ -658,19 +675,15 @@
             </span>
           </button>
         </div>
-      </section>
-
-      <section class="drawer-sec">
-        <h4 class="drawer-sec-title">Об источниках данных</h4>
-        <div class="drawer-attr-card">
-          <p>АниНовинки — бесплатный некоммерческий каталог и трекер. Данные, обложки и оценки загружаются напрямую через официальные открытые API:</p>
+        <div class="drawer-attr-card" style="margin-top:10px">
+          <p>АниНовинки — бесплатный некоммерческий каталог и трекер. Данные загружаются через открытые API:</p>
           <div class="drawer-attr-links">
             <a href="https://shikimori.io" target="_blank" rel="noopener noreferrer">Shikimori ↗</a>
             <a href="https://anilist.co" target="_blank" rel="noopener noreferrer">AniList ↗</a>
             <a href="https://kitsu.app" target="_blank" rel="noopener noreferrer">Kitsu ↗</a>
           </div>
         </div>
-      </section>
+      </details>
     </div>
   </aside>
 </div>
@@ -813,6 +826,42 @@
     <div class="onboard-grid">
       <div class="onboard-card">
         <span class="onboard-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"></path></svg>
+        </span>
+        <div>
+          <strong>Колесо выбора</strong>
+          <p>Добавляйте тайтлы из текущего раздела или живого поиска, выбирайте режим «Обычное» / «На выбывание», стиль с обложками, время от 0.5 сек и историю прокруток.</p>
+        </div>
+      </div>
+      <div class="onboard-card">
+        <span class="onboard-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"></rect><rect x="3" y="10" width="18" height="4" rx="1"></rect><rect x="3" y="16" width="18" height="4" rx="1"></rect></svg>
+        </span>
+        <div>
+          <strong>Тир-листы тайтлов и персонажей</strong>
+          <p>Создавайте свои тир-листы и тиры, перетаскивайте карточки, меняйте их размер (мелкие/средние/крупные) и открывайте любой тайтл двойным кликом.</p>
+        </div>
+      </div>
+      <div class="onboard-card">
+        <span class="onboard-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+        </span>
+        <div>
+          <strong>Уведомления о новых сериях</strong>
+          <p>Отслеживайте выходящие аниме из вашего списка: обратный отсчёт до следующей серии, колокольчик со счётчиком и push-уведомления браузера.</p>
+        </div>
+      </div>
+      <div class="onboard-card">
+        <span class="onboard-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+        </span>
+        <div>
+          <strong>Гибкий «Поделиться» и ссылки просмотра</strong>
+          <p>В окне тайтла доступны ссылки «Где смотреть / читать», а при отправке ссылки на список можно выбрать, показывать ли оценки, даты, комментарии и аватар.</p>
+        </div>
+      </div>
+      <div class="onboard-card">
+        <span class="onboard-ic" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         </span>
         <div>
@@ -822,29 +871,11 @@
       </div>
       <div class="onboard-card">
         <span class="onboard-ic" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
-        </span>
-        <div>
-          <strong>Поделиться своими списками</strong>
-          <p>Нажмите «Поделиться» в «Моих списках» или профиле, чтобы получить короткую ссылку на вашу коллекцию и отправить её друзьям.</p>
-        </div>
-      </div>
-      <div class="onboard-card">
-        <span class="onboard-ic" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
-        </span>
-        <div>
-          <strong>«Любимое» и рекомендации «Для вас»</strong>
-          <p>Отмечайте статусы, серии и «Любимое» прямо с карточки — вкладка «Для вас» автоматически подберёт тайтлы под ваш вкус.</p>
-        </div>
-      </div>
-      <div class="onboard-card">
-        <span class="onboard-ic" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
         </span>
         <div>
           <strong>Облако между устройствами</strong>
-          <p>Войдите в аккаунт, чтобы ваши списки, аватар и настройки темы автоматически синхронизировались на компьютере и телефоне.</p>
+          <p>Войдите в аккаунт — ваши списки, тир-листы, колесо, даты просмотра, комментарии и профиль автоматически синхронизируются на ПК и телефоне.</p>
         </div>
       </div>
     </div>
@@ -971,6 +1002,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=82"></script>
+<script type="module" src="js/app.js?v=83"></script>
 </body>
 </html>

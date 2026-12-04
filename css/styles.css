@@ -7048,6 +7048,42 @@ html[data-theme="light"] .wheel-sheet .util-head h3 {
   .topbar .brand-title { font-size: 15.5px; }
   .topbar .pill-btn { padding: 0 10px; height: 34px; }
 }
+
+/* --- Сворачиваемые секции бокового меню (аккордеоны) --- */
+.circle-btn { flex-shrink: 0; }
+.drawer-acc {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: 10px 12px;
+}
+.drawer-acc + .drawer-acc { margin-top: 10px; }
+.drawer-acc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+.drawer-acc-head::-webkit-details-marker { display: none; }
+.drawer-acc-head .drawer-sec-title { margin: 0; }
+.drawer-acc-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.drawer-acc-chev {
+  font-size: 13px;
+  color: var(--muted);
+  transition: transform 0.18s;
+}
+.drawer-acc[open] .drawer-acc-chev { transform: rotate(180deg); }
+.drawer-acc[open] > .drawer-actions,
+.drawer-acc[open] > .drawer-sources {
+  margin-top: 10px;
+}
 .tl-badge-S { background: #ff7f7f; }
 .tl-badge-A { background: #ffbf7f; }
 .tl-badge-B { background: #ffdf7f; }
