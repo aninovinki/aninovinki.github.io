@@ -6528,6 +6528,10 @@ html[data-theme="light"] .personal-date-input {
   z-index: 3;
   filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.75));
   pointer-events: none;
+  transition: opacity 0.18s;
+}
+.wheel-canvas-wrap:has(.wheel-winner-overlay:not([hidden])) .wheel-pointer {
+  opacity: 0;
 }
 .wheel-canvas {
   width: min(490px, 60vh, 88vw);
@@ -6866,6 +6870,59 @@ html[data-theme="light"] .personal-date-input {
   font-size: 12.5px;
   cursor: pointer;
 }
+.shared-foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+.shared-foot-date {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.shared-foot-note {
+  font-size: 11.5px;
+  color: var(--text);
+  opacity: 0.85;
+  margin-top: 3px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* --- Размер карточек тир-листа (тайтлы и персонажи) --- */
+.tl-size-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  gap: 2px;
+}
+.tl-size-btn {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+.tl-size-btn.is-active {
+  background: var(--accent);
+  color: #fff;
+}
+.tl-size-sm .tl-item { width: 58px; }
+.tl-size-sm .tl-item img { width: 58px; height: 76px; }
+.tl-size-sm .tl-item-name { font-size: 9.5px; }
+.tl-size-lg .tl-item { width: 106px; }
+.tl-size-lg .tl-item img { width: 106px; height: 142px; }
+.tl-size-lg .tl-item-name { font-size: 12px; padding: 5px 6px; }
 .tl-badge-S { background: #ff7f7f; }
 .tl-badge-A { background: #ffbf7f; }
 .tl-badge-B { background: #ffdf7f; }

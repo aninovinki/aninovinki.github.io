@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=78';
+} from './constants.js?v=79';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=78';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier } from './storage.js?v=78';
+} from './utils.js?v=79';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier } from './storage.js?v=79';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -81,8 +81,12 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
 
   const sharedFoot = sharedInfo ? `
     <div class="shared-card-foot">
-      <span>${esc(getStatusLabel(sharedInfo.listStatus, isRead))}${sharedInfo.watchedEp ? ` · ${sharedInfo.watchedEp} ${isRead ? 'гл.' : 'эп.'}` : ''}</span>
-      ${sharedInfo.userScore ? `<span class="prog-rate">★ ${sharedInfo.userScore}</span>` : ''}
+      <div class="shared-foot-row">
+        <span>${esc(getStatusLabel(sharedInfo.listStatus, isRead))}${sharedInfo.watchedEp ? ` · ${sharedInfo.watchedEp} ${isRead ? 'гл.' : 'эп.'}` : ''}</span>
+        ${sharedInfo.userScore ? `<span class="prog-rate">★ ${sharedInfo.userScore}</span>` : ''}
+      </div>
+      ${sharedInfo.watchedDate ? `<div class="shared-foot-date">Дата: ${esc(sharedInfo.watchedDate)}</div>` : ''}
+      ${sharedInfo.userNote ? `<div class="shared-foot-note" title="${esc(sharedInfo.userNote)}">«${esc(sharedInfo.userNote)}»</div>` : ''}
     </div>` : '';
 
   const isFav = Boolean(entry?.favorite);

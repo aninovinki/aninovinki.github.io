@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=78';
-import { esc, formatCountdown } from './utils.js?v=78';
+} from './constants.js?v=79';
+import { esc, formatCountdown } from './utils.js?v=79';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -16,23 +16,23 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   toggleTierListPoolItem, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=78';
+} from './storage.js?v=79';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=78';
+} from './api.js?v=79';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=78';
+} from './ui.js?v=79';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=78';
+} from './auth.js?v=79';
 
 // --- Состояние приложения ---
 const state = {
@@ -2470,6 +2470,8 @@ let shareModalState = {
   media: 'anime',
   showScores: true,
   showEps: true,
+  showDates: false,
+  showNotes: false,
   hideDropped: false,
   showAvatar: true,
   excluded: new Set(),
@@ -2484,13 +2486,20 @@ async function buildShareLink(scope = 'all', media = state.media) {
   items = items.filter(it => !shareModalState.excluded.has(it.key));
   if (!items.length) return { url: '', count: 0 };
   const ownerName = userProfile.nickname || authState.user?.displayName || 'Пользователь';
-  const packed = items.slice(0, 120).map(it => [
-    MEDIA_TO_CODE[it.mediaType || 'anime'] || 'a',
-    String(it.shikiId || it.malId || it.id),
-    ST_TO_CODE[it.listStatus] || 'p',
-    shareModalState.showEps ? (Number(it.watchedEp) || 0) : 0,
-    shareModalState.showScores ? (Number(it.userScore) || 0) : 0,
-  ]);
+  const packed = items.slice(0, 120).map(it => {
+    const row = [
+      MEDIA_TO_CODE[it.mediaType || 'anime'] || 'a',
+      String(it.shikiId || it.malId || it.id),
+      ST_TO_CODE[it.listStatus] || 'p',
+      shareModalState.showEps ? (Number(it.watchedEp) || 0) : 0,
+      shareModalState.showScores ? (Number(it.userScore) || 0) : 0,
+    ];
+    const dStr = shareModalState.showDates ? (it.watchedDate || getUserDate(it.key) || '') : '';
+    const nStr = shareModalState.showNotes ? (getUserNote(it.key) || '').slice(0, 120) : '';
+    if (dStr || nStr) row.push(dStr);
+    if (nStr) row.push(nStr);
+    return row;
+  });
   const payload = { n: ownerName, i: packed };
   if (shareModalState.showAvatar) {
     const rawAv = userProfile.avatar || authState.user?.photoURL || '';
@@ -2854,6 +2863,8 @@ async function openSharedView(shareCode) {
         listStatus: CODE_TO_ST[row[2]] || 'planned',
         watchedEp: Math.max(0, Math.min(99999, Number(row[3]) || 0)),
         userScore: Math.max(0, Math.min(10, Number(row[4]) || 0)),
+        watchedDate: typeof row[5] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row[5]) ? row[5] : '',
+        userNote: typeof row[6] === 'string' ? row[6].slice(0, 140) : '',
       };
     }).filter(Boolean);
 
@@ -4879,6 +4890,7 @@ const $tierlistWrap = document.getElementById('tierlist-wrap');
 const tierState = {
   mode: 'titles', // 'titles' | 'characters'
   scope: 'section', // 'section' | 'all'
+  cardSize: (localStorage.getItem('aninovinki_tl_size_v1') || 'md'),
   dragKey: null,
   charSearch: '',
   charResults: [],
@@ -5035,6 +5047,11 @@ function renderTierListView() {
           <button type="button" class="mini-pill-btn ${tierState.scope === 'all' ? 'is-active' : ''}" data-tl-toggle-scope="1">
             ${tierState.scope === 'all' ? 'Показаны: все разделы' : 'Показан: текущий раздел'}
           </button>` : ''}
+        <div class="tl-size-seg" role="group" aria-label="Размер карточек тир-листа">
+          <button type="button" class="tl-size-btn ${tierState.cardSize === 'sm' ? 'is-active' : ''}" data-tl-size="sm">Мелкие</button>
+          <button type="button" class="tl-size-btn ${tierState.cardSize === 'md' ? 'is-active' : ''}" data-tl-size="md">Средние</button>
+          <button type="button" class="tl-size-btn ${tierState.cardSize === 'lg' ? 'is-active' : ''}" data-tl-size="lg">Крупные</button>
+        </div>
         <button type="button" class="mini-pill-btn ${tierState.showAddTier ? 'is-active' : ''}" data-tl-toggle-add="1">+ Свой тир</button>
         <button type="button" class="mini-pill-btn" data-tl-reset="1">Сбросить тиры</button>
       </div>
@@ -5127,6 +5144,7 @@ function renderTierListView() {
       </div>
     </div>`;
 
+  $tierlistWrap.className = `tierlist-wrap tl-size-${tierState.cardSize || 'md'}`;
   $tierlistWrap.innerHTML = toolbarHtml + rowsHtml + poolHtml;
 }
 
@@ -5170,6 +5188,14 @@ async function runTierCharSearch() {
 }
 
 $tierlistWrap?.addEventListener('click', e => {
+  const sizeBtn = e.target.closest('[data-tl-size]');
+  if (sizeBtn) {
+    const sz = ['sm', 'md', 'lg'].includes(sizeBtn.dataset.tlSize) ? sizeBtn.dataset.tlSize : 'md';
+    tierState.cardSize = sz;
+    try { localStorage.setItem('aninovinki_tl_size_v1', sz); } catch {}
+    renderTierListView();
+    return;
+  }
   const modeBtn = e.target.closest('[data-tl-mode]');
   if (modeBtn) {
     tierState.mode = modeBtn.dataset.tlMode === 'characters' ? 'characters' : 'titles';
@@ -5467,6 +5493,8 @@ function drawWheel() {
   }
   const ctx = $wheelCanvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   const cx = size / 2;
   const cy = size / 2;
   const r = size / 2 - 6;
@@ -5879,6 +5907,8 @@ $shareModal?.addEventListener('change', e => {
   const t = e.target;
   if (t?.id === 'share-opt-scores') shareModalState.showScores = t.checked;
   else if (t?.id === 'share-opt-eps') shareModalState.showEps = t.checked;
+  else if (t?.id === 'share-opt-dates') shareModalState.showDates = t.checked;
+  else if (t?.id === 'share-opt-notes') shareModalState.showNotes = t.checked;
   else if (t?.id === 'share-opt-nodrop') shareModalState.hideDropped = t.checked;
   else if (t?.id === 'share-opt-avatar') shareModalState.showAvatar = t.checked;
   else if (t?.dataset?.shareExKey) {

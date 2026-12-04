@@ -1,10 +1,10 @@
-import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=78';
+import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=79';
 import {
   userList, mergeRemoteList, onListChange,
   userNotes, mergeRemoteNotes,
   userProfile, mergeRemoteProfile, onProfileChange,
   resetLocalAccountData, getCloudExtras, mergeRemoteExtras,
-} from './storage.js?v=78';
+} from './storage.js?v=79';
 
 const FB_VER = '11.0.2';
 const FB_BASE = `https://www.gstatic.com/firebasejs/${FB_VER}`;
@@ -143,6 +143,7 @@ async function pullAndMergeCloud(uid, attempt = 0) {
       if (data?.notes) mergeRemoteNotes(data.notes);
       if (data?.profile) mergeRemoteProfile(data.profile);
       mergeRemoteExtras(data);
+      notifyStatus({ configured: true, user: currentUser, sync: 'synced' });
       if (changed && listUpdatedListener) listUpdatedListener();
     } else {
       // Новый чистый аккаунт — сохраняем пустой профиль, если до этого был другой аккаунт
