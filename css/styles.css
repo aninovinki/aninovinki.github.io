@@ -6923,6 +6923,16 @@ html[data-theme="light"] .personal-date-input {
 .tl-size-lg .tl-item { width: 106px; }
 .tl-size-lg .tl-item img { width: 106px; height: 142px; }
 .tl-size-lg .tl-item-name { font-size: 12px; padding: 5px 6px; }
+
+@media (max-width: 520px) {
+  .topbar { gap: 6px; }
+  .topbar .header-actions { gap: 6px; }
+  .topbar .icon-btn { width: 34px; height: 34px; }
+  .topbar .brand { gap: 8px; }
+  .topbar .brand-mark { width: 32px; height: 32px; font-size: 15px; }
+  .topbar .brand-title { font-size: 15.5px; }
+  .topbar .pill-btn { padding: 0 10px; height: 34px; }
+}
 .tl-badge-S { background: #ff7f7f; }
 .tl-badge-A { background: #ffbf7f; }
 .tl-badge-B { background: #ffdf7f; }
