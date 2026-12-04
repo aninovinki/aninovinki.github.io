@@ -21,16 +21,16 @@
   <link rel="dns-prefetch" href="https://shikimori.one">
   <link rel="dns-prefetch" href="https://desu.shikimori.io">
   <link rel="dns-prefetch" href="https://www.gstatic.com">
-  <link rel="modulepreload" href="js/app.js?v=99">
-  <link rel="modulepreload" href="js/constants.js?v=99">
-  <link rel="modulepreload" href="js/utils.js?v=99">
-  <link rel="modulepreload" href="js/storage.js?v=99">
-  <link rel="modulepreload" href="js/api.js?v=99">
-  <link rel="modulepreload" href="js/ui.js?v=99">
-  <link rel="modulepreload" href="js/auth.js?v=99">
+  <link rel="modulepreload" href="js/app.js?v=101">
+  <link rel="modulepreload" href="js/constants.js?v=101">
+  <link rel="modulepreload" href="js/utils.js?v=101">
+  <link rel="modulepreload" href="js/storage.js?v=101">
+  <link rel="modulepreload" href="js/api.js?v=101">
+  <link rel="modulepreload" href="js/ui.js?v=101">
+  <link rel="modulepreload" href="js/auth.js?v=101">
   <script>try{var r=document.documentElement,t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')r.dataset.theme=t;var p=JSON.parse(localStorage.getItem('aninovinki_profile_v1')||'null');if(p){if(p.accent&&/^[a-z]{3,16}$/.test(p.accent)&&p.accent!=='indigo')r.dataset.accent=p.accent;if(p.density==='list'||p.density==='grid')r.dataset.density=p.density;}}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=100">
+  <link rel="stylesheet" href="css/styles.css?v=101">
   <noscript><style>body{opacity:1!important}</style></noscript>
 </head>
 <body>
@@ -296,7 +296,14 @@
   <section class="mylist-bar" id="mylist-bar" hidden>
     <div class="subtabs" id="list-subtabs" role="tablist" aria-label="Статусы просмотра"></div>
     <div class="mylist-io">
-      <button class="pill-btn" id="mylist-lib-btn" type="button">Импорт из Lib</button>
+      <button class="pill-btn" id="mylist-lib-btn" type="button" title="Импорт из AnimeLib, MangaLib и RanobeLib" aria-label="Импорт из Lib">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>Lib</span>
+      </button>
       <button class="pill-btn" id="mylist-shiki-btn" type="button" title="Загрузить аниме, мангу, манхву и маньхуа из вашего профиля Shikimori">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -731,15 +738,15 @@
     <div><h3 id="list-tools-title">Импорт списков из Lib</h3><p class="util-sub">Введите ник Lib и выберите, откуда перенести открытые закладки.</p></div>
     <form method="dialog"><button class="circle-btn" aria-label="Закрыть">×</button></form>
   </div>
-  <form class="fb-form" id="lib-import-form">
-    <label>Никнейм или ссылка на профиль <input id="lib-import-user" type="text" maxlength="200" autocomplete="off" required></label>
+  <form class="util-form" id="lib-import-form">
+    <input aria-label="Никнейм или ссылка на профиль Lib" placeholder="Никнейм или ссылка на профиль Lib" id="lib-import-user" type="text" maxlength="200" autocomplete="off" required>
     <fieldset class="lib-import-sites">
       <legend>Сайты</legend>
       <label><input type="checkbox" name="lib-site" value="1" checked> MangaLib</label>
       <label><input type="checkbox" name="lib-site" value="5" checked> AnimeLib</label>
       <label><input type="checkbox" name="lib-site" value="3" checked> RanobeLib</label>
     </fieldset>
-    <button class="btn-primary" type="submit" id="lib-import-run">Импортировать списки</button>
+    <button class="btn-primary" type="submit" id="lib-import-run">Загрузить список</button>
   </form>
   <p class="util-status" id="list-tools-status" role="status" hidden></p>
 </dialog>
@@ -907,7 +914,7 @@
         </span>
         <div>
           <strong>Узнать о новой серии</strong>
-          <p>Включите уведомления на карточке выходящего аниме в «Моих списках». Оповещения появятся под колокольчиком.</p>
+          <p>Откройте тайтл из своего списка и включите уведомления о новых сериях или главах. Оповещения появятся под колокольчиком.</p>
         </div>
       </div>
       <div class="onboard-card">
@@ -958,6 +965,14 @@
         <button type="button" class="mini-pill-btn" id="notif-check-btn">Проверить сейчас</button>
         <button type="button" class="mini-pill-btn notif-read-all-btn" id="notif-read-btn" hidden>Прочитать все</button>
         <button type="button" class="mini-pill-btn" id="notif-clear-btn" hidden>Очистить</button>
+      </div>
+    </div>
+    <div class="notif-bulk">
+      <button class="btn-secondary" type="button" id="notif-stop-all">Отключить подписки у всех тайтлов</button>
+      <div id="notif-stop-review" hidden>
+        <p id="notif-stop-message" role="status"></p>
+        <button class="btn-secondary" type="button" id="notif-stop-cancel">Отмена</button>
+        <button class="btn-primary" type="button" id="notif-stop-next">Продолжить</button>
       </div>
     </div>
     <div class="notif-body" id="notif-body"></div>
@@ -1052,6 +1067,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=99"></script>
+<script type="module" src="js/app.js?v=101"></script>
 </body>
 </html>

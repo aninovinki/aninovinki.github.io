@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=99';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=99';
+} from './constants.js?v=101';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=101';
 import {
   userList, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -11,30 +11,30 @@ import {
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
   getNotifState, saveNotifState, getUnreadNotifCount, markAllNotifsRead,
-  markNotifRead, clearAllNotifs, toggleEntryNotify,
+  markNotifRead, clearAllNotifs, toggleEntryNotify, disableAllEntryNotifications,
   TIER_IDS, getTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   changeTierTitle, toggleTierListPoolItem, isCharSavedForTier, tierCharacterSection, tierCharacterKey, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=99';
+} from './storage.js?v=101';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   alternativeChapterTotal, fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources, findExactCatalogTitle,
-} from './api.js?v=99';
+} from './api.js?v=101';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner, readingChapterBadge, animeEpisodeLabel, rememberChapterCount, notificationButton,
-} from './ui.js?v=99';
+} from './ui.js?v=101';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=99';
-import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=99';
-import { openAccountDeletion } from './account-delete.js?v=99';
+} from './auth.js?v=101';
+import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=101';
+import { openAccountDeletion } from './account-delete.js?v=101';
 
 // --- Состояние приложения ---
 const state = {
@@ -2454,6 +2454,7 @@ function renderAuthModal() {
     const url = e.currentTarget?.dataset.openBanner;
     if (url) openLightbox([{ originalUrl: url, label: 'Шапка профиля в полном размере' }], 0);
   });
+  document.getElementById('profile-lib-btn')?.addEventListener('click', openLibImportModal);
   document.getElementById('profile-shiki-btn')?.addEventListener('click', () => openShikiImportModal());
   document.getElementById('profile-share-btn')?.addEventListener('click', () => openShareModal(profileFilter.media && profileFilter.media !== 'all' ? 'current' : 'all', profileFilter.media || 'all'));
   const closeEditor = () => { editingProfile = false; renderAuthModal(); };
@@ -3120,11 +3121,13 @@ function showLibImportStatus(text = '', style = '') {
   $libImportStatus.hidden = !text;
 }
 
-document.getElementById('mylist-lib-btn')?.addEventListener('click', () => {
+document.getElementById('mylist-lib-btn')?.addEventListener('click', openLibImportModal);
+
+function openLibImportModal() {
   showLibImportStatus();
   $libImportDialog.showModal();
   $libImportUser.focus();
-});
+}
 
 $libImportDialog?.addEventListener('close', () => {
   libImportController?.abort();
@@ -5330,6 +5333,52 @@ const $notifCheckBtn = document.getElementById('notif-check-btn');
 const $notifReadBtn = document.getElementById('notif-read-btn');
 const $notifClearBtn = document.getElementById('notif-clear-btn');
 
+const stopAll = document.getElementById('notif-stop-all');
+const stopReview = document.getElementById('notif-stop-review');
+const stopMessage = document.getElementById('notif-stop-message');
+const stopNext = document.getElementById('notif-stop-next');
+const stopCancel = document.getElementById('notif-stop-cancel');
+let stopStep = 0;
+
+function renderStopControls() {
+  const count = Object.values(userList).filter(entry => entry.notifyEp !== false).length;
+  if (!count) stopStep = 0;
+  stopAll.hidden = !count || stopStep > 0;
+  stopReview.hidden = !stopStep;
+  stopMessage.textContent = stopStep === 1
+    ? `Шаг 1 из 2. Тайтлов с включённой подпиской: ${count}. Отключить их все?`
+    : 'Шаг 2 из 2. Вы перестанете получать уведомления о новых сериях и главах. Подтвердить отключение?';
+  stopNext.textContent = stopStep === 1 ? 'Продолжить' : 'Отключить все подписки';
+}
+
+stopAll.addEventListener('click', () => {
+  stopStep = 1;
+  renderStopControls();
+  stopCancel.focus();
+});
+stopCancel.addEventListener('click', () => {
+  stopStep = 0;
+  renderStopControls();
+  stopAll.focus();
+});
+stopNext.addEventListener('click', () => {
+  if (stopStep === 1) {
+    stopStep = 2;
+    renderStopControls();
+    stopCancel.focus();
+  } else if (stopStep === 2) {
+    disableAllEntryNotifications();
+    stopStep = 0;
+    $grid.querySelectorAll('[data-card-notify]').forEach(button => {
+      const entry = getListEntry(button.dataset.cardNotify);
+      button.parentElement.innerHTML = notificationButton(entry, entry);
+    });
+    renderNotifModal();
+    $notifClose.focus();
+    showToast('Подписки всех тайтлов отключены');
+  }
+});
+
 function getTrackedOngoingEntries() {
   return Object.values(userList).filter(entry => canTrackEpisodes(entry)
     && !['dropped', 'completed'].includes(entry.listStatus) && entry.notifyEp !== false);
@@ -5373,6 +5422,7 @@ function formatNotifTime(ts) {
 function renderNotifModal() {
   if (!$notifBody) return;
   syncNotifToolbarUI();
+  renderStopControls();
   const st = getNotifState();
   const tracked = getTrackedOngoingEntries();
   const upcoming = tracked
@@ -5442,6 +5492,7 @@ function openNotifModal() {
 
 function closeNotifModal() {
   if (!$notifModal) return;
+  stopStep = 0;
   $notifModal.hidden = true;
   if (!isAnyModalOpen()) document.body.style.overflow = '';
 }
@@ -5974,6 +6025,7 @@ $tierlistWrap?.addEventListener('input', event => {
         button.disabled = included.has(item.key);
         const title = item.titleRu || item.title;
         const alt = [item.titleEn, item.origTitle].find(name => name && name !== title);
+        button.title = [title, alt].filter(Boolean).join('\n');
         const cover = posterSources(item);
         button.innerHTML = `<img src="${esc(cover.src)}" alt="" loading="lazy" data-image-fallback="poster">
           <span class="tl-result-text"><strong>${esc(title)}</strong>${alt ? `<small>${esc(alt)}</small>` : ''}${isReadMedia(item.mediaType) ? `<small data-tier-chapters="${esc(item.key)}">${esc(readingChapterBadge(item))}</small>` : `<small>${esc(animeEpisodeLabel(item))}</small>`}</span>

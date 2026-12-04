@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=99';
-import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=99';
+import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=101';
+import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=101';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -431,6 +431,19 @@ export function clearAllNotifs() {
   const st = getNotifState();
   st.items = [];
   saveNotifState(st);
+}
+
+export function disableAllEntryNotifications() {
+  const state = getNotifState();
+  const now = Date.now();
+  for (const entry of Object.values(userList)) {
+    if (entry.notifyEp === false) continue;
+    entry.notifyEp = false;
+    entry.updatedAt = now;
+    delete state.seenEp[entry.key];
+  }
+  saveNotifState(state);
+  persistList();
 }
 
 export function toggleEntryNotify(key) {
