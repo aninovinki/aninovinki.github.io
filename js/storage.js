@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP } from './constants.js?v=64';
-import { safeImageUrl } from './utils.js?v=64';
+import { LIST_STATUS_MAP } from './constants.js?v=65';
+import { safeImageUrl } from './utils.js?v=65';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -662,6 +662,7 @@ export function getTierList() {
     titles: normalizeTierBuckets(raw?.titles),
     characters: normalizeTierBuckets(raw?.characters),
     savedChars,
+    dismissedChars: Array.isArray(raw?.dismissedChars) ? raw.dismissedChars.filter(k => typeof k === 'string') : [],
   };
 }
 
@@ -670,6 +671,7 @@ export function saveTierList(tl) {
     titles: normalizeTierBuckets(tl?.titles),
     characters: normalizeTierBuckets(tl?.characters),
     savedChars: tl?.savedChars || {},
+    dismissedChars: Array.isArray(tl?.dismissedChars) ? tl.dismissedChars.slice(-300) : [],
   });
 }
 
@@ -712,16 +714,41 @@ export function toggleCharForTier(ch) {
     for (const tid of TIER_IDS) {
       tl.characters[tid] = tl.characters[tid].filter(k => k !== key);
     }
+    if (!tl.dismissedChars.includes(key)) tl.dismissedChars.push(key);
     saveTierList(tl);
     return { saved: false, tierList: tl };
   }
+  tl.dismissedChars = tl.dismissedChars.filter(k => k !== key);
   tl.savedChars[key] = {
     key,
     id: String(ch.id),
     source: ch.source || 'shiki',
     name: ch.name || 'Персонаж',
     image: ch.image || '',
+    mediaType: ch.mediaType || '',
   };
   saveTierList(tl);
   return { saved: true, tierList: tl };
+}
+
+export function addCharsBatchForTier(chars) {
+  if (!Array.isArray(chars) || !chars.length) return 0;
+  const tl = getTierList();
+  const dismissed = new Set(tl.dismissedChars);
+  let added = 0;
+  for (const ch of chars) {
+    const key = ch?.key || (ch?.source && ch?.id ? `${ch.source}:${ch.id}` : '');
+    if (!isSafeKey(key) || tl.savedChars[key] || dismissed.has(key)) continue;
+    tl.savedChars[key] = {
+      key,
+      id: String(ch.id),
+      source: ch.source || 'shiki',
+      name: ch.name || 'Персонаж',
+      image: ch.image || '',
+      mediaType: ch.mediaType || '',
+    };
+    added += 1;
+  }
+  if (added) saveTierList(tl);
+  return added;
 }

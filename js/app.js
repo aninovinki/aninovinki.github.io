@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=64';
-import { esc, formatCountdown } from './utils.js?v=64';
+} from './constants.js?v=65';
+import { esc, formatCountdown } from './utils.js?v=65';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote,
@@ -12,24 +12,24 @@ import {
   getSavedTheme, saveTheme, getSavedSource, saveSource,
   getNotifState, saveNotifState, getUnreadNotifCount, markAllNotifsRead,
   markNotifRead, clearAllNotifs, toggleEntryNotify,
-  TIER_IDS, getTierList, setTierPlacement, resetTierList, toggleCharForTier,
-} from './storage.js?v=64';
+  TIER_IDS, getTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
+} from './storage.js?v=65';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=64';
+} from './api.js?v=65';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=64';
+} from './ui.js?v=65';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=64';
+} from './auth.js?v=65';
 
 // --- Состояние приложения ---
 const state = {
@@ -632,6 +632,7 @@ function setMediaSection(nextMedia, doReload = true) {
   const prevIdx = MEDIA_ORDER.indexOf(state.media);
   const nextIdx = MEDIA_ORDER.indexOf(valid);
   const flipDir = nextIdx < prevIdx ? 'prev' : 'next';
+  const keepTierList = state.view === 'mylist' && state.listTab === 'tierlist';
 
   state.media = valid;
   const views = getViewsForMedia(valid);
@@ -641,7 +642,7 @@ function setMediaSection(nextMedia, doReload = true) {
   state.season = '';
   state.status = '';
   state.rating = '';
-  state.listTab = 'all';
+  state.listTab = keepTierList ? 'tierlist' : 'all';
   customGenre = null;
   $fGenre.value = '';
   $fKind.value = '';
@@ -653,9 +654,9 @@ function setMediaSection(nextMedia, doReload = true) {
   populateGenres();
   if (doReload) {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    pendingGridMotion = reduced ? null : { type: 'flip', dir: flipDir };
+    pendingGridMotion = (reduced || keepTierList) ? null : { type: 'flip', dir: flipDir };
     reloadCatalog();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!keepTierList) window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 }
 
@@ -4754,11 +4755,12 @@ const $tierlistWrap = document.getElementById('tierlist-wrap');
 const tierState = {
   mode: 'titles', // 'titles' | 'characters'
   scope: 'section', // 'section' | 'all'
-  selectedKey: null,
   dragKey: null,
   charSearch: '',
   charResults: [],
   charSearching: false,
+  syncingListChars: false,
+  scannedTitleKeys: new Set(),
 };
 let tierCharCtrl = null;
 
@@ -4778,12 +4780,54 @@ function tierCardHTML(item, currentTier = '') {
   const isChar = tierState.mode === 'characters';
   const title = isChar ? item.name : (item.titleRu || item.title);
   const img = isChar ? item.image : item.poster;
-  const selected = tierState.selectedKey === item.key;
   return `
-    <div class="tl-item ${selected ? 'is-selected' : ''}" draggable="true" data-tl-key="${esc(item.key)}" data-tl-tier="${esc(currentTier)}" title="${esc(title)}">
+    <div class="tl-item" draggable="true" data-tl-key="${esc(item.key)}" data-tl-tier="${esc(currentTier)}" title="${esc(title)} (перетащите или дважды нажмите, чтобы открыть)">
+      ${isChar ? `<button type="button" class="tl-item-del" data-tl-del-char="${esc(item.key)}" title="Убрать персонажа из тир-листа" aria-label="Убрать персонажа">×</button>` : ''}
       <img src="${esc(img || '')}" alt="${esc(title)}" loading="lazy" decoding="async">
       <span class="tl-item-name">${esc(title)}</span>
     </div>`;
+}
+
+async function syncCharsFromUserList() {
+  if (tierState.syncingListChars) return;
+  const entries = (tierState.scope === 'all' ? Object.values(userList) : getSectionEntries(state.media))
+    .filter(e => e && !tierState.scannedTitleKeys.has(e.key))
+    .slice(0, 10);
+  if (!entries.length) return;
+
+  tierState.syncingListChars = true;
+  if (state.view === 'mylist' && state.listTab === 'tierlist' && tierState.mode === 'characters') {
+    renderTierListView();
+  }
+  try {
+    for (let i = 0; i < entries.length; i += 3) {
+      const batch = entries.slice(i, i + 3);
+      await Promise.allSettled(batch.map(async ent => {
+        tierState.scannedTitleKeys.add(ent.key);
+        const src = ent.shikiId ? 'shiki' : (ent.source || 'shiki');
+        const id = ent.shikiId || ent.malId || ent.id;
+        if (!id) return;
+        const det = await fetchAnimeDetail(src, id, undefined, { mediaType: ent.mediaType || 'anime' });
+        const chars = Array.isArray(det?.characters) ? det.characters : [];
+        const mains = chars.filter(c => c.isMain);
+        const picked = (mains.length ? mains : chars).slice(0, 4).map(c => ({
+          key: `${c.source || src}:${c.id}`,
+          id: String(c.id),
+          source: c.source || src,
+          name: c.name,
+          image: c.image,
+          mediaType: ent.mediaType || 'anime',
+        }));
+        addCharsBatchForTier(picked);
+      }));
+    }
+  } catch {} finally {
+    tierState.syncingListChars = false;
+    renderListSubtabs();
+    if (state.view === 'mylist' && state.listTab === 'tierlist' && tierState.mode === 'characters') {
+      renderTierListView();
+    }
+  }
 }
 
 function renderTierListView() {
@@ -4791,6 +4835,9 @@ function renderTierListView() {
   hideState();
   const tl = getTierList();
   const kind = tierState.mode;
+  if (kind === 'characters') {
+    syncCharsFromUserList();
+  }
   const itemMap = getTierSourceMap();
   const buckets = tl[kind];
   const placedSet = new Set();
@@ -4802,14 +4849,6 @@ function renderTierListView() {
   const poolItems = [];
   for (const [k, v] of itemMap.entries()) {
     if (!placedSet.has(k)) poolItems.push(v);
-  }
-
-  const selItem = tierState.selectedKey ? itemMap.get(tierState.selectedKey) : null;
-  let selTier = '';
-  if (selItem) {
-    for (const tid of TIER_IDS) {
-      if (buckets[tid].includes(selItem.key)) { selTier = tid; break; }
-    }
   }
 
   const toolbarHtml = `
@@ -4831,6 +4870,7 @@ function renderTierListView() {
         <input type="search" class="tl-char-input" id="tl-char-search" value="${esc(tierState.charSearch)}" placeholder="Найти и добавить персонажа (например: Луффи, Годжо, Лелуш)…">
         <button type="button" class="btn-secondary" id="tl-char-find-btn">Найти</button>
       </div>
+      ${tierState.syncingListChars ? '<div class="tl-char-hint">Подгружаем персонажей из ваших тайтлов…</div>' : ''}
       ${tierState.charSearching ? '<div class="tl-char-hint">Ищем персонажей…</div>' : ''}
       ${tierState.charResults.length ? `
         <div class="tl-char-results">
@@ -4844,20 +4884,6 @@ function renderTierListView() {
               </button>`;
           }).join('')}
         </div>` : ''}` : ''}`;
-
-  const pickerBarHtml = selItem ? `
-    <div class="tl-picker-bar" id="tl-picker-bar">
-      <span class="tl-picker-title">${esc(kind === 'characters' ? selItem.name : (selItem.titleRu || selItem.title))}</span>
-      <div class="tl-picker-btns">
-        ${TIER_IDS.map(tid => `
-          <button type="button" class="tl-pick-tier tl-badge-${tid} ${selTier === tid ? 'is-current' : ''}" data-tl-assign="${tid}">${tid}</button>
-        `).join('')}
-        ${selTier ? '<button type="button" class="mini-pill-btn" data-tl-assign="">В пул</button>' : ''}
-        <button type="button" class="mini-pill-btn" data-tl-open-item="1">Открыть</button>
-        ${kind === 'characters' ? '<button type="button" class="mini-pill-btn" data-tl-del-char="1">Удалить</button>' : ''}
-        <button type="button" class="mini-pill-btn" data-tl-close-pick="1">✕</button>
-      </div>
-    </div>` : '';
 
   const rowsHtml = `
     <div class="tl-board">
@@ -4875,7 +4901,7 @@ function renderTierListView() {
 
   const emptyHint = itemMap.size === 0
     ? (kind === 'characters'
-      ? '<p class="tl-empty">Пока нет добавленных персонажей. Найдите их через поиск выше или нажмите «+ В тир-лист» в окне любого персонажа.</p>'
+      ? '<p class="tl-empty">Пока нет добавленных персонажей. Добавьте тайтлы в список — их герои появятся здесь автоматически, или найдите персонажа через поиск выше.</p>'
       : '<p class="tl-empty">В этом разделе пока нет тайтлов. Добавьте аниме или мангу в список, чтобы расставить их по тирам.</p>')
     : (poolItems.length === 0 ? '<p class="tl-empty">Все элементы распределены по тирам!</p>' : '');
 
@@ -4883,7 +4909,7 @@ function renderTierListView() {
     <div class="tl-pool-wrap" data-tl-drop="">
       <div class="tl-pool-head">
         <span>Не распределены (${poolItems.length})</span>
-        <span class="tl-pool-tip">Перетащите карточку или нажмите на неё, чтобы выбрать тир S–D</span>
+        <span class="tl-pool-tip">Перетащите карточку в нужный тир · двойной клик открывает тайтл или персонажа</span>
       </div>
       <div class="tl-pool" data-tl-drop="">
         ${poolItems.map(it => tierCardHTML(it, '')).join('')}
@@ -4891,7 +4917,7 @@ function renderTierListView() {
       </div>
     </div>`;
 
-  $tierlistWrap.innerHTML = toolbarHtml + pickerBarHtml + rowsHtml + poolHtml;
+  $tierlistWrap.innerHTML = toolbarHtml + rowsHtml + poolHtml;
 }
 
 async function runTierCharSearch() {
@@ -4922,19 +4948,16 @@ $tierlistWrap?.addEventListener('click', e => {
   const modeBtn = e.target.closest('[data-tl-mode]');
   if (modeBtn) {
     tierState.mode = modeBtn.dataset.tlMode === 'characters' ? 'characters' : 'titles';
-    tierState.selectedKey = null;
     renderTierListView();
     return;
   }
   if (e.target.closest('[data-tl-toggle-scope]')) {
     tierState.scope = tierState.scope === 'all' ? 'section' : 'all';
-    tierState.selectedKey = null;
     renderTierListView();
     return;
   }
   if (e.target.closest('[data-tl-reset]')) {
     resetTierList(tierState.mode);
-    tierState.selectedKey = null;
     renderListSubtabs();
     renderTierListView();
     showToast('Тир-лист очищен');
@@ -4955,40 +4978,26 @@ $tierlistWrap?.addEventListener('click', e => {
     }
     return;
   }
-  const assignBtn = e.target.closest('[data-tl-assign]');
-  if (assignBtn && tierState.selectedKey) {
-    setTierPlacement(tierState.mode, tierState.selectedKey, assignBtn.dataset.tlAssign);
-    renderListSubtabs();
-    renderTierListView();
-    return;
-  }
-  if (e.target.closest('[data-tl-open-item]') && tierState.selectedKey) {
-    const map = getTierSourceMap();
-    const it = map.get(tierState.selectedKey);
-    if (it) {
-      if (tierState.mode === 'characters') openCharacterModal(it.source || 'shiki', it.id, it);
-      else openModal(it.source || 'shiki', it.shikiId || it.malId || it.id, true, { mediaType: it.mediaType || 'anime' });
-    }
-    return;
-  }
-  if (e.target.closest('[data-tl-del-char]') && tierState.selectedKey && tierState.mode === 'characters') {
-    const ch = getTierSourceMap().get(tierState.selectedKey);
+  const delCharBtn = e.target.closest('[data-tl-del-char]');
+  if (delCharBtn && tierState.mode === 'characters') {
+    e.stopPropagation();
+    const ch = getTierSourceMap().get(delCharBtn.dataset.tlDelChar);
     if (ch) toggleCharForTier(ch);
-    tierState.selectedKey = null;
     renderListSubtabs();
     renderTierListView();
-    return;
   }
-  if (e.target.closest('[data-tl-close-pick]')) {
-    tierState.selectedKey = null;
-    renderTierListView();
-    return;
-  }
+});
+
+$tierlistWrap?.addEventListener('dblclick', e => {
+  if (e.target.closest('[data-tl-del-char]')) return;
   const itemEl = e.target.closest('[data-tl-key]');
-  if (itemEl) {
-    const k = itemEl.dataset.tlKey;
-    tierState.selectedKey = tierState.selectedKey === k ? null : k;
-    renderTierListView();
+  if (!itemEl) return;
+  const it = getTierSourceMap().get(itemEl.dataset.tlKey);
+  if (!it) return;
+  if (tierState.mode === 'characters') {
+    openCharacterModal(it.source || 'shiki', it.id, it);
+  } else {
+    openModal(it.source || 'shiki', it.shikiId || it.malId || it.id, true, { mediaType: it.mediaType || 'anime' });
   }
 });
 
