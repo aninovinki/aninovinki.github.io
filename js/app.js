@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=88';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, parseLibTitleUrl, safeImageUrl } from './utils.js?v=88';
+} from './constants.js?v=89';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, makeManualListCard, parseLibTitleUrl, safeImageUrl } from './utils.js?v=89';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -16,25 +16,25 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   toggleTierListPoolItem, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=88';
+} from './storage.js?v=89';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=88';
+} from './api.js?v=89';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=88';
+} from './ui.js?v=89';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=88';
-import { downloadListWorkbook, makeManualListCard, readListWorkbook } from './list-excel.js?v=88';
-import { openAccountDeletion } from './account-delete.js?v=88';
+} from './auth.js?v=89';
+import { fetchLibUserLists } from './lib-import.js?v=89';
+import { openAccountDeletion } from './account-delete.js?v=89';
 
 // --- Состояние приложения ---
 const state = {
@@ -2795,92 +2795,69 @@ $mylistShikiBtn?.addEventListener('click', openShikiImportModal);
 $shikiClose?.addEventListener('click', closeShikiImportModal);
 $shikiModal?.addEventListener('click', e => { if (e.target === $shikiModal) closeShikiImportModal(); });
 
-const $listTools = document.getElementById('list-tools-dialog');
-const $listToolsStatus = document.getElementById('list-tools-status');
-const $libTitleForm = document.getElementById('lib-title-form');
-const $libUrl = document.getElementById('lib-title-url');
-const $libName = document.getElementById('lib-title-name');
-const $excelTools = document.getElementById('excel-tools');
-const $excelFile = document.getElementById('excel-list-file');
-const $excelImport = document.getElementById('excel-import-btn');
-const $excelExport = document.getElementById('excel-export-btn');
+const $libImportDialog = document.getElementById('list-tools-dialog');
+const $libImportForm = document.getElementById('lib-import-form');
+const $libImportUser = document.getElementById('lib-import-user');
+const $libImportRun = document.getElementById('lib-import-run');
+const $libImportStatus = document.getElementById('list-tools-status');
+let libImportController = null;
 
-function listToolsStatus(text = '', state = '') {
-  $listToolsStatus.textContent = text;
-  $listToolsStatus.className = `util-status ${state}`;
-  $listToolsStatus.hidden = !text;
+function showLibImportStatus(text = '', style = '') {
+  $libImportStatus.textContent = text;
+  $libImportStatus.className = `util-status ${style}`;
+  $libImportStatus.hidden = !text;
 }
 
-function openListTools(mode) {
-  const lib = mode === 'lib';
-  $libTitleForm.hidden = !lib;
-  $excelTools.hidden = lib;
-  listToolsStatus();
-  document.getElementById('list-tools-title').textContent = lib ? 'Добавить по ссылке' : 'Мои списки в Excel';
-  document.getElementById('list-tools-help').textContent = lib
-    ? 'Вставьте ссылку на тайтл из MangaLib, AnimeLib или RanobeLib. Можно уточнить название перед добавлением.'
-    : 'Для импорта используйте .xlsx со столбцом «Название» в первой строке. Другие поля можно взять из выгрузки.';
-  $listTools.showModal();
-  (lib ? $libUrl : $excelFile).focus();
-}
-
-document.getElementById('mylist-lib-btn')?.addEventListener('click', () => openListTools('lib'));
-document.getElementById('mylist-excel-btn')?.addEventListener('click', () => openListTools('excel'));
-$libTitleForm?.addEventListener('submit', event => {
-  event.preventDefault();
-  const item = parseLibTitleUrl($libUrl.value.trim(), $libName.value);
-  if (!item) { listToolsStatus('Вставьте HTTPS-ссылку на страницу тайтла из MangaLib, AnimeLib или RanobeLib.', 'err'); return; }
-  const existing = getListEntry(item.key);
-  if (!existing || $libName.value.trim()) setListEntry(item, {});
-  $libTitleForm.reset();
-  $listTools.close();
-  if (state.media !== item.mediaType) {
-    state.media = item.mediaType;
-    renderMediaUI();
-  }
-  state.listTab = 'all';
-  reloadCatalog();
-  showToast(existing ? 'Тайтл уже в вашем списке.' : `«${item.title}» добавлен в планы.`);
+document.getElementById('mylist-lib-btn')?.addEventListener('click', () => {
+  showLibImportStatus();
+  $libImportDialog.showModal();
+  $libImportUser.focus();
 });
 
-$excelImport?.addEventListener('click', async () => {
-  const file = $excelFile.files[0];
-  if (!file) { listToolsStatus('Выберите файл .xlsx.', 'err'); return; }
+$libImportDialog?.addEventListener('close', () => {
+  libImportController?.abort();
+  libImportController = null;
+  $libImportRun.disabled = false;
+});
+
+$libImportForm?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const input = $libImportUser.value.trim();
+  const sites = new FormData($libImportForm).getAll('lib-site');
   const uid = authState.user?.uid;
-  $excelImport.disabled = true;
-  listToolsStatus('Читаем таблицу…');
+  libImportController?.abort();
+  const controller = new AbortController();
+  libImportController = controller;
+  $libImportRun.disabled = true;
+  showLibImportStatus('Ищем профиль Lib…');
   try {
-    const entries = await readListWorkbook(file);
-    if (authState.user?.uid !== uid) throw new Error('Аккаунт сменился. Откройте таблицу ещё раз.');
-    for (const { card, patch, note } of entries) {
-      if (note) setUserNote(card.key, note, false);
-      setListEntry(card, patch, false);
+    const result = await fetchLibUserLists(input, sites, controller.signal, ({ site, page, count }) => {
+      showLibImportStatus(`${site}: страница ${page}. Найдено тайтлов: ${count}.`);
+    });
+    if (controller.signal.aborted) return;
+    if (authState.user?.uid !== uid) throw new Error('Аккаунт сменился. Запустите импорт снова.');
+    if (!result.entries.length) {
+      showLibImportStatus(`В открытых закладках профиля «${result.nickname}» на выбранных сайтах тайтлов не найдено.`);
+      return;
     }
+    for (const { card, patch } of result.entries) setListEntry(card, patch, false);
     persistList();
+    if (!result.entries.some(({ card }) => card.mediaType === state.media)) {
+      state.media = result.entries[0].card.mediaType;
+      renderMediaUI();
+    }
     state.listTab = 'all';
     reloadCatalog();
     updateAuthUI();
-    $excelFile.value = '';
-    listToolsStatus(`Импортировано тайтлов: ${entries.length}.`, 'ok');
+    const warnings = result.errors.length ? ` Некоторые списки не удалось загрузить. ${result.errors.join(' ')}` : '';
+    showLibImportStatus(`Профиль «${result.nickname}». Импортировано тайтлов: ${result.entries.length}.${warnings}`, warnings ? 'err' : 'ok');
   } catch (error) {
-    listToolsStatus(error.message || 'Не удалось прочитать файл.', 'err');
+    if (!controller.signal.aborted) showLibImportStatus(error.message || 'Не удалось импортировать списки Lib.', 'err');
   } finally {
-    $excelImport.disabled = false;
-  }
-});
-
-$excelExport?.addEventListener('click', async () => {
-  $excelExport.disabled = true;
-  listToolsStatus('Готовим файл…');
-  try {
-    await downloadListWorkbook(Object.values(userList).map(item => ({
-      ...item, watchedDate: getUserDate(item.key) || item.watchedDate, userNote: getUserNote(item.key) || item.userNote,
-    })));
-    listToolsStatus('Файл Excel готов.', 'ok');
-  } catch (error) {
-    listToolsStatus(error.message || 'Не удалось сохранить файл.', 'err');
-  } finally {
-    $excelExport.disabled = false;
+    if (libImportController === controller) {
+      libImportController = null;
+      $libImportRun.disabled = false;
+    }
   }
 });
 
@@ -3661,7 +3638,7 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
       ...localCard, posterLarge: localCard.poster || PLACEHOLDER_SVG, altTitles: [],
       studios: [], genres: [], characters: [], videos: [],
       externalUrl: link?.externalUrl, externalLabel: link ? `Открыть в ${link.externalLabel}` : '',
-      descriptionHtml: link ? 'Тайтл добавлен по ссылке.' : 'Тайтл добавлен из Excel.',
+      descriptionHtml: link ? `Источник: ${esc(link.externalLabel)}.` : 'Личная запись в списке.',
     };
     $mBody.innerHTML = renderModalFull(activeDetail);
     wireModalTracker(activeDetail);

@@ -1,4 +1,4 @@
-import { RU_SEASON } from './constants.js?v=88';
+import { RU_SEASON } from './constants.js?v=89';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,10 +25,10 @@ export function safeImageUrl(u) {
   return '';
 }
 
-const LIB_SITES = {
-  'mangalib.me': { label: 'MangaLib', path: 'manga', mediaType: 'manga' },
-  'animelib.org': { label: 'AnimeLib', path: 'anime', mediaType: 'anime' },
-  'ranobelib.me': { label: 'RanobeLib', path: 'book', mediaType: 'ranobe' },
+export const LIB_SITES = {
+  'mangalib.me': { id: 1, label: 'MangaLib', path: 'manga', mediaType: 'manga' },
+  'animelib.org': { id: 5, label: 'AnimeLib', path: 'anime', mediaType: 'anime' },
+  'ranobelib.me': { id: 3, label: 'RanobeLib', path: 'book', mediaType: 'ranobe' },
 };
 
 export function parseLibTitleUrl(value, name = '') {
@@ -57,6 +57,14 @@ export function canTrackEpisodes(item) {
   if (['released', 'finished', 'cancelled', 'canceled'].includes(status)) return false;
   return ['ongoing', 'releasing', 'anons', 'not_yet_released', 'hiatus'].includes(status)
     || !item.episodes || (Number(item.episodesAired) || 0) < Number(item.episodes);
+}
+
+// Ранее созданные вручную записи продолжают открываться в списках и общих ссылках.
+export function makeManualListCard(name, mediaType = 'anime') {
+  const title = typeof name === 'string' ? name.trim().slice(0, 180) : '';
+  if (!title) return null;
+  const key = `manual:${mediaType}:${title.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ')}`;
+  return { key, id: key, source: 'manual', mediaType, title, titleRu: title, format: 'Личная запись' };
 }
 
 export function episodeNotificationLabel(enabled) {
