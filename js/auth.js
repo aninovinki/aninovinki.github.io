@@ -1,10 +1,11 @@
-import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=85';
+import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=88';
 import {
   userList, mergeRemoteList, onListChange,
   userNotes, mergeRemoteNotes,
   userProfile, mergeRemoteProfile, onProfileChange,
   resetLocalAccountData, getCloudExtras, mergeRemoteExtras,
-} from './storage.js?v=85';
+  clearAllNotifs, clearRandomHistory, clearCropMeta,
+} from './storage.js?v=88';
 
 const FB_VER = '11.0.2';
 const FB_BASE = `https://www.gstatic.com/firebasejs/${FB_VER}`;
@@ -14,6 +15,11 @@ let currentUser = null;
 let saveTimer = null;
 let statusListener = null;
 let listUpdatedListener = null;
+let deletingAccountUid = null;
+const activeCloudWrites = new Set();
+const cloudStateByUid = new Map();
+const activeCloudReads = new Map();
+const deferredCloudWrites = new Set();
 
 function notifyStatus(state) {
   if (statusListener) statusListener(state);
@@ -119,42 +125,107 @@ function buildSafeCloudPayload() {
 
 const LAST_UID_KEY = 'aninovinki_last_uid_v1';
 
-async function pullAndMergeCloud(uid, attempt = 0) {
-  if (!fb || !uid) return;
+function collectionChanges(before, after) {
+  return [...new Set([...Object.keys(before || {}), ...Object.keys(after || {})])]
+    .filter(key => JSON.stringify(before?.[key]) !== JSON.stringify(after?.[key]));
+}
+
+function overlayChangedEntries(remote, before, after) {
+  const merged = { ...remote };
+  for (const key of collectionChanges(before, after)) {
+    if (Object.hasOwn(after || {}, key)) Object.defineProperty(merged, key, { value: after[key], enumerable: true, writable: true, configurable: true });
+    else delete merged[key];
+  }
+  return merged;
+}
+
+function mergeCloudData(data) {
+  resetLocalAccountData();
+  mergeRemoteList(data.items);
+  mergeRemoteNotes(data.notes);
+  mergeRemoteProfile(data.profile);
+  mergeRemoteExtras(data);
+}
+
+function accountSnapshot() {
+  return sanitizeForFirestore({ items: userList, notes: userNotes, profile: userProfile, ...getCloudExtras() });
+}
+
+async function pullAndMergeCloud(uid) {
+  if (!fb || !uid || deletingAccountUid === uid) return;
+  if (activeCloudReads.has(uid)) return activeCloudReads.get(uid);
+  const operation = Promise.resolve().then(() => readCloudData(uid));
+  activeCloudReads.set(uid, operation);
+  try { await operation; }
+  finally {
+    activeCloudReads.delete(uid);
+    if (deferredCloudWrites.delete(uid) && currentUser?.uid === uid && cloudStateByUid.has(uid)) scheduleCloudPush();
+  }
+}
+
+async function readCloudData(uid) {
+  if (currentUser?.uid !== uid || deletingAccountUid === uid) return;
+  let previousUid;
   // Если вошли под другим аккаунтом — очищаем локальные данные предыдущего, чтобы они не перенеслись
   try {
-    const prevUid = localStorage.getItem(LAST_UID_KEY);
-    if (prevUid && prevUid !== uid) {
+    previousUid = localStorage.getItem(LAST_UID_KEY);
+    if (previousUid && previousUid !== uid) {
       resetLocalAccountData();
     }
     localStorage.setItem(LAST_UID_KEY, uid);
   } catch {}
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    deferredCloudWrites.add(uid);
+  }
+  const beforeRead = cloudStateByUid.get(uid)?.snapshot || (previousUid ? accountSnapshot() : {});
+  await Promise.allSettled(activeCloudWrites);
+  if (currentUser?.uid !== uid || deletingAccountUid === uid) return;
+  await readCloudDataAttempt(uid, beforeRead);
+}
+
+async function readCloudDataAttempt(uid, beforeRead, attempt = 0) {
+  if (currentUser?.uid !== uid || deletingAccountUid === uid) return;
   notifyStatus({ configured: true, user: currentUser, sync: 'syncing' });
   try {
     const ref = fb.fsMod.doc(fb.db, 'users', uid);
     const snap = await fb.fsMod.getDoc(ref);
-    if (!currentUser || currentUser.uid !== uid) return;
+    if (!currentUser || currentUser.uid !== uid || deletingAccountUid === uid) return;
     if (snap.exists()) {
       const data = snap.data();
-      // При входе в аккаунт с облачными данными заменяем локальные, чтобы чужой профиль никогда не смешивался
-      resetLocalAccountData();
-      let changed = true;
-      if (data?.items) mergeRemoteList(data.items);
-      if (data?.notes) mergeRemoteNotes(data.notes);
-      if (data?.profile) mergeRemoteProfile(data.profile);
-      mergeRemoteExtras(data);
+      const local = accountSnapshot();
+      mergeCloudData(data);
+      const cloudSnapshot = accountSnapshot();
+      cloudStateByUid.set(uid, { exists: true, snapshot: cloudSnapshot });
+      const merged = { ...cloudSnapshot };
+      let changed = false;
+      for (const field of ['items', 'notes', 'dates']) {
+        if (!collectionChanges(beforeRead[field], local[field]).length) continue;
+        changed = true;
+        merged[field] = overlayChangedEntries(cloudSnapshot[field], beforeRead[field], local[field]);
+      }
+      for (const field of ['profile', 'tierList', 'wheelItems', 'wheelHistory']) {
+        if (!beforeRead[field] || JSON.stringify(beforeRead[field]) === JSON.stringify(local[field])) continue;
+        merged[field] = local[field];
+        changed = true;
+      }
+      if (changed) {
+        mergeCloudData(merged);
+        deferredCloudWrites.add(uid);
+      }
       notifyStatus({ configured: true, user: currentUser, sync: 'synced' });
-      if (changed && listUpdatedListener) listUpdatedListener();
+      if (listUpdatedListener) listUpdatedListener();
     } else {
-      // Новый чистый аккаунт — сохраняем пустой профиль, если до этого был другой аккаунт
-      await pushCloudNow(uid);
+      cloudStateByUid.set(uid, { exists: false, snapshot: {} });
+      deferredCloudWrites.add(uid);
     }
   } catch (err) {
     if (!currentUser || currentUser.uid !== uid) return;
     console.warn('[AniNovinki Cloud pull]', err?.code, err?.message);
     if (attempt < 1) {
       await new Promise(r => setTimeout(r, 1400));
-      if (currentUser && currentUser.uid === uid) return pullAndMergeCloud(uid, attempt + 1);
+      if (currentUser?.uid === uid) return readCloudDataAttempt(uid, beforeRead, attempt + 1);
       return;
     }
     notifyStatus({ configured: true, user: currentUser, sync: 'error', error: translateAuthError(err) });
@@ -163,12 +234,43 @@ async function pullAndMergeCloud(uid, attempt = 0) {
 
 async function pushCloudNow(uid, attempt = 0) {
   if (!fb || !uid) return;
-  if (!currentUser || currentUser.uid !== uid) return;
+  if (!currentUser || currentUser.uid !== uid || deletingAccountUid === uid) return;
+  if (activeCloudReads.has(uid)) { deferredCloudWrites.add(uid); return; }
+  if (!cloudStateByUid.has(uid)) { deferredCloudWrites.add(uid); await pullAndMergeCloud(uid); return; }
+  while (activeCloudWrites.size) await Promise.allSettled(activeCloudWrites);
+  if (currentUser?.uid !== uid || deletingAccountUid === uid) return;
+  if (activeCloudReads.has(uid)) { deferredCloudWrites.add(uid); return; }
   notifyStatus({ configured: true, user: currentUser, sync: 'syncing' });
   try {
     const ref = fb.fsMod.doc(fb.db, 'users', uid);
     const payload = buildSafeCloudPayload();
-    await fb.fsMod.setDoc(ref, payload);
+    const before = cloudStateByUid.get(uid);
+    const snapshot = accountSnapshot();
+    let write;
+    if (before.exists) {
+      const fields = [];
+      for (const collection of ['items', 'notes', 'dates']) {
+        for (const key of collectionChanges(before.snapshot[collection], snapshot[collection])) {
+          const value = Object.hasOwn(payload[collection], key) ? payload[collection][key] : fb.fsMod.deleteField();
+          fields.push(new fb.fsMod.FieldPath(collection, key), value);
+        }
+      }
+      for (const field of ['profile', 'tierList', 'wheelItems', 'wheelHistory']) {
+        if (JSON.stringify(before.snapshot[field]) !== JSON.stringify(snapshot[field])) fields.push(field, payload[field]);
+      }
+      if (!fields.length) {
+        notifyStatus({ configured: true, user: currentUser, sync: 'synced' });
+        return;
+      }
+      write = fb.fsMod.updateDoc(ref, ...fields, 'email', payload.email, 'updatedAt', payload.updatedAt);
+    } else {
+      write = fb.fsMod.setDoc(ref, payload);
+    }
+    activeCloudWrites.add(write);
+    try {
+      await write;
+      if (currentUser?.uid === uid && deletingAccountUid !== uid) cloudStateByUid.set(uid, { exists: true, snapshot });
+    } finally { activeCloudWrites.delete(write); }
     if (!currentUser || currentUser.uid !== uid) return;
     notifyStatus({ configured: true, user: currentUser, sync: 'synced' });
   } catch (err) {
@@ -184,10 +286,12 @@ async function pushCloudNow(uid, attempt = 0) {
 }
 
 function scheduleCloudPush() {
-  if (!currentUser || !fb) return;
+  if (!currentUser || !fb || deletingAccountUid === currentUser.uid) return;
+  const uid = currentUser.uid;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    pushCloudNow(currentUser.uid);
+    saveTimer = null;
+    pushCloudNow(uid);
   }, 650);
 }
 
@@ -206,6 +310,7 @@ export async function initAuth() {
       currentUser = user ? {
         uid: user.uid,
         email: user.email || '',
+        emailVerified: user.emailVerified === true,
         displayName: user.displayName || user.email?.split('@')[0] || 'Пользователь',
         photoURL: user.photoURL || '',
       } : null;
@@ -253,6 +358,7 @@ export async function loginWithGoogle() {
 
 export async function logoutAccount() {
   clearTimeout(saveTimer);
+  if (currentUser) cloudStateByUid.delete(currentUser.uid);
   currentUser = null;
   resetLocalAccountData();
   try { localStorage.removeItem(LAST_UID_KEY); } catch {}
@@ -268,6 +374,67 @@ export async function forceSyncNow() {
   if (currentUser) await pullAndMergeCloud(currentUser.uid);
 }
 
+export function getAccountDeleteProviders() {
+  return fb?.auth.currentUser?.providerData.map(provider => provider.providerId) || [];
+}
+
+export async function verifyAccountForDeletion(uid, provider, password) {
+  const { auth, authMod } = await loadFirebase();
+  const user = auth.currentUser;
+  if (!user || user.uid !== uid) throw new Error('Войдите в нужный аккаунт и начните удаление заново.');
+  try {
+    if (provider === 'password' && user.email) {
+      await authMod.reauthenticateWithCredential(user, authMod.EmailAuthProvider.credential(user.email, password));
+    } else if (provider === 'google.com') {
+      await authMod.reauthenticateWithPopup(user, new authMod.GoogleAuthProvider());
+    } else {
+      throw new Error('Способ входа для этого аккаунта не поддерживается.');
+    }
+  } catch (err) {
+    throw new Error(err?.code === 'auth/user-mismatch' ? 'Выберите тот же аккаунт Google, в который уже вошли.' : err?.code ? translateAuthError(err) : err.message);
+  }
+}
+
+export async function deleteOwnAccount(uid) {
+  const { auth, authMod, db, fsMod } = await loadFirebase();
+  const user = auth.currentUser;
+  if (!user || user.uid !== uid) throw new Error('Аккаунт сменился. Начните удаление заново.');
+  const token = await user.getIdTokenResult();
+  const authTime = Date.parse(token.authTime);
+  if (!Number.isFinite(authTime) || Date.now() - authTime >= 4 * 60_000) {
+    throw new Error('Подтверждение входа истекло. Вернитесь на предыдущий этап и подтвердите вход снова.', { cause: 'reauth' });
+  }
+  if (auth.currentUser?.uid !== uid) throw new Error('Аккаунт сменился. Начните удаление заново.');
+
+  deletingAccountUid = uid;
+  clearTimeout(saveTimer);
+  await Promise.allSettled(activeCloudWrites);
+  let profileDeleted = false;
+  try {
+    await fsMod.deleteDoc(fsMod.doc(db, 'users', uid));
+    profileDeleted = true;
+    await authMod.deleteUser(user);
+  } catch (err) {
+    if (!profileDeleted) deletingAccountUid = null;
+    const message = profileDeleted
+      ? 'Данные в облаке удалены, но Firebase не подтвердил удаление входа. Повторите последний этап.'
+      : 'Не удалось удалить данные аккаунта. Проверьте соединение и повторите попытку.';
+    throw new Error(message, { cause: err?.code === 'auth/requires-recent-login' ? 'reauth' : undefined });
+  }
+
+  deletingAccountUid = null;
+  resetLocalAccountData();
+  try {
+    for (const key of [LAST_UID_KEY, 'aninovinki_session_hint', 'aninovinki_notifs_v1', 'aninovinki_shiki_nick_v1']) {
+      localStorage.removeItem(key);
+    }
+  } catch {}
+  clearAllNotifs();
+  clearRandomHistory();
+  await Promise.allSettled([clearCropMeta('avatar'), clearCropMeta('banner')]);
+  if (listUpdatedListener) listUpdatedListener();
+}
+
 export async function submitFeedbackMessage({ topic = 'Идея', contact = '', text = '' }) {
   const cleanText = String(text || '').trim().slice(0, 1200);
   if (cleanText.length < 3) throw new Error('Напишите хотя бы несколько слов.');
@@ -276,18 +443,21 @@ export async function submitFeedbackMessage({ topic = 'Идея', contact = '', 
     err.code = 'not-configured';
     throw err;
   }
-  const { db, fsMod } = await loadFirebase();
+  const { auth, db, fsMod } = await loadFirebase();
+  await auth.authStateReady();
+  const author = auth.currentUser;
+  const view = new URLSearchParams(location.hash.slice(1)).get('view');
   try {
     await fsMod.addDoc(fsMod.collection(db, 'feedback'), {
-      topic: String(topic || 'Другое').slice(0, 60),
+      topic: ['Идея', 'Ошибка', 'Вопрос', 'Другое'].includes(topic) ? topic : 'Другое',
       contact: String(contact || '').trim().slice(0, 100),
       text: cleanText,
       status: 'new',
-      uid: currentUser?.uid || null,
-      authorName: currentUser?.displayName || userProfile?.nickname || '',
-      authorEmail: currentUser?.email || '',
-      page: String(location.hash || '').slice(0, 120),
-      createdAt: Date.now(),
+      uid: author?.uid || null,
+      authorName: (author?.displayName || '').slice(0, 100),
+      authorEmail: author?.email || '',
+      page: /^[a-z0-9_-]{1,32}$/.test(view || '') ? `#view=${view}` : '',
+      createdAt: fsMod.serverTimestamp(),
     });
   } catch (err) {
     const wrapped = new Error(
@@ -311,7 +481,7 @@ async function sha256Hex(str) {
 
 export async function isAdminUser(user) {
   const email = String(user?.email || '').trim().toLowerCase();
-  if (!email || !globalThis.crypto?.subtle) return false;
+  if (!email || !user.emailVerified || !globalThis.crypto?.subtle) return false;
   try {
     return (await sha256Hex(email)) === ADMIN_EMAIL_HASH;
   } catch {
@@ -335,7 +505,7 @@ export async function fetchAdminFeedback() {
       authorName: v.authorName || '',
       authorEmail: v.authorEmail || '',
       page: v.page || '',
-      createdAt: Number(v.createdAt) || 0,
+      createdAt: typeof v.createdAt?.toMillis === 'function' ? v.createdAt.toMillis() : Number(v.createdAt) || 0,
     });
   });
   rows.sort((a, b) => b.createdAt - a.createdAt);
@@ -372,7 +542,7 @@ export async function fetchAdminUsers() {
     rows.push({
       uid: d.id,
       email: typeof v.email === 'string' ? v.email : '',
-      nickname: p.nickname || 'Без ника',
+      nickname: typeof p.nickname === 'string' && p.nickname ? p.nickname : 'Без ника',
       bio: p.bio || '',
       avatar: p.avatar || '',
       totalItems: entries.length,

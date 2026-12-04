@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP } from './constants.js?v=85';
-import { safeImageUrl } from './utils.js?v=85';
+import { LIST_STATUS_MAP } from './constants.js?v=88';
+import { parseLibTitleUrl, safeImageUrl } from './utils.js?v=88';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -28,10 +28,16 @@ function writeJSON(key, val) {
   } catch {}
 }
 
+function finiteNumber(value, fallback = 0) {
+  if (typeof value !== 'number' && typeof value !== 'string') return fallback;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+}
+
 // Нормализация старых ключей shiki:123 -> mal:123 для единого списка между Shikimori и AniList
 function normalizeEntry(k, raw) {
   if (!raw || typeof raw !== 'object') return null;
-  let key = raw.key || k;
+  let key = typeof raw.key === 'string' && raw.key ? raw.key : k;
   const mediaType = raw.mediaType || (key.startsWith('manga:') || key.startsWith('al-manga:') ? 'manga' : 'anime');
   let shikiId = raw.shikiId || (raw.source === 'shiki' ? String(raw.id) : null);
   let alId = raw.alId || (raw.source === 'anilist' ? String(raw.id) : null);
@@ -59,6 +65,10 @@ function normalizeEntry(k, raw) {
     alId: alId ? String(alId) : null,
     titleRu: titleRu || '',
     titleEn: titleEn || '',
+    score: finiteNumber(raw.score, null),
+    episodes: Math.max(0, Math.trunc(finiteNumber(raw.episodes))),
+    watchedEp: Math.max(0, Math.trunc(finiteNumber(raw.watchedEp))),
+    userScore: Math.max(0, Math.min(10, finiteNumber(raw.userScore))),
     watchedDate: typeof raw.watchedDate === 'string' ? raw.watchedDate.slice(0, 10) : '',
     userNote: typeof raw.userNote === 'string' ? raw.userNote.slice(0, 1000) : '',
     addedAt: raw.addedAt || raw.updatedAt || raw.savedAt || Date.now(),
@@ -228,7 +238,7 @@ export function getListEntry(key) {
   return userList[key] || null;
 }
 
-export function setListEntry(item, patch) {
+export function setListEntry(item, patch, save = true) {
   const key = item.key;
   const now = Date.now();
   const prev = userList[key] || {
@@ -239,6 +249,7 @@ export function setListEntry(item, patch) {
     alId: item.alId || (item.source === 'anilist' ? String(item.id) : null),
     source: item.source,
     id: item.id,
+    ...(item.externalUrl ? { externalUrl: item.externalUrl } : {}),
     title: item.title,
     titleRu: item.titleRu || (item.source === 'shiki' ? item.title : ''),
     titleEn: item.titleEn || (item.source === 'anilist' ? item.title : (item.origTitle || item.title || '')),
@@ -267,7 +278,12 @@ export function setListEntry(item, patch) {
 
   if (patch.listStatus === '') {
     delete userList[key];
-    persistList();
+    if (userDates[key]) setUserDate(key, '', false);
+    const notifications = getNotifState();
+    delete notifications.seenEp[key];
+    notifications.items = notifications.items.filter(item => item.key !== key);
+    saveNotifState(notifications);
+    if (save) persistList();
     return null;
   }
 
@@ -282,6 +298,7 @@ export function setListEntry(item, patch) {
     titleRu: item.titleRu || prev.titleRu || '',
     titleEn: item.titleEn || prev.titleEn || '',
     poster: item.poster || prev.poster,
+    ...(item.source === 'lib' && item.externalUrl ? { externalUrl: item.externalUrl } : {}),
     score: item.score ?? prev.score,
     status: item.status || prev.status,
     statusRu: item.statusRu || prev.statusRu,
@@ -313,8 +330,10 @@ export function setListEntry(item, patch) {
     next.watchedDate = userDates[key];
   }
   userList[key] = next;
-  recordInitialSeenEp(next);
-  persistList();
+  if (save) {
+    recordInitialSeenEp(next);
+    persistList();
+  }
   return next;
 }
 
@@ -412,42 +431,47 @@ export function exportListJSON() {
 }
 
 export async function importListFile(file) {
+  if (file.size > 5 * 1024 * 1024) throw new Error('JSON-файл превышает 5 МБ.');
   const text = await file.text();
   const parsed = JSON.parse(text);
   const items = parsed?.items && typeof parsed.items === 'object' ? parsed.items : parsed;
   if (!items || typeof items !== 'object' || Array.isArray(items)) {
     throw new Error('Неверный формат JSON-файла.');
   }
-  let count = 0;
+  const imported = Object.create(null);
   for (const [k, raw] of Object.entries(items)) {
     if (!isSafeKey(k)) continue;
     if (!raw || typeof raw !== 'object' || !raw.id || !raw.title) continue;
-    const status = LIST_STATUS_MAP[raw.listStatus] ? raw.listStatus : 'planned';
+    const status = typeof raw.listStatus === 'string' && Object.hasOwn(LIST_STATUS_MAP, raw.listStatus) ? raw.listStatus : 'planned';
     const key = raw.key || k;
     if (!isSafeKey(key)) continue;
-    userList[key] = {
+    const lib = raw.source === 'lib' ? parseLibTitleUrl(raw.externalUrl, raw.title) : null;
+    if (raw.source === 'lib' && !lib) continue;
+    imported[lib?.key || key] = {
       key,
       source: raw.source === 'anilist' ? 'anilist' : 'shiki',
       id: String(raw.id),
       title: String(raw.title),
       origTitle: String(raw.origTitle || ''),
       poster: String(raw.poster || ''),
-      score: raw.score ? Number(raw.score) : null,
+      score: finiteNumber(raw.score, null),
       format: String(raw.format || ''),
       status: String(raw.status || ''),
       statusRu: String(raw.statusRu || ''),
-      episodes: raw.episodes ? Number(raw.episodes) : null,
-      episodesAired: raw.episodesAired ? Number(raw.episodesAired) : null,
+      episodes: finiteNumber(raw.episodes, null),
+      episodesAired: finiteNumber(raw.episodesAired, null),
       seasonRu: String(raw.seasonRu || ''),
       genres: Array.isArray(raw.genres) ? raw.genres.slice(0, 4) : [],
       listStatus: status,
-      watchedEp: Math.max(0, Number(raw.watchedEp) || 0),
-      userScore: Math.min(10, Math.max(0, Number(raw.userScore) || 0)),
-      updatedAt: Number(raw.updatedAt) || Date.now(),
+      watchedEp: Math.max(0, finiteNumber(raw.watchedEp)),
+      userScore: Math.min(10, Math.max(0, finiteNumber(raw.userScore))),
+      updatedAt: finiteNumber(raw.updatedAt) || Date.now(),
+      ...(lib || {}),
     };
-    count++;
   }
+  const count = Object.keys(imported).length;
   if (count === 0) throw new Error('В файле не найдено записей аниме.');
+  Object.assign(userList, imported);
   persistList();
   return count;
 }
@@ -488,16 +512,24 @@ const DEFAULT_PROFILE = {
   showRecent: true,
   accent: 'indigo',
   density: 'normal',
+  profileCardSize: 'medium',
   updatedAt: 0,
 };
 
-const rawProfile = readJSON(PROFILE_KEY, {}) || {};
-// Разрешаем только безопасные URL/растровые data-URL для аватара и баннера
-rawProfile.avatar = safeImageUrl(rawProfile.avatar);
-rawProfile.banner = safeImageUrl(rawProfile.banner);
+function readProfileFields(value) {
+  const fields = {};
+  for (const key of Object.keys(DEFAULT_PROFILE)) {
+    if (value && Object.hasOwn(value, key)) fields[key] = value[key];
+  }
+  for (const key of ['avatar', 'banner']) {
+    if (Object.hasOwn(fields, key)) fields[key] = safeImageUrl(fields[key]);
+  }
+  return fields;
+}
+
 export const userProfile = {
   ...DEFAULT_PROFILE,
-  ...rawProfile,
+  ...readProfileFields(readJSON(PROFILE_KEY, {})),
 };
 
 let onProfileChangeCb = null;
@@ -506,7 +538,7 @@ export function onProfileChange(cb) {
 }
 
 export function setProfilePatch(patch, triggerCloud = true) {
-  Object.assign(userProfile, patch, { updatedAt: Date.now() });
+  Object.assign(userProfile, readProfileFields(patch), { updatedAt: Date.now() });
   writeJSON(PROFILE_KEY, userProfile);
   if (triggerCloud && onProfileChangeCb) onProfileChangeCb(userProfile);
   return userProfile;
@@ -515,7 +547,7 @@ export function setProfilePatch(patch, triggerCloud = true) {
 export function mergeRemoteProfile(remote) {
   if (!remote || typeof remote !== 'object') return false;
   if ((remote.updatedAt || 0) > (userProfile.updatedAt || 0)) {
-    Object.assign(userProfile, DEFAULT_PROFILE, remote);
+    Object.assign(userProfile, DEFAULT_PROFILE, readProfileFields(remote));
     writeJSON(PROFILE_KEY, userProfile);
     return true;
   }

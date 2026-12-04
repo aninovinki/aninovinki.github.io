@@ -1,13 +1,19 @@
-import { RU_SEASON } from './constants.js?v=85';
+import { RU_SEASON } from './constants.js?v=88';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function normalizeUrl(u) {
   if (!u || typeof u !== 'string') return '';
-  const s = u.trim();
-  if (s.startsWith('//')) return 'https:' + s;
-  return /^https?:\/\//i.test(s) ? s : '';
+  const value = u.trim();
+  const absolute = value.startsWith('//') ? `https:${value}` : value;
+  if (!/^https?:\/\//i.test(absolute)) return '';
+  try {
+    const url = new URL(absolute);
+    return url.username || url.password ? '' : url.href;
+  } catch {
+    return '';
+  }
 }
 
 // Строгая проверка URL изображений (защита от CSS-инъекций и data:image/svg+xml)
@@ -19,20 +25,60 @@ export function safeImageUrl(u) {
   return '';
 }
 
+const LIB_SITES = {
+  'mangalib.me': { label: 'MangaLib', path: 'manga', mediaType: 'manga' },
+  'animelib.org': { label: 'AnimeLib', path: 'anime', mediaType: 'anime' },
+  'ranobelib.me': { label: 'RanobeLib', path: 'book', mediaType: 'ranobe' },
+};
+
+export function parseLibTitleUrl(value, name = '') {
+  if (typeof value !== 'string' || value.length > 500) return null;
+  const normalized = normalizeUrl(value);
+  if (!normalized) return null;
+  const url = new URL(normalized);
+  const host = url.hostname.replace(/^www\./, '');
+  if (url.protocol !== 'https:' || url.port || !Object.hasOwn(LIB_SITES, host)) return null;
+  const site = LIB_SITES[host];
+  const match = url.pathname.match(/^\/(?:ru\/)?(manga|anime|book)\/([a-z0-9][a-z0-9_-]{0,179})(?:\/|$)/i);
+  if (!match || match[1].toLowerCase() !== site.path) return null;
+  const slug = match[2].toLowerCase();
+  const readable = slug.replace(/^\d+--/, '').replace(/[-_]+/g, ' ').trim();
+  const title = String(name || '').trim().slice(0, 180) || readable.charAt(0).toUpperCase() + readable.slice(1);
+  if (!title) return null;
+  const canonicalId = slug.match(/^(\d+)--/)?.[1] || slug;
+  const key = `lib:${host}:${canonicalId}`;
+  return { key, id: key, source: 'lib', mediaType: site.mediaType, title, titleRu: title,
+    externalUrl: `https://${host}/ru/${site.path}/${slug}`, externalLabel: site.label, format: site.label };
+}
+
+export function canTrackEpisodes(item) {
+  if (!item || (item.mediaType || 'anime') !== 'anime' || !(item.shikiId || item.malId || (item.source === 'shiki' && item.id))) return false;
+  const status = String(item.status || '').toLowerCase();
+  if (['released', 'finished', 'cancelled', 'canceled'].includes(status)) return false;
+  return ['ongoing', 'releasing', 'anons', 'not_yet_released', 'hiatus'].includes(status)
+    || !item.episodes || (Number(item.episodesAired) || 0) < Number(item.episodes);
+}
+
+export function episodeNotificationLabel(enabled) {
+  return enabled ? 'Отключить уведомления о сериях' : 'Включить уведомления о сериях';
+}
+
 // Безопасный парсер Shikimori BBCode -> HTML (HTML экранируется заранее!)
 export function formatDescription(raw) {
   if (!raw) return '';
   let t = String(raw)
+    .replace(/\0/g, '')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/?[^>]+>/g, '');
   t = esc(t);
+  const links = [];
   t = t
     .replace(/\[(?:character|anime|manga|person|ranobe)=\d+\]([\s\S]*?)\[\/(?:character|anime|manga|person|ranobe)\]/gi, '<strong>$1</strong>')
     .replace(/\[url=([^\]]+)\]([\s\S]*?)\[\/url\]/gi, (_, url, txt) => {
       const clean = normalizeUrl(url.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"'));
-      return clean
-        ? `<a href="${esc(clean)}" target="_blank" rel="noopener noreferrer">${txt}</a>`
-        : txt;
+      if (!clean) return txt;
+      const index = links.push(`<a href="${esc(clean)}" target="_blank" rel="noopener noreferrer">`) - 1;
+      return `\0${index}\0${txt}</a>`;
     })
     .replace(/\[spoiler(?:=([^\]]*))?\]([\s\S]*?)\[\/spoiler\]/gi, (_, title, body) =>
       `<details class="spoiler"><summary>${title ? title : 'Показать спойлер'}</summary><div>${body.trim()}</div></details>`)
@@ -44,7 +90,7 @@ export function formatDescription(raw) {
     .replace(/\[\/?[a-z0-9_=-]+\]/gi, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-  return t;
+  return t.replace(/\0(\d+)\0/g, (_, index) => links[index] || '');
 }
 
 export function formatDate(d) {

@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
-  LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=85';
-import { esc, formatCountdown } from './utils.js?v=85';
+  LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
+} from './constants.js?v=88';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, parseLibTitleUrl, safeImageUrl } from './utils.js?v=88';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -16,23 +16,25 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   toggleTierListPoolItem, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=85';
+} from './storage.js?v=88';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=85';
+} from './api.js?v=88';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=85';
+} from './ui.js?v=88';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=85';
+} from './auth.js?v=88';
+import { downloadListWorkbook, makeManualListCard, readListWorkbook } from './list-excel.js?v=88';
+import { openAccountDeletion } from './account-delete.js?v=88';
 
 // --- Состояние приложения ---
 const state = {
@@ -783,12 +785,12 @@ function applyHashState() {
   if (sharedViewState.active) exitSharedView(false);
 
   const mediaParam = p.get('media');
-  state.media = MEDIA_SECTIONS[mediaParam] ? mediaParam : 'anime';
+  state.media = Object.hasOwn(MEDIA_SECTIONS, mediaParam) ? mediaParam : 'anime';
   const views = getViewsForMedia(state.media);
   const view = p.get('view');
-  state.view = view && views[view] ? view : 'ongoing';
+  state.view = Object.hasOwn(views, view) ? view : 'ongoing';
   state.listTab = p.get('list') || 'all';
-  state.search = p.get('q') || '';
+  state.search = (p.get('q') || '').slice(0, 200);
   state.genre = p.get('genre') || '';
   state.kind = p.get('kind') || '';
   state.season = p.get('season') || '';
@@ -820,12 +822,12 @@ function applyHashState() {
     const parts = animeParam.split(':');
     if (parts.length === 3) {
       const [src, mt, id] = parts;
-      if (validSources.includes(src) && id) {
+      if (validSources.includes(src) && Object.hasOwn(MEDIA_SECTIONS, mt) && /^\d{1,10}$/.test(id)) {
         openModal(src, id, false, { mediaType: mt });
       }
-    } else {
+    } else if (parts.length === 2) {
       const [src, id] = parts;
-      if (validSources.includes(src) && id) {
+      if (validSources.includes(src) && /^\d{1,10}$/.test(id)) {
         openModal(src, id, false, { mediaType: 'anime' });
       }
     }
@@ -894,7 +896,7 @@ function renderTabs() {
 
   const moreHtml = secondary.length ? `
     <div class="tab-more-wrap">
-      <button class="tab-more-btn" id="tab-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-selected="${Boolean(activeSecondary)}">
+      <button class="tab-more-btn${activeSecondary ? ' is-active' : ''}" id="tab-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="tab-more-menu">
         <span>${esc(moreLabel)}</span>
         <span class="tab-more-chev" aria-hidden="true">▾</span>
       </button>
@@ -912,9 +914,10 @@ function renderTabs() {
     $moreMenu.hidden = true;
     document.body.appendChild($moreMenu);
   }
+  $moreMenu.hidden = true;
   $moreMenu.innerHTML = secondary.map(([key, v]) => {
     const selected = !state.search && state.view === key;
-    return `<button class="tab-more-opt" role="menuitemradio" type="button" data-more-view="${key}" aria-selected="${selected}">${esc(v.label)}</button>`;
+    return `<button class="tab-more-opt" role="menuitemradio" type="button" data-more-view="${key}" aria-checked="${selected}" tabindex="-1">${esc(v.label)}</button>`;
   }).join('');
 
   const activeTab = $tabs.querySelector('.tab:not(.tab-secondary-mobile)[aria-selected="true"]') || $tabs.querySelector('.tab[aria-selected="true"]');
@@ -931,31 +934,68 @@ document.addEventListener('click', e => {
     const open = menu.hidden;
     if (open) {
       const rect = moreBtn.getBoundingClientRect();
-      menu.style.top = `${Math.round(rect.bottom + 8)}px`;
+      const above = Math.max(0, rect.top - 20);
+      const below = Math.max(0, window.innerHeight - rect.bottom - 20);
+      menu.style.maxHeight = `${Math.max(above, below)}px`;
       menu.style.right = `${Math.max(12, Math.round(window.innerWidth - rect.right))}px`;
+      menu.hidden = false;
+      const opensUp = menu.offsetHeight > below && above > below;
+      menu.style.top = opensUp ? 'auto' : `${Math.round(rect.bottom + 8)}px`;
+      menu.style.bottom = opensUp ? `${Math.round(window.innerHeight - rect.top + 8)}px` : 'auto';
+      moreBtn.setAttribute('aria-expanded', 'true');
+      (menu.querySelector('[aria-checked="true"]') || menu.firstElementChild)?.focus({ preventScroll: true });
+    } else {
+      closeMoreMenu(menu, true);
     }
-    menu.hidden = !open;
-    moreBtn.setAttribute('aria-expanded', String(open));
     return;
   }
   const opt = e.target.closest('[data-more-view]');
   if (opt && menu) {
     const nextView = opt.dataset.moreView;
-    menu.hidden = true;
-    document.getElementById('tab-more-btn')?.setAttribute('aria-expanded', 'false');
+    closeMoreMenu(menu);
     if (nextView) {
       state.search = '';
       if ($q) $q.value = '';
       syncSearchUI();
       state.view = nextView;
       reloadCatalog();
+      document.getElementById('tab-more-btn')?.focus({ preventScroll: true });
     }
     return;
   }
   if (menu && !menu.hidden && !e.target.closest('#tab-more-menu')) {
-    menu.hidden = true;
-    document.getElementById('tab-more-btn')?.setAttribute('aria-expanded', 'false');
+    closeMoreMenu(menu);
   }
+});
+
+function closeMoreMenu(menu, returnFocus = false) {
+  menu.hidden = true;
+  const button = document.getElementById('tab-more-btn');
+  button?.setAttribute('aria-expanded', 'false');
+  if (returnFocus) button?.focus({ preventScroll: true });
+}
+
+window.addEventListener('resize', () => {
+  const menu = document.getElementById('tab-more-menu');
+  if (menu && !menu.hidden) closeMoreMenu(menu);
+});
+
+document.addEventListener('keydown', event => {
+  const menu = document.getElementById('tab-more-menu');
+  if (!menu || menu.hidden) return;
+  if (event.key === 'Escape' || event.key === 'Tab') {
+    closeMoreMenu(menu, event.key === 'Escape');
+    if (event.key === 'Escape') event.preventDefault();
+    return;
+  }
+  if (!menu.contains(event.target) || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+  const options = Array.from(menu.querySelectorAll('[data-more-view]'));
+  if (!options.length) return;
+  event.preventDefault();
+  const index = options.indexOf(document.activeElement);
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1
+    : (index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
+  options[next].focus();
 });
 
 function renderListSubtabs() {
@@ -1036,7 +1076,9 @@ function showState(title, text, actionsHtml = '') {
 function hideState() { $stateBox.hidden = true; }
 
 // --- Рендер «Моих списков» (раздельно для Аниме / Манги / Манхвы) ---
+let myListRenderRevision = 0;
 function renderMyList() {
+  const revision = ++myListRenderRevision;
   if (listController) listController.abort();
   $moreWrap.hidden = true;
   renderListSubtabs();
@@ -1101,8 +1143,8 @@ function renderMyList() {
             updated = true;
           }
         }
-        if (updated && state.view === 'mylist' && !state.search && state.source === 'shiki') {
-          $grid.innerHTML = filtered.map(it => cardHTML(userList[it.key] || it, true, state.source)).join('');
+        if (updated && revision === myListRenderRevision && !sharedViewState.active && state.view === 'mylist' && !state.search && state.source === 'shiki') {
+          $grid.innerHTML = filtered.filter(it => getListEntry(it.key)).map(it => cardHTML(getListEntry(it.key), true, state.source)).join('');
         }
       }).catch(() => {});
     }
@@ -1141,6 +1183,7 @@ async function renderScheduleView() {
 let isLoadingPage = false;
 
 function isAnyModalOpen() {
+  if (document.querySelector('dialog[open]')) return true;
   return Boolean(
     !$modal.hidden || !$authModal.hidden || !$cropModal.hidden || !$historyModal.hidden
     || ($notifModal && !$notifModal.hidden)
@@ -1503,8 +1546,11 @@ function refreshCardStatusUI(key, { inPlaceOnly = false } = {}) {
     updateCardProgressInPlace(key);
     return;
   }
+  updateNotifBadge();
+  if (!$notifModal.hidden) renderNotifModal();
   renderTabs();
   if (state.view === 'mylist' && !state.search && !sharedViewState.active) renderMyList();
+  if (sharedViewState.active) renderSharedGrid();
 }
 
 // --- Обработчики навигации и фильтров ---
@@ -2218,6 +2264,14 @@ function renderAuthModal() {
       },
     });
   });
+  document.getElementById('pers-delete-account')?.addEventListener('click', () => {
+    openAccountDeletion(authState.user?.uid, () => {
+      closeAuthModal();
+      updateNotifBadge();
+      showToast('Аккаунт удалён.');
+      if (state.view === 'mylist') reloadCatalog();
+    });
+  });
 
   document.getElementById('pers-save')?.addEventListener('click', () => {
     const nick = document.getElementById('pers-nick')?.value.trim() || '';
@@ -2332,7 +2386,7 @@ function renderAuthModal() {
       const entry = getListEntry(btn.dataset.profileOpen);
       if (!entry) return;
       closeAuthModal();
-      const openSrc = entry.source === 'kitsu' && !entry.malId && !entry.alId ? 'kitsu' : state.source;
+      const openSrc = ['lib', 'manual'].includes(entry.source) || (entry.source === 'kitsu' && !entry.malId && !entry.alId) ? entry.source : state.source;
       const targetId = openSrc === 'shiki'
         ? (entry.shikiId || entry.malId || entry.id)
         : openSrc === 'kitsu'
@@ -2438,6 +2492,7 @@ $authModal.addEventListener('click', e => { if (e.target === $authModal) closeAu
 const $drawerAdminBtn = document.getElementById('drawer-admin-btn');
 async function syncAdminFlag(user) {
   const ok = user ? await isAdminUser(user) : false;
+  if (authState.user?.uid !== user?.uid) return;
   if (authState.isAdmin !== ok) {
     authState = { ...authState, isAdmin: ok };
     if ($drawerAdminBtn) $drawerAdminBtn.hidden = !ok;
@@ -2448,6 +2503,7 @@ async function syncAdminFlag(user) {
 }
 
 onAuthStatusChange(next => {
+  if (next.user?.uid !== authState.user?.uid) clearAdminSession();
   authResolved = true;
   authState = { ...next, isAdmin: Boolean(authState.isAdmin && next.user?.uid === authState.user?.uid) };
   saveSessionHint(next);
@@ -2497,10 +2553,7 @@ async function encodeSharePayload(obj) {
   if (typeof CompressionStream !== 'undefined') {
     try {
       const cs = new CompressionStream('deflate-raw');
-      const writer = cs.writable.getWriter();
-      writer.write(rawBytes);
-      writer.close();
-      const buf = await new Response(cs.readable).arrayBuffer();
+      const buf = await new Response(new Blob([rawBytes]).stream().pipeThrough(cs)).arrayBuffer();
       return 'z.' + bytesToB64Url(new Uint8Array(buf));
     } catch {}
   }
@@ -2517,10 +2570,7 @@ async function decodeSharePayload(code) {
   if (bytes.length > 16384) throw new Error('Некорректный размер данных.');
   if (prefix === 'z.' && typeof DecompressionStream !== 'undefined') {
     const ds = new DecompressionStream('deflate-raw');
-    const writer = ds.writable.getWriter();
-    writer.write(bytes);
-    writer.close();
-    const reader = ds.readable.getReader();
+    const reader = new Blob([bytes]).stream().pipeThrough(ds).getReader();
     const chunks = [];
     let total = 0;
     while (true) {
@@ -2553,6 +2603,34 @@ let shareModalState = {
   excluded: new Set(),
 };
 
+async function getShareAvatar() {
+  const avatar = safeImageUrl(userProfile.avatar) || safeImageUrl(authState.user?.photoURL);
+  if (/^https:\/\//i.test(avatar)) return avatar.length <= 1000 ? avatar : '';
+  if (!avatar.startsWith('data:image/')) return '';
+  try {
+    const image = new Image();
+    image.src = avatar;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const context = canvas.getContext('2d');
+    const rect = userProfile.avatarRect;
+    const { naturalWidth: width, naturalHeight: height } = image;
+    const size = Math.min(width, height);
+    const hasCrop = rect && [rect.fx, rect.fy, rect.fw, rect.fh].every(Number.isFinite) && rect.fw > 0 && rect.fh > 0;
+    const pos = (value, span) => Math.max(0, Math.min(100, Number.isFinite(Number(value)) ? Number(value) : 50)) * span / 100;
+    context.drawImage(image, hasCrop ? rect.fx * width : pos(userProfile.avatarPosX, width - size),
+      hasCrop ? rect.fy * height : pos(userProfile.avatarPosY, height - size),
+      hasCrop ? rect.fw * width : size, hasCrop ? rect.fh * height : size, 0, 0, 64, 64);
+    for (const quality of [0.75, 0.6, 0.4]) {
+      const preview = canvas.toDataURL('image/jpeg', quality);
+      if (preview.length <= 4600) return preview;
+    }
+  } catch {}
+  return '';
+}
+
 async function buildShareLink(scope = 'all', media = state.media) {
   const all = Object.values(userList).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
   let items = scope === 'all' ? all : all.filter(it => (it.mediaType || 'anime') === media);
@@ -2572,16 +2650,19 @@ async function buildShareLink(scope = 'all', media = state.media) {
     ];
     const dStr = shareModalState.showDates ? (it.watchedDate || getUserDate(it.key) || '') : '';
     const nStr = shareModalState.showNotes ? (getUserNote(it.key) || '').slice(0, 120) : '';
-    if (dStr || nStr) row.push(dStr);
-    if (nStr) row.push(nStr);
+    const lib = it.source === 'lib' ? parseLibTitleUrl(it.externalUrl) : null;
+    const extra = lib ? [lib.externalUrl, it.title] : it.source === 'manual' ? ['', it.title] : null;
+    if (dStr || nStr || extra) row.push(dStr);
+    if (nStr || extra) row.push(nStr);
+    if (extra) row.push(extra);
     return row;
   });
   const payload = { n: ownerName, i: packed };
   if (shareModalState.showAvatar) {
-    const rawAv = userProfile.avatar || authState.user?.photoURL || '';
-    if (typeof rawAv === 'string' && /^https:\/\//i.test(rawAv) && rawAv.length < 300) {
+    const rawAv = await getShareAvatar();
+    if (rawAv) {
       payload.a = rawAv;
-      if (userProfile.avatarRect && userProfile.avatarRect.fw > 0 && userProfile.avatarRect.fh > 0) {
+      if (rawAv.startsWith('https://') && userProfile.avatarRect && userProfile.avatarRect.fw > 0 && userProfile.avatarRect.fh > 0) {
         const r = userProfile.avatarRect;
         payload.r = [
           Number(r.fx.toFixed(3)),
@@ -2593,9 +2674,20 @@ async function buildShareLink(scope = 'all', media = state.media) {
     }
     if (userProfile.bio) payload.b = String(userProfile.bio).slice(0, 120);
   }
-  const encoded = await encodeSharePayload(payload);
+  let encoded = await encodeSharePayload(payload);
+  if (encoded.length > 16000) {
+    let low = 0;
+    let high = packed.length;
+    while (low + 1 < high) {
+      const middle = Math.floor((low + high) / 2);
+      const candidate = await encodeSharePayload({ ...payload, i: packed.slice(0, middle) });
+      if (candidate.length <= 16000) { low = middle; encoded = candidate; } else { high = middle; }
+    }
+    if (!low) return { url: '', count: 0 };
+    packed.length = low;
+  }
   const baseUrl = `${location.origin}${location.pathname}`;
-  return { url: `${baseUrl}#share=${encoded}`, count: items.length };
+  return { url: `${baseUrl}#share=${encoded}`, count: packed.length };
 }
 
 function renderShareExcludeList() {
@@ -2615,8 +2707,11 @@ function renderShareExcludeList() {
   }).join('');
 }
 
+let shareLinkRevision = 0;
 async function refreshShareModalLink() {
   if (!$shareModal) return;
+  const revision = ++shareLinkRevision;
+  $shareCopyBtn.disabled = true;
   const mediaLabel = MEDIA_SECTIONS[shareModalState.media]?.label || 'Аниме';
   const all = Object.values(userList);
   const curCnt = all.filter(it => (it.mediaType || 'anime') === shareModalState.media).length;
@@ -2627,6 +2722,7 @@ async function refreshShareModalLink() {
   });
   renderShareExcludeList();
   const { url, count } = await buildShareLink(shareModalState.scope, shareModalState.media);
+  if (revision !== shareLinkRevision || $shareModal.hidden) return;
   if (!count) {
     $shareLinkInput.value = 'В выбранном разделе пока нет тайтлов';
     $shareCopyBtn.disabled = true;
@@ -2698,6 +2794,95 @@ function closeShikiImportModal() {
 $mylistShikiBtn?.addEventListener('click', openShikiImportModal);
 $shikiClose?.addEventListener('click', closeShikiImportModal);
 $shikiModal?.addEventListener('click', e => { if (e.target === $shikiModal) closeShikiImportModal(); });
+
+const $listTools = document.getElementById('list-tools-dialog');
+const $listToolsStatus = document.getElementById('list-tools-status');
+const $libTitleForm = document.getElementById('lib-title-form');
+const $libUrl = document.getElementById('lib-title-url');
+const $libName = document.getElementById('lib-title-name');
+const $excelTools = document.getElementById('excel-tools');
+const $excelFile = document.getElementById('excel-list-file');
+const $excelImport = document.getElementById('excel-import-btn');
+const $excelExport = document.getElementById('excel-export-btn');
+
+function listToolsStatus(text = '', state = '') {
+  $listToolsStatus.textContent = text;
+  $listToolsStatus.className = `util-status ${state}`;
+  $listToolsStatus.hidden = !text;
+}
+
+function openListTools(mode) {
+  const lib = mode === 'lib';
+  $libTitleForm.hidden = !lib;
+  $excelTools.hidden = lib;
+  listToolsStatus();
+  document.getElementById('list-tools-title').textContent = lib ? 'Добавить по ссылке' : 'Мои списки в Excel';
+  document.getElementById('list-tools-help').textContent = lib
+    ? 'Вставьте ссылку на тайтл из MangaLib, AnimeLib или RanobeLib. Можно уточнить название перед добавлением.'
+    : 'Для импорта используйте .xlsx со столбцом «Название» в первой строке. Другие поля можно взять из выгрузки.';
+  $listTools.showModal();
+  (lib ? $libUrl : $excelFile).focus();
+}
+
+document.getElementById('mylist-lib-btn')?.addEventListener('click', () => openListTools('lib'));
+document.getElementById('mylist-excel-btn')?.addEventListener('click', () => openListTools('excel'));
+$libTitleForm?.addEventListener('submit', event => {
+  event.preventDefault();
+  const item = parseLibTitleUrl($libUrl.value.trim(), $libName.value);
+  if (!item) { listToolsStatus('Вставьте HTTPS-ссылку на страницу тайтла из MangaLib, AnimeLib или RanobeLib.', 'err'); return; }
+  const existing = getListEntry(item.key);
+  if (!existing || $libName.value.trim()) setListEntry(item, {});
+  $libTitleForm.reset();
+  $listTools.close();
+  if (state.media !== item.mediaType) {
+    state.media = item.mediaType;
+    renderMediaUI();
+  }
+  state.listTab = 'all';
+  reloadCatalog();
+  showToast(existing ? 'Тайтл уже в вашем списке.' : `«${item.title}» добавлен в планы.`);
+});
+
+$excelImport?.addEventListener('click', async () => {
+  const file = $excelFile.files[0];
+  if (!file) { listToolsStatus('Выберите файл .xlsx.', 'err'); return; }
+  const uid = authState.user?.uid;
+  $excelImport.disabled = true;
+  listToolsStatus('Читаем таблицу…');
+  try {
+    const entries = await readListWorkbook(file);
+    if (authState.user?.uid !== uid) throw new Error('Аккаунт сменился. Откройте таблицу ещё раз.');
+    for (const { card, patch, note } of entries) {
+      if (note) setUserNote(card.key, note, false);
+      setListEntry(card, patch, false);
+    }
+    persistList();
+    state.listTab = 'all';
+    reloadCatalog();
+    updateAuthUI();
+    $excelFile.value = '';
+    listToolsStatus(`Импортировано тайтлов: ${entries.length}.`, 'ok');
+  } catch (error) {
+    listToolsStatus(error.message || 'Не удалось прочитать файл.', 'err');
+  } finally {
+    $excelImport.disabled = false;
+  }
+});
+
+$excelExport?.addEventListener('click', async () => {
+  $excelExport.disabled = true;
+  listToolsStatus('Готовим файл…');
+  try {
+    await downloadListWorkbook(Object.values(userList).map(item => ({
+      ...item, watchedDate: getUserDate(item.key) || item.watchedDate, userNote: getUserNote(item.key) || item.userNote,
+    })));
+    listToolsStatus('Файл Excel готов.', 'ok');
+  } catch (error) {
+    listToolsStatus(error.message || 'Не удалось сохранить файл.', 'err');
+  } finally {
+    $excelExport.disabled = false;
+  }
+});
 
 $shikiForm?.addEventListener('submit', async e => {
   e.preventDefault();
@@ -2780,7 +2965,7 @@ $fbTopics?.addEventListener('click', e => {
   const btn = e.target.closest('[data-fb-topic]');
   if (!btn) return;
   fbTopic = btn.dataset.fbTopic;
-  $fbTopics.querySelectorAll('[data-fb-topic]').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+  $fbTopics.querySelectorAll('[data-fb-topic]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
 });
 $fbText?.addEventListener('input', () => {
   if ($fbCounter) $fbCounter.textContent = `${$fbText.value.length} / 1200`;
@@ -2804,9 +2989,7 @@ $fbForm?.addEventListener('submit', async e => {
   } catch (err) {
     $fbStatus.className = 'util-status err';
     if (err.code === 'permission-denied') {
-      const ghTitle = encodeURIComponent(`[${fbTopic}] Обратная связь с сайта`);
-      const ghBody = encodeURIComponent(`${text}${contact ? `\n\nКонтакт: ${contact}` : ''}`);
-      $fbStatus.innerHTML = `${esc(err.message)} Пока можно отправить через <a href="https://github.com/aninovinki/aninovinki.github.io/issues/new?title=${ghTitle}&body=${ghBody}" target="_blank" rel="noopener noreferrer">GitHub Issues ↗</a>.`;
+      $fbStatus.innerHTML = `${esc(err.message)} Для публичного сообщения можно открыть <a href="https://github.com/aninovinki/aninovinki.github.io/issues/new" target="_blank" rel="noopener noreferrer">GitHub Issues ↗</a>.`;
     } else {
       $fbStatus.textContent = err.message || 'Не удалось отправить сообщение.';
     }
@@ -2896,7 +3079,7 @@ async function openSharedView(shareCode) {
   try {
     const parsed = await decodeSharePayload(shareCode);
     const owner = String(parsed?.n || 'Пользователь').slice(0, 40);
-    const ownerAv = typeof parsed?.a === 'string' && /^https:\/\//i.test(parsed.a) ? parsed.a : '';
+    const ownerAv = typeof parsed?.a === 'string' && parsed.a.length <= 4600 ? safeImageUrl(parsed.a) : '';
     const ownerBio = typeof parsed?.b === 'string' ? parsed.b.slice(0, 120) : '';
     const ownerRect = Array.isArray(parsed?.r) && parsed.r.length === 4 ? parsed.r : null;
     const rawItems = (Array.isArray(parsed?.i) ? parsed.i : []).slice(0, 150);
@@ -2907,15 +3090,17 @@ async function openSharedView(shareCode) {
     const $sharedAvatar = document.getElementById('shared-avatar');
     const $sharedBio = document.getElementById('shared-bio');
     if ($sharedAvatar) {
+      const initial = (owner[0] || 'П').toUpperCase();
       if (ownerAv) {
         let st = 'object-fit:cover;width:100%;height:100%';
-        if (ownerRect && ownerRect[2] > 0 && ownerRect[3] > 0) {
+        if (ownerRect && ownerRect.every(Number.isFinite) && ownerRect[2] > 0 && ownerRect[3] > 0) {
           const [fx, fy, fw, fh] = ownerRect;
           st = `position:absolute;max-width:none;max-height:none;width:${(100 / fw).toFixed(3)}%;height:${(100 / fh).toFixed(3)}%;left:${((-fx / fw) * 100).toFixed(3)}%;top:${((-fy / fh) * 100).toFixed(3)}%;object-fit:fill`;
         }
-        $sharedAvatar.innerHTML = `<img src="${esc(ownerAv)}" alt="${esc(owner)}" style="${st}">`;
+        $sharedAvatar.innerHTML = `<img src="${esc(ownerAv)}" alt="${esc(owner)}" referrerpolicy="no-referrer" style="${st}">`;
+        $sharedAvatar.firstElementChild.addEventListener('error', () => { $sharedAvatar.textContent = initial; }, { once: true });
       } else {
-        $sharedAvatar.innerHTML = `<span>${esc((owner[0] || 'П').toUpperCase())}</span>`;
+        $sharedAvatar.textContent = initial;
       }
     }
     if ($sharedBio) {
@@ -2928,15 +3113,20 @@ async function openSharedView(shareCode) {
     const mangaIds = [];
     const metaList = rawItems.map(row => {
       if (!Array.isArray(row)) return null;
-      const mt = CODE_TO_MEDIA[row[0]] || 'anime';
+      const mt = Object.hasOwn(CODE_TO_MEDIA, row[0]) ? CODE_TO_MEDIA[row[0]] : 'anime';
       const id = String(row[1] || '');
-      if (!/^\d{1,10}$/.test(id)) return null;
-      if (isReadMedia(mt)) mangaIds.push(id);
-      else animeIds.push(id);
+      const extra = Array.isArray(row[7]) && typeof row[7][1] === 'string' ? row[7] : null;
+      const localCard = extra ? (extra[0] ? parseLibTitleUrl(extra[0], extra[1]) : makeManualListCard(extra[1], mt)) : null;
+      if (!localCard) {
+        if (!/^\d{1,10}$/.test(id)) return null;
+        if (isReadMedia(mt)) mangaIds.push(id);
+        else animeIds.push(id);
+      }
       return {
         mediaType: mt,
         id,
-        listStatus: CODE_TO_ST[row[2]] || 'planned',
+        localCard,
+        listStatus: Object.hasOwn(CODE_TO_ST, row[2]) ? CODE_TO_ST[row[2]] : 'planned',
         watchedEp: Math.max(0, Math.min(99999, Number(row[3]) || 0)),
         userScore: Math.max(0, Math.min(10, Number(row[4]) || 0)),
         watchedDate: typeof row[5] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row[5]) ? row[5] : '',
@@ -2962,7 +3152,7 @@ async function openSharedView(shareCode) {
     const mangaMap = new Map(mangas.map(m => [String(m.id), m]));
 
     sharedViewState.items = metaList.map(m => {
-      const card = isReadMedia(m.mediaType) ? mangaMap.get(m.id) : animeMap.get(m.id);
+      const card = m.localCard || (isReadMedia(m.mediaType) ? mangaMap.get(m.id) : animeMap.get(m.id));
       if (!card) return null;
       cardIndex.set(card.key, card);
       return { card, info: m };
@@ -3027,7 +3217,7 @@ function renderHistoryModal() {
     const metaParts = [secLabel, it.format, it.score ? `★ ${Number(it.score).toFixed(1)}` : '', formatRolledTime(it.rolledAt)].filter(Boolean);
     return `
       <button type="button" class="history-item" data-hist-open="${esc(it.source)}:${esc(it.mediaType || 'anime')}:${esc(it.id)}">
-        <img src="${esc(it.poster)}" alt="${esc(it.title)}" loading="lazy" onerror="this.style.visibility='hidden'">
+        <img src="${esc(it.poster)}" alt="${esc(it.title)}" loading="lazy" data-image-fallback="hide">
         <span class="history-info">
           <span class="history-title">${esc(it.title)}</span>
           <span class="history-meta">${esc(metaParts.join(' · '))}</span>
@@ -3136,11 +3326,12 @@ function openQuickStatusPop(btn, key) {
   $quickStatusPop.hidden = false;
   const rect = btn.getBoundingClientRect();
   const popW = $quickStatusPop.offsetWidth || 204;
-  const popH = $quickStatusPop.offsetHeight || 260;
-  let left = rect.right - popW;
-  if (left < 10) left = Math.min(rect.left, window.innerWidth - popW - 10);
-  let top = rect.bottom + 6;
-  if (top + popH > window.innerHeight - 10) top = Math.max(10, rect.top - popH - 6);
+  const above = Math.max(0, rect.top - 16);
+  const below = Math.max(0, window.innerHeight - rect.bottom - 16);
+  const opensUp = $quickStatusPop.scrollHeight > below && above > below;
+  $quickStatusPop.style.maxHeight = `${opensUp ? above : below}px`;
+  const left = Math.max(10, Math.min(rect.right - popW, window.innerWidth - popW - 10));
+  const top = opensUp ? Math.max(10, rect.top - $quickStatusPop.offsetHeight - 6) : rect.bottom + 6;
   $quickStatusPop.style.left = `${Math.round(left)}px`;
   $quickStatusPop.style.top = `${Math.round(top)}px`;
 }
@@ -3193,6 +3384,20 @@ window.addEventListener('scroll', () => {
 
 // --- Клики по сетке и расписанию ---
 $grid.addEventListener('click', e => {
+  const notifyBtn = e.target.closest('[data-card-notify]');
+  if (notifyBtn) {
+    const key = notifyBtn.dataset.cardNotify;
+    const entry = getListEntry(key);
+    if (!canTrackEpisodes(entry)) return;
+    const enabled = toggleEntryNotify(key);
+    notifyBtn.textContent = `Уведомления: ${enabled ? 'вкл.' : 'выкл.'}`;
+    notifyBtn.title = episodeNotificationLabel(enabled);
+    notifyBtn.setAttribute('aria-label', notifyBtn.title);
+    notifyBtn.classList.toggle('is-on', enabled);
+    notifyBtn.classList.toggle('is-muted', !enabled);
+    showToast(enabled ? 'Уведомления о новых сериях включены' : 'Уведомления для этого тайтла отключены');
+    return;
+  }
   const removeBtn = e.target.closest('[data-remove-list]');
   if (removeBtn) {
     const key = removeBtn.dataset.removeList;
@@ -3420,6 +3625,9 @@ function updateModalBackBtn() {
 }
 
 async function openModal(source, id, updateUrl = true, opts = {}) {
+  const isLocal = source === 'lib' || source === 'manual';
+  const localCard = isLocal ? getListEntry(id) || cardIndex.get(id) : null;
+  if (isLocal && !localCard) return;
   if (modalController) modalController.abort();
   modalController = new AbortController();
 
@@ -3428,13 +3636,13 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
     lastFocus = document.activeElement;
     if (updateUrl) pushOverlayHistory('title');
   }
-  const mediaType = opts.mediaType || 'anime';
+  const mediaType = localCard?.mediaType || opts.mediaType || 'anime';
   const isRead = isReadMedia(mediaType);
   const isMalKey = source === 'shiki' || opts.byMalId;
   const previewKey = isRead
     ? (isMalKey ? `manga:${id}` : source === 'kitsu' ? `kitsu-manga:${id}` : `al-manga:${id}`)
     : (isMalKey ? `mal:${id}` : `${source}:${id}`);
-  const preview = cardIndex.get(previewKey) || getListEntry(previewKey) || null;
+  const preview = localCard || cardIndex.get(previewKey) || getListEntry(previewKey) || null;
   activeDetail = null;
 
   updateModalBackBtn();
@@ -3445,7 +3653,20 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
   $modal.hidden = false;
   $modal.scrollTop = 0;
   document.body.style.overflow = 'hidden';
-  if (updateUrl && !opts.byMalId && !sharedViewState.active) syncHash(isRead ? `${source}:${mediaType}:${id}` : `${source}:${id}`);
+  if (updateUrl && !isLocal && !opts.byMalId && !sharedViewState.active) syncHash(isRead ? `${source}:${mediaType}:${id}` : `${source}:${id}`);
+
+  if (localCard) {
+    const link = source === 'lib' ? parseLibTitleUrl(localCard.externalUrl) : null;
+    activeDetail = {
+      ...localCard, posterLarge: localCard.poster || PLACEHOLDER_SVG, altTitles: [],
+      studios: [], genres: [], characters: [], videos: [],
+      externalUrl: link?.externalUrl, externalLabel: link ? `Открыть в ${link.externalLabel}` : '',
+      descriptionHtml: link ? 'Тайтл добавлен по ссылке.' : 'Тайтл добавлен из Excel.',
+    };
+    $mBody.innerHTML = renderModalFull(activeDetail);
+    wireModalTracker(activeDetail);
+    return;
+  }
 
   try {
     const preMalId = preview?.malId || ((source === 'shiki' || opts.byMalId) ? id : null);
@@ -3550,10 +3771,10 @@ function wireModalTracker(detail) {
     if ($dateClear) $dateClear.hidden = !savedD;
     if ($epNotifyBtn) {
       const on = entry?.notifyEp !== false;
-      $epNotifyBtn.hidden = !inList;
+      $epNotifyBtn.hidden = !inList || ['completed', 'dropped'].includes(st);
       $epNotifyBtn.classList.toggle('is-on', on);
       $epNotifyBtn.classList.toggle('is-muted', !on);
-      $epNotifyBtn.textContent = on ? 'Серии: Вкл' : 'Серии: Выкл';
+      $epNotifyBtn.textContent = episodeNotificationLabel(on);
     }
 
     $statusBtn.className = `status-trigger ${st ? `st-${st}` : ''}`;
@@ -3978,6 +4199,7 @@ document.getElementById('close').addEventListener('click', () => closeModal(true
 $modal.addEventListener('click', e => { if (e.target === $modal) closeModal(true); });
 
 document.addEventListener('keydown', e => {
+  if (document.querySelector('dialog[open]')) return;
   if (!$lightbox.hidden) {
     if (e.key === 'Escape') return closeLightbox();
     if (e.key === 'ArrowLeft') return showLightboxSlide(lbIndex - 1);
@@ -4183,6 +4405,14 @@ const adminState = {
   users: [],
 };
 
+function clearAdminSession() {
+  closeAdminModal();
+  Object.assign(adminState, { feedback: [], users: [], userQuery: '', loading: false, error: '', permDenied: false });
+  $adminBody?.replaceChildren();
+  if ($adminFbCnt) $adminFbCnt.textContent = '0';
+  if ($adminUsersCnt) $adminUsersCnt.textContent = '0';
+}
+
 function fmtAdminDate(ts) {
   if (!ts) return '—';
   try {
@@ -4196,6 +4426,8 @@ function fmtAdminDate(ts) {
 
 async function loadAdminData() {
   if (!authState.isAdmin) return;
+  const sessionUid = authState.user?.uid;
+  const sessionIsCurrent = () => authState.isAdmin && authState.user?.uid === sessionUid;
   adminState.loading = true;
   adminState.error = '';
   adminState.permDenied = false;
@@ -4205,18 +4437,22 @@ async function loadAdminData() {
       fetchAdminFeedback(),
       fetchAdminUsers(),
     ]);
+    if (!sessionIsCurrent()) return;
     adminState.feedback = fbRows;
     adminState.users = userRows;
     if ($adminFbCnt) $adminFbCnt.textContent = String(fbRows.length);
     if ($adminUsersCnt) $adminUsersCnt.textContent = String(userRows.length);
   } catch (err) {
+    if (!sessionIsCurrent()) return;
     adminState.permDenied = err?.code === 'permission-denied';
     adminState.error = adminState.permDenied
       ? 'База данных ещё не разрешила чтение для администратора. Обновите правила доступа в консоли проекта один раз.'
       : (err?.message || 'Не удалось загрузить данные.');
   } finally {
-    adminState.loading = false;
-    renderAdminBody();
+    if (sessionIsCurrent()) {
+      adminState.loading = false;
+      renderAdminBody();
+    }
   }
 }
 
@@ -4328,7 +4564,7 @@ function renderAdminBody() {
       return `
         <div class="admin-user-row">
           <div class="admin-user-main">
-            <div class="admin-user-av">${u.avatar && /^https?:|^data:image\//.test(u.avatar) ? `<img src="${esc(u.avatar)}" alt="">` : esc(letter)}</div>
+            <div class="admin-user-av">${safeImageUrl(u.avatar) ? `<img src="${esc(safeImageUrl(u.avatar))}" alt="">` : esc(letter)}</div>
             <div>
               <strong>${esc(u.nickname)}</strong>
               <div class="util-note">${u.email ? `${esc(u.email)} · ` : ''}Обновлён: ${esc(fmtAdminDate(u.updatedAt))}</div>
@@ -4686,14 +4922,8 @@ const $notifReadBtn = document.getElementById('notif-read-btn');
 const $notifClearBtn = document.getElementById('notif-clear-btn');
 
 function getTrackedOngoingEntries() {
-  return Object.values(userList).filter(e => {
-    if (!e || e.mediaType !== 'anime') return false;
-    if (e.listStatus === 'dropped' || e.listStatus === 'completed') return false;
-    if (e.notifyEp === false) return false;
-    const isOngoing = e.status === 'ongoing' || e.status === 'RELEASING' || e.status === 'anons' || e.status === 'NOT_YET_RELEASED';
-    const unfinished = !e.episodes || (Number(e.episodesAired) || 0) < Number(e.episodes);
-    return (isOngoing || unfinished) && (e.shikiId || e.malId);
-  });
+  return Object.values(userList).filter(entry => canTrackEpisodes(entry)
+    && !['dropped', 'completed'].includes(entry.listStatus) && entry.notifyEp !== false);
 }
 
 function updateNotifBadge() {
@@ -4749,7 +4979,7 @@ function renderNotifModal() {
               data-notif-id="${esc(it.id)}"
               data-notif-source="${esc(it.source || 'shiki')}"
               data-notif-open-id="${esc(it.openId)}">
-              <img class="notif-poster" src="${esc(it.poster || '')}" alt="" loading="lazy">
+              <img class="notif-poster" src="${esc(notifCover(it))}" alt="" loading="lazy" data-image-fallback="poster">
               <span class="notif-info">
                 <span class="notif-item-title">${esc(it.title)}</span>
                 <span class="notif-item-meta">
@@ -4776,7 +5006,8 @@ function renderNotifModal() {
             const nextNum = (Number(e.episodesAired) || 0) + 1;
             return `
               <li>
-                <button type="button" class="notif-up-row" data-notif-source="${esc(e.source || 'shiki')}" data-notif-open-id="${esc(e.shikiId || e.malId || e.id)}">
+                <button type="button" class="notif-up-row" data-notif-source="shiki" data-notif-open-id="${esc(e.shikiId || e.malId || e.id)}">
+                  <img class="notif-poster" src="${esc(notifCover(e))}" alt="" loading="lazy" data-image-fallback="poster">
                   <span class="notif-up-name">${esc(e.titleRu || e.title)}</span>
                   <span class="notif-up-meta">${nextNum} серия · ${esc(cd || 'скоро')}</span>
                 </button>
@@ -4787,6 +5018,10 @@ function renderNotifModal() {
     : '';
 
   $notifBody.innerHTML = itemsHtml + upcomingHtml;
+}
+
+function notifCover(item) {
+  return safeImageUrl(item.poster) || safeImageUrl(getListEntry(item.key)?.poster) || PLACEHOLDER_SVG;
 }
 
 function openNotifModal() {
@@ -4880,7 +5115,8 @@ async function checkNewEpisodes({ manual = false } = {}) {
           try {
             const notif = new Notification(`${n.title} — ${n.ep} серия`, {
               body: `Вышла новая серия${n.totalEp ? ` (${n.ep} из ${n.totalEp})` : ''}. Нажмите, чтобы открыть на АниНовинки.`,
-              icon: n.poster || undefined,
+              icon: notifCover(n),
+              image: notifCover(n),
               tag: `anv-ep-${n.key}-${n.ep}`,
             });
             notif.onclick = () => {
@@ -6017,6 +6253,15 @@ document.addEventListener('keydown', e => {
 });
 
 // --- Старт ---
+document.addEventListener('error', event => {
+  const image = event.target;
+  if (!(image instanceof HTMLImageElement)) return;
+  const fallback = image.dataset.imageFallback;
+  if (!fallback) return;
+  delete image.dataset.imageFallback;
+  if (fallback === 'poster') image.src = PLACEHOLDER_SVG;
+  else image.style.visibility = 'hidden';
+}, true);
 initStarPicker();
 populateSeasons();
 applyHashState();
