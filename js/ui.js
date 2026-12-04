@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=68';
+} from './constants.js?v=69';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=68';
-import { getListEntry, getUserNote, isCharSavedForTier } from './storage.js?v=68';
+} from './utils.js?v=69';
+import { getListEntry, getUserNote, isCharSavedForTier } from './storage.js?v=69';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -673,7 +673,6 @@ const MANGA_PROVIDERS = [
 const RANOBE_PROVIDERS = [
   { name: 'RanobeLib', url: q => `https://ranobelib.me/ru/catalog?q=${q}`, badge: 'Читалка' },
   { name: 'RuRanobe', url: q => `https://ruranobe.ru/projects?query=${q}`, badge: 'Переводы' },
-  { name: 'Rulate', url: q => `https://tl.rulate.ru/search?t=${q}`, badge: 'Главы' },
 ];
 
 function renderWatchBoxHTML(d, mediaType, isRead) {
