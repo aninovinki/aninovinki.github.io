@@ -21,16 +21,16 @@
   <link rel="dns-prefetch" href="https://shikimori.one">
   <link rel="dns-prefetch" href="https://desu.shikimori.io">
   <link rel="dns-prefetch" href="https://www.gstatic.com">
-  <link rel="modulepreload" href="js/app.js?v=93">
-  <link rel="modulepreload" href="js/constants.js?v=93">
-  <link rel="modulepreload" href="js/utils.js?v=93">
-  <link rel="modulepreload" href="js/storage.js?v=93">
-  <link rel="modulepreload" href="js/api.js?v=93">
-  <link rel="modulepreload" href="js/ui.js?v=93">
-  <link rel="modulepreload" href="js/auth.js?v=93">
+  <link rel="modulepreload" href="js/app.js?v=94">
+  <link rel="modulepreload" href="js/constants.js?v=94">
+  <link rel="modulepreload" href="js/utils.js?v=94">
+  <link rel="modulepreload" href="js/storage.js?v=94">
+  <link rel="modulepreload" href="js/api.js?v=94">
+  <link rel="modulepreload" href="js/ui.js?v=94">
+  <link rel="modulepreload" href="js/auth.js?v=94">
   <script>try{var r=document.documentElement,t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')r.dataset.theme=t;var p=JSON.parse(localStorage.getItem('aninovinki_profile_v1')||'null');if(p){if(p.accent&&/^[a-z]{3,16}$/.test(p.accent)&&p.accent!=='indigo')r.dataset.accent=p.accent;if(p.density==='list'||p.density==='grid')r.dataset.density=p.density;}}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=93">
+  <link rel="stylesheet" href="css/styles.css?v=94">
   <noscript><style>body{opacity:1!important}</style></noscript>
 </head>
 <body>
@@ -876,7 +876,7 @@
         </span>
         <div>
           <strong>Колесо выбора</strong>
-          <p>Добавляйте тайтлы из текущего раздела или живого поиска, выбирайте режим «Обычное» / «На выбывание», стиль с обложками, время от 0.5 сек и историю прокруток.</p>
+          <p>Добавьте минимум два тайтла через поиск или из своего списка, затем нажмите «Крутить колесо». В режиме «На выбывание» продолжайте вращать до последнего участника.</p>
         </div>
       </div>
       <div class="onboard-card">
@@ -885,7 +885,7 @@
         </span>
         <div>
           <strong>Тир-листы тайтлов и персонажей</strong>
-          <p>Создавайте свои тир-листы и тиры, перетаскивайте карточки, меняйте их размер (мелкие/средние/крупные) и открывайте любой тайтл двойным кликом.</p>
+          <p>Найдите тайтл по названию и нажмите «+» рядом с ним. Выберите тир под карточкой или перетащите её в ряд. Крестик на тайтле убирает его и связанных персонажей из этого тир-листа.</p>
         </div>
       </div>
       <div class="onboard-card">
@@ -911,8 +911,8 @@
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         </span>
         <div>
-          <strong>Перенос списков с Shikimori</strong>
-          <p>Откройте «Мои списки» или профиль и нажмите «Shikimori» — все ваши аниме, манга, манхва, маньхуа и ранобэ загрузятся разом по нику.</p>
+          <strong>Списки и импорт</strong>
+          <p>В «Моих списках» импортируйте закладки по нику Shikimori или Lib. Используйте поиск и фильтры, отмечайте серии и главы кнопками + и −. В профиле выберите любимый жанр, чтобы увидеть свои тайтлы.</p>
         </div>
       </div>
       <div class="onboard-card">
@@ -986,7 +986,7 @@
           <div class="wheel-winner-overlay" id="wheel-winner" hidden></div>
         </div>
         <div class="wheel-controls-bar">
-          <button type="button" class="btn-primary wheel-spin-btn" id="wheel-spin-btn">Крутить [Пробел]</button>
+          <button type="button" class="btn-primary wheel-spin-btn" id="wheel-spin-btn">Крутить колесо</button>
           <div class="wheel-dur-pill" title="Длительность вращения (от 0.5 до 30 сек.)">
             <button type="button" class="wheel-dur-step" id="wheel-dur-dec" aria-label="Уменьшить время">−</button>
             <input type="number" id="wheel-duration" min="0.5" max="30" step="0.5" value="5" aria-label="Длительность в секундах">
@@ -1015,7 +1015,6 @@
         </div>
         <div class="wheel-search-row">
           <input type="search" class="tl-char-input" id="wheel-search-input" placeholder="Найти и добавить любой тайтл…">
-          <button type="button" class="btn-secondary" id="wheel-search-btn">Найти</button>
         </div>
         <div class="wheel-search-results" id="wheel-search-results" hidden></div>
         <div class="wheel-list-tabs">
@@ -1048,6 +1047,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=93"></script>
+<script type="module" src="js/app.js?v=94"></script>
 </body>
 </html>

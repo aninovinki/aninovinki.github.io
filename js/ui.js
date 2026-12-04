@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=93';
+} from './constants.js?v=94';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU, progressLimit, progressLimitLabel,
-} from './utils.js?v=93';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey } from './storage.js?v=93';
+} from './utils.js?v=94';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey } from './storage.js?v=94';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
@@ -529,19 +529,11 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
 
           ${topGenres.length ? `
             <div class="profile-block" id="prof-sec-genres" ${showGenres ? '' : 'hidden'}>
-              <div class="profile-block-head">
-                <h4>Любимые жанры</h4>
-                <span class="section-hint">Нажмите на жанр, чтобы посмотреть ваши тайтлы</span>
-              </div>
-              <div class="profile-genres-row">
-                <button type="button" class="genre-chip profile-genre-btn ${!activeGenre ? 'active' : ''}" data-profile-genre="">
-                  Все · ${allItems.length}
-                </button>
-                ${topGenres.map(([g, cnt]) => `
-                  <button type="button" class="genre-chip profile-genre-btn ${activeGenre === g ? 'active' : ''}" data-profile-genre="${esc(g)}">
-                    ${esc(g)} · ${cnt}
-                  </button>`).join('')}
-              </div>
+              <label for="profile-genre-filter">Любимые жанры</label>
+              <select id="profile-genre-filter" class="genre-filter">
+                <option value="">Все жанры · ${allItems.length}</option>
+                ${topGenres.map(([g, count]) => `<option value="${esc(g)}" ${activeGenre === g ? 'selected' : ''}>${esc(g)} · ${count}</option>`).join('')}
+              </select>
             </div>` : ''}
 
           ${allItems.length && !showRecent && !activeGenre && !activeStatus ? `

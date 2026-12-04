@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=93';
-import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=93';
+import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=94';
+import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=94';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -283,6 +283,18 @@ export function setListEntry(item, patch, save = true) {
   };
 
   if (patch.listStatus === '') {
+    const store = readTierStore();
+    const removed = userList[key] || item;
+    const linked = Object.keys(store.savedChars).filter(charKey => characterFromTitle(store.savedChars[charKey], removed));
+    for (const board of store.lists) {
+      board.poolTitles = board.poolTitles.filter(k => k !== key);
+      board.extraTitles = board.extraTitles.filter(t => t.key !== key);
+      for (const tier of board.tierDefs.titles) board.titles[tier.id] = board.titles[tier.id].filter(k => k !== key);
+      for (const tier of board.tierDefs.characters) board.characters[tier.id] = board.characters[tier.id].filter(k => !linked.includes(k));
+      board.poolChars = board.poolChars.filter(k => !linked.includes(k));
+    }
+    for (const charKey of linked) delete store.savedChars[charKey];
+    writeTierStore(store, false);
     delete userList[key];
     if (userDates[key]) setUserDate(key, '', false);
     const notifications = getNotifState();
@@ -786,6 +798,9 @@ function normalizeOneTierList(raw, fallbackId = 'default', fallbackName = 'Ос�
     tierDefs: { titles: titleTiers, characters: charTiers },
     titles: normalizeTierBuckets(raw?.titles, titleTiers),
     characters: normalizeTierBuckets(raw?.characters, charTiers),
+    extraTitles: (Array.isArray(raw?.extraTitles) ? raw.extraTitles : []).filter(t => isSafeKey(t?.key) && t.title),
+    hiddenChars: (Array.isArray(raw?.hiddenChars) ? raw.hiddenChars : []).filter(isSafeKey),
+    hiddenTitles: (Array.isArray(raw?.hiddenTitles) ? raw.hiddenTitles : []).filter(isSafeKey),
     poolTitles: Array.isArray(raw?.poolTitles) ? raw.poolTitles.filter(k => typeof k === 'string' && k) : [],
     poolChars: Array.isArray(raw?.poolChars) ? raw.poolChars.filter(k => typeof k === 'string' && k) : [],
   };
@@ -850,6 +865,9 @@ export function getTierList() {
     tierDefs: active.tierDefs,
     titles: active.titles,
     characters: active.characters,
+    extraTitles: active.extraTitles,
+    hiddenChars: active.hiddenChars,
+    hiddenTitles: active.hiddenTitles,
     poolTitles: active.poolTitles,
     poolChars: active.poolChars,
     savedChars: store.savedChars,
@@ -870,6 +888,9 @@ export function saveTierList(tl) {
       tierDefs: tl?.tierDefs || store.lists[idx].tierDefs,
       titles: tl?.titles || store.lists[idx].titles,
       characters: tl?.characters || store.lists[idx].characters,
+      extraTitles: tl?.extraTitles ?? store.lists[idx].extraTitles,
+      hiddenChars: tl?.hiddenChars ?? store.lists[idx].hiddenChars,
+      hiddenTitles: tl?.hiddenTitles ?? store.lists[idx].hiddenTitles,
       poolTitles: tl?.poolTitles ?? store.lists[idx].poolTitles,
       poolChars: tl?.poolChars ?? store.lists[idx].poolChars,
     });
@@ -877,6 +898,39 @@ export function saveTierList(tl) {
   if (tl?.savedChars) store.savedChars = tl.savedChars;
   if (tl?.dismissedChars) store.dismissedChars = tl.dismissedChars;
   writeTierStore(store);
+}
+
+export function changeTierTitle(item, include) {
+  const tl = getTierList();
+  tl.extraTitles = tl.extraTitles.filter(title => title.key !== item.key);
+  tl.hiddenTitles = tl.hiddenTitles.filter(key => key !== item.key);
+  tl.poolTitles = tl.poolTitles.filter(key => key !== item.key);
+  if (include) {
+    if (!userList[item.key]) tl.extraTitles.push(item);
+    tl.poolTitles.push(item.key);
+  } else {
+    tl.hiddenTitles.push(item.key);
+    for (const keys of Object.values(tl.titles)) {
+      const index = keys.indexOf(item.key);
+      if (index !== -1) keys.splice(index, 1);
+    }
+    const linked = key => characterFromTitle(tl.savedChars[key], item);
+    for (const ch of Object.values(tl.savedChars)) {
+      if (ch.fromTitle && !ch.fromTitle.key && characterFromTitle(ch, item)) ch.fromTitle.key = item.key;
+    }
+    tl.poolChars = tl.poolChars.filter(key => !linked(key));
+    for (const tier of tl.tierDefs.characters) tl.characters[tier.id] = tl.characters[tier.id].filter(key => !linked(key));
+  }
+  saveTierList(tl);
+}
+
+function characterFromTitle(character, item) {
+  if (item && character?.titleKeys?.includes(item.key)) return true;
+  const title = character?.fromTitle;
+  if (!title || !item) return false;
+  if (title.key) return title.key === item.key;
+  const id = title.source === 'shiki' ? item.shikiId || item.malId : title.source === 'anilist' ? item.alId : null;
+  return tierCharacterSection(character) === item.mediaType && String(id || (item.source === title.source ? item.id : '')) === String(title.id);
 }
 
 export function toggleTierListPoolItem(kind, itemKey) {
@@ -986,11 +1040,13 @@ export function removeCustomTier(kind, tierId) {
 export function isCharSavedForTier(charKey, tl = getTierList()) {
   if (!isSafeKey(charKey)) return false;
   const character = tl.savedChars[charKey];
-  if (!character) return false;
+  if (!character || tl.hiddenChars.includes(charKey)) return false;
+  if (!tl.poolChars.includes(charKey) && tl.hiddenTitles.some(key => key === character.fromTitle?.key
+    || character.titleKeys?.includes(key) || characterFromTitle(character, userList[key]))) return false;
   if (tl.id === 'default' || tl.poolChars.includes(charKey)) return true;
   const title = character.fromTitle;
   return Boolean(title?.id && tl.poolTitles.some(key => {
-    const entry = userList[key];
+    const entry = userList[key] || tl.extraTitles.find(item => item.key === key);
     return entry && entry.mediaType === tierCharacterSection(character) && (
       title.key === key || String(entry.shikiId || entry.malId || entry.id) === String(title.id)
     );
@@ -1002,25 +1058,27 @@ export function toggleCharForTier(ch) {
   const key = tierCharacterKey(ch);
   const tl = getTierList();
   if (isCharSavedForTier(key, tl)) {
-    delete tl.savedChars[key];
+    tl.hiddenChars.push(key);
     tl.poolChars = tl.poolChars.filter(candidate => candidate !== key);
     for (const tid of Object.keys(tl.characters)) {
       tl.characters[tid] = tl.characters[tid].filter(k => k !== key);
     }
-    if (!tl.dismissedChars.includes(key)) tl.dismissedChars.push(key);
+
     saveTierList(tl);
     return { saved: false, tierList: tl };
   }
-  if (tl.id !== 'default' && !tl.poolChars.includes(key)) tl.poolChars.push(key);
+  tl.hiddenChars = tl.hiddenChars.filter(candidate => candidate !== key);
+  if (!tl.poolChars.includes(key)) tl.poolChars.push(key);
   tl.dismissedChars = tl.dismissedChars.filter(k => k !== key);
   tl.savedChars[key] = {
+    ...tl.savedChars[key],
     key,
     id: String(ch.id),
     source: ch.source || 'shiki',
     name: ch.name || 'Персонаж',
     image: ch.image || '',
     mediaType: tierCharacterSection(ch),
-    fromTitle: ch.fromTitle || null,
+    fromTitle: ch.fromTitle || tl.savedChars[key]?.fromTitle || null,
   };
   saveTierList(tl);
   return { saved: true, tierList: tl };
@@ -1036,6 +1094,11 @@ export function addCharsBatchForTier(chars) {
     const key = tierCharacterKey(ch);
     if (dismissed.has(key)) continue;
     if (tl.savedChars[key]) {
+      const saved = tl.savedChars[key];
+      if (ch.fromTitle?.key && saved.fromTitle?.key !== ch.fromTitle.key && !saved.titleKeys?.includes(ch.fromTitle.key)) {
+        saved.titleKeys = [...(saved.titleKeys || []), ch.fromTitle.key];
+        changed = true;
+      }
       if (!tl.savedChars[key].fromTitle && ch.fromTitle) {
         tl.savedChars[key].fromTitle = ch.fromTitle;
         changed = true;
@@ -1049,7 +1112,7 @@ export function addCharsBatchForTier(chars) {
       name: ch.name || 'Персонаж',
       image: ch.image || '',
       mediaType: tierCharacterSection(ch),
-      fromTitle: ch.fromTitle || null,
+      fromTitle: ch.fromTitle || tl.savedChars[key]?.fromTitle || null,
     };
     changed = true;
   }

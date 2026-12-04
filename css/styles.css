@@ -7381,3 +7381,18 @@ html[data-theme="light"] .wheel-sheet .util-head h3 {
   .fb-foot .btn-primary { flex: 1; }
   .wheel-layout .btn-secondary { min-width: 0; max-width: 100%; white-space: normal; }
 }
+
+.genre-filter { display:block; width:100%; margin-top:.5rem; padding:.65rem; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:8px; }
+.wheel-canvas { border-radius:50%; box-shadow:0 0 0 3px #8984dc, 0 8px 26px #10142a55; }
+.wheel-spin-btn { min-height:44px; border-radius:24px; background:linear-gradient(110deg,#5145a8,#564abb 55%,#444faa); color:white; }
+.tl-char-finder input, .wheel-search-row input { min-width:0; flex:1; }
+@media (hover:none) { .tl-item-del { opacity:1; min-width:32px; min-height:32px; } }
+@media (max-width:800px) {
+  .wheel-controls-bar,.wheel-modes-row,.tl-tools-right { flex-wrap:wrap; }
+  .wheel-stage-col,.wheel-side-col,.wheel-layout { min-width:0; }
+  .wheel-seg-btn,.wheel-tab-btn,.wheel-dur-step { min-height:40px; }
+  .wheel-canvas { max-width:100%; height:auto; }
+}
+
+.tl-item select { width:100%; min-width:0; padding:.25rem; border:0; border-top:1px solid var(--border); background:var(--surface-2); color:var(--text); }
+@media (pointer:coarse) { .tl-item select { min-height:36px; } }
