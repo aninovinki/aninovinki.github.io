@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=71';
-import { esc, formatCountdown } from './utils.js?v=71';
+} from './constants.js?v=72';
+import { esc, formatCountdown } from './utils.js?v=72';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote,
@@ -15,23 +15,23 @@ import {
   TIER_IDS, getTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   getWheelItems, saveWheelItems,
-} from './storage.js?v=71';
+} from './storage.js?v=72';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=71';
+} from './api.js?v=72';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=71';
+} from './ui.js?v=72';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=71';
+} from './auth.js?v=72';
 
 // --- Состояние приложения ---
 const state = {
@@ -5240,7 +5240,7 @@ const wheelState = {
 function drawWheel() {
   if (!$wheelCanvas) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const size = 320;
+  const size = 380;
   if ($wheelCanvas.width !== size * dpr || $wheelCanvas.height !== size * dpr) {
     $wheelCanvas.width = size * dpr;
     $wheelCanvas.height = size * dpr;

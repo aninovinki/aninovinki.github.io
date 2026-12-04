@@ -5879,26 +5879,49 @@ html[data-theme="light"] .personal-date-input {
   box-shadow: 0 2px 8px rgba(239, 68, 68, 0.45);
   pointer-events: none;
 }
+.notif-modal,
+.wheel-modal {
+  padding: 0;
+  align-items: stretch;
+  justify-content: stretch;
+}
 .notif-sheet {
-  width: min(560px, 100%);
-  max-height: 85vh;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: 100vh;
+  border-radius: 0;
+  border: 0;
+  padding: 24px clamp(16px, 4vw, 48px);
   display: flex;
   flex-direction: column;
+}
+.notif-sheet .util-head,
+.notif-sheet .notif-toolbar,
+.notif-sheet .notif-body {
+  width: 100%;
+  max-width: 960px;
+  margin-inline: auto;
 }
 .notif-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
-  padding-bottom: 12px;
-  margin-bottom: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
   border-bottom: 1px solid var(--border);
+}
+.notif-toolbar .mini-pill-btn {
+  padding: 9px 16px;
+  font-size: 13.5px;
+  border-radius: 11px;
 }
 .notif-toolbar-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .notif-read-all-btn {
@@ -6382,46 +6405,65 @@ html[data-theme="light"] .personal-date-input {
 
 /* --- Колесо фортуны --- */
 .wheel-sheet {
-  width: min(780px, 100%);
-  max-height: 90vh;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: 100vh;
+  border-radius: 0;
+  border: 0;
+  padding: 22px clamp(16px, 4vw, 48px);
   display: flex;
   flex-direction: column;
 }
-.wheel-layout {
-  display: grid;
-  grid-template-columns: 340px 1fr;
-  gap: 20px;
-  overflow-y: auto;
-  padding-top: 4px;
+.wheel-sheet .util-head,
+.wheel-sheet .wheel-layout {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
 }
-@media (max-width: 720px) {
-  .wheel-layout { grid-template-columns: 1fr; }
+.wheel-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(320px, 420px) 1fr;
+  gap: 28px;
+  align-items: center;
+  overflow-y: auto;
+  padding-top: 8px;
+}
+@media (max-width: 820px) {
+  .wheel-layout {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
 }
 .wheel-stage-col {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  gap: 14px;
 }
 .wheel-pointer {
   display: flex;
   align-items: center;
   justify-content: center;
   color: #ffffff;
-  margin-bottom: -18px;
+  margin-bottom: -20px;
   z-index: 2;
   filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.65));
 }
 .wheel-canvas {
-  width: 320px;
-  height: 320px;
-  max-width: 100%;
+  width: min(380px, 52vh, 84vw);
+  height: min(380px, 52vh, 84vw);
   border-radius: 50%;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.45);
 }
 .wheel-spin-btn {
   width: 100%;
-  max-width: 240px;
+  max-width: 280px;
+  padding: 12px 20px;
+  font-size: 15px;
 }
 .wheel-winner {
   width: 100%;
@@ -6498,8 +6540,8 @@ html[data-theme="light"] .personal-date-input {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-height: 220px;
+  gap: 8px;
+  max-height: 44vh;
   overflow-y: auto;
 }
 .wheel-item-row {
