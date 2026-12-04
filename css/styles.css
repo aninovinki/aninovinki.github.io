@@ -932,10 +932,10 @@ main {
 }
 
 .card-body {
-  padding: 12px 13px 13px;
+  padding: 10px 12px 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   flex: 1;
 }
 .card-title {
@@ -957,13 +957,20 @@ main {
   align-items: center;
 }
 .card-genres {
-  margin-top: auto;
-  padding-top: 2px;
   font-size: 11px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+html:not([data-density="list"]) .grid .card:has(> [data-catalog-notify]) {
+  height: auto;
+}
+.card-meta:has(> .card-meta-text:only-child:empty),
+.card-chapters:empty,
+.card-episodes:empty {
+  display: none;
 }
 
 /* Прогресс серий в карточке «Мои списки» */
