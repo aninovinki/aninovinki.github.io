@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=98';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=98';
+} from './constants.js?v=99';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=99';
 import {
   userList, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -16,25 +16,25 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   changeTierTitle, toggleTierListPoolItem, isCharSavedForTier, tierCharacterSection, tierCharacterKey, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=98';
+} from './storage.js?v=99';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   alternativeChapterTotal, fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources, findExactCatalogTitle,
-} from './api.js?v=98';
+} from './api.js?v=99';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner, readingChapterBadge, animeEpisodeLabel, rememberChapterCount, notificationButton,
-} from './ui.js?v=98';
+} from './ui.js?v=99';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=98';
-import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=98';
-import { openAccountDeletion } from './account-delete.js?v=98';
+} from './auth.js?v=99';
+import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=99';
+import { openAccountDeletion } from './account-delete.js?v=99';
 
 // --- Состояние приложения ---
 const state = {
@@ -118,7 +118,6 @@ const $searchWrap = document.getElementById('search-wrap');
 const $searchToggle = document.getElementById('search-toggle');
 const $searchClose = document.getElementById('search-close');
 const $q = document.getElementById('q');
-const $qClear = document.getElementById('search-clear');
 const $qKbd = document.getElementById('search-kbd');
 const $stateBox = document.getElementById('state-box');
 const $stateTitle = document.getElementById('state-title');
@@ -387,15 +386,6 @@ function setSearchOpen(open, { focus = true } = {}) {
 }
 $q.disabled = true;
 $searchToggle?.addEventListener('click', () => setSearchOpen(true, { focus: true }));
-$searchClose?.addEventListener('click', () => {
-  if ($q.value || state.search) {
-    $q.value = '';
-    state.search = '';
-    syncSearchUI();
-    reloadCatalog();
-  }
-  setSearchOpen(false, { focus: false });
-});
 document.addEventListener('click', e => {
   if (!searchOpen) return;
   if ($q.value.trim().length > 0) return;
@@ -1921,7 +1911,9 @@ function resetAllFilters(nextView = state.view) {
 
 function syncSearchUI() {
   const hasVal = $q.value.length > 0;
-  $qClear.hidden = !hasVal;
+  const action = hasVal ? 'Очистить поиск' : 'Свернуть поиск';
+  $searchClose.title = action;
+  $searchClose.setAttribute('aria-label', action);
   $qKbd.style.display = hasVal ? 'none' : '';
 }
 
@@ -1940,7 +1932,13 @@ $q.addEventListener('input', () => {
   }, 360);
 });
 
-$qClear.addEventListener('click', () => {
+$searchClose.addEventListener('click', () => {
+  clearTimeout(searchTimer);
+  if (!$q.value && !state.search) {
+    setSearchOpen(false, { focus: false });
+    $searchToggle.focus();
+    return;
+  }
   $q.value = '';
   if (state.view === 'mylist') $mylistSearch.value = '';
   state.search = '';

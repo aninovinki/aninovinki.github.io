@@ -308,23 +308,6 @@ header {
   border-radius: 6px;
   pointer-events: none;
 }
-.search-clear {
-  position: absolute;
-  right: 34px;
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: 7px;
-  background: var(--surface-2);
-  color: var(--text-dim);
-  display: grid;
-  place-items: center;
-  font-size: 15px;
-  line-height: 1;
-  transition: background-color 0.16s, color 0.16s;
-}
-.search-clear[hidden] { display: none; }
-.search-clear:hover { background: var(--surface-hover); color: var(--text); }
 .search-close {
   position: absolute;
   right: 6px;
