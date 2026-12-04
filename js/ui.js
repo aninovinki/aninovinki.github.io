@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=102';
+} from './constants.js?v=104';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU, progressLimit, progressLimitLabel,
-} from './utils.js?v=102';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey } from './storage.js?v=102';
+} from './utils.js?v=104';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey } from './storage.js?v=104';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
@@ -80,7 +80,7 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
   const openSource = ['lib', 'manual'].includes(item.source) ? item.source : showListControls
     ? (item.source === 'kitsu' && !item.malId && !item.alId ? 'kitsu' : activeSource)
     : item.source;
-  const openId = showListControls
+  const openId = ['lib', 'manual'].includes(openSource) ? item.key : showListControls
     ? (openSource === 'shiki'
       ? (item.shikiId || item.malId || item.id)
       : openSource === 'kitsu'

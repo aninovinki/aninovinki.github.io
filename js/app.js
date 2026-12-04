@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=102';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=102';
+} from './constants.js?v=104';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=104';
 import {
   userList, exportListJSON, importListFile, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -16,25 +16,25 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   changeTierTitle, toggleTierListPoolItem, isCharSavedForTier, tierCharacterSection, tierCharacterKey, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=102';
+} from './storage.js?v=104';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   alternativeChapterTotal, fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources, findExactCatalogTitle,
-} from './api.js?v=102';
+} from './api.js?v=104';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner, readingChapterBadge, animeEpisodeLabel, rememberChapterCount, notificationButton,
-} from './ui.js?v=102';
+} from './ui.js?v=104';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=102';
-import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=102';
-import { openAccountDeletion } from './account-delete.js?v=102';
+} from './auth.js?v=104';
+import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=104';
+import { openAccountDeletion } from './account-delete.js?v=104';
 
 // --- Состояние приложения ---
 const state = {
@@ -1096,15 +1096,20 @@ function readLibTitleInfo(url) {
 
 async function resolveLibCatalogDetail(item, signal) {
   if (!parseLibTitleUrl(item?.externalUrl)) return null;
-  const info = await readLibTitleInfo(item.externalUrl);
-  signal?.throwIfAborted();
   const ids = isSaekanoPilot(item) ? [{ source: 'shiki', id: '29317' }] : [];
-  if (info?.shikiId || item.shikiId) ids.push({ source: 'shiki', id: info?.shikiId || item.shikiId });
-  if (info?.alId || item.alId) ids.push({ source: 'anilist', id: info?.alId || item.alId });
+  if (item.shikiId || item.malId) ids.push({ source: 'shiki', id: item.shikiId || item.malId });
+  if (item.alId) ids.push({ source: 'anilist', id: item.alId });
   const previous = libCatalogMatches.get(item.externalUrl);
   if (previous) ids.unshift(previous);
   for (const candidate of ids) {
     try { return await fetchAnimeDetail(candidate.source, candidate.id, signal, { mediaType: item.mediaType }); }
+    catch (error) { if (signal?.aborted || error?.name === 'AbortError') throw error; }
+  }
+  const info = await readLibTitleInfo(item.externalUrl);
+  signal?.throwIfAborted();
+  for (const [source, id] of [['shiki', info?.shikiId], ['anilist', info?.alId]]) {
+    if (!id || ids.some(candidate => candidate.source === source && String(candidate.id) === String(id))) continue;
+    try { return await fetchAnimeDetail(source, id, signal, { mediaType: item.mediaType }); }
     catch (error) { if (signal?.aborted || error?.name === 'AbortError') throw error; }
   }
   const names = [...(info?.names || []), item.titleRu, item.titleEn, item.title];
@@ -1223,10 +1228,10 @@ function updateChapterBadges(card, item) {
   });
 }
 
-const tierChapterItems = new WeakMap();
-function observeTierChapter(label, item) {
+const tierProgressItems = new WeakMap();
+function observeTierProgress(label, item) {
   if (!label || !item || item.episodes || progressLimit(item)) return;
-  tierChapterItems.set(label, item);
+  tierProgressItems.set(label, item);
   progressObserver?.observe(label);
 }
 
@@ -1250,10 +1255,15 @@ async function loadVisibleProgress() {
       batch.forEach(card => visibleProgressQueue.delete(card));
       await Promise.allSettled(batch.map(async card => {
         if (!card.isConnected) return;
-        const tierItem = tierChapterItems.get(card);
+        const tierItem = tierProgressItems.get(card);
         if (tierItem) {
           const fields = await readTitleProgress(tierItem);
-          if (fields && card.isConnected) card.textContent = readingChapterBadge({ ...tierItem, ...fields });
+          if (fields && card.isConnected) {
+            const updated = { ...tierItem, ...fields };
+            card.textContent = isReadMedia(tierItem.mediaType) ? readingChapterBadge(updated) : animeEpisodeLabel(updated);
+            const saved = getListEntry(tierItem.key);
+            if (saved === tierItem) saveTitleProgress(saved, fields);
+          }
           return;
         }
         const key = card.dataset.cardKey;
@@ -2698,15 +2708,15 @@ function renderAuthModal() {
     btn.addEventListener('click', () => {
       const entry = getListEntry(btn.dataset.profileOpen);
       if (!entry) return;
-      closeAuthModal();
+      closeAuthModal(true);
       const openSrc = ['lib', 'manual'].includes(entry.source) || (entry.source === 'kitsu' && !entry.malId && !entry.alId) ? entry.source : state.source;
-      const targetId = openSrc === 'shiki'
+      const targetId = ['lib', 'manual'].includes(openSrc) ? entry.key : openSrc === 'shiki'
         ? (entry.shikiId || entry.malId || entry.id)
         : openSrc === 'kitsu'
         ? (entry.kitsuId || entry.id)
         : (entry.alId || entry.malId || entry.id);
       const byMalId = Boolean(openSrc === 'anilist' && !entry.alId && (entry.malId || entry.shikiId));
-      openModal(openSrc, targetId, true, { byMalId, mediaType: entry.mediaType || 'anime' });
+      openModal(openSrc, targetId, true, { byMalId, mediaType: entry.mediaType || 'anime', replaceProfile: true });
     });
   });
 
@@ -3942,7 +3952,7 @@ function updateModalBackBtn() {
 
 async function openModal(source, id, updateUrl = true, opts = {}) {
   const isLocal = source === 'lib' || source === 'manual';
-  const localCard = isLocal ? getListEntry(id) || cardIndex.get(id) : null;
+  const localCard = isLocal ? getListEntry(id) || cardIndex.get(id) || opts.localCard : null;
   if (isLocal && !localCard) return;
   if (modalController) modalController.abort();
   modalController = new AbortController();
@@ -3951,7 +3961,7 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
   const wasHidden = $modal.hidden;
   if (wasHidden) {
     lastFocus = document.activeElement;
-    if (updateUrl) pushOverlayHistory('title');
+    if (updateUrl && !opts.replaceProfile) pushOverlayHistory('title');
   }
   const mediaType = localCard?.mediaType || opts.mediaType || 'anime';
   const isRead = isReadMedia(mediaType);
@@ -4031,7 +4041,8 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
       ? fetchHdBannerByMalId(preMalId, isRead, modalController.signal).catch(() => '')
       : null;
 
-    let detail = await fetchAnimeDetail(source, id, modalController.signal, { ...opts, mediaType });
+    let detail = await fetchAnimeDetail(source, id, signal, { ...opts, mediaType });
+    signal.throwIfAborted();
     if (isReadMedia(detail.mediaType) && progressLimit(detail) === null) {
       const fields = await readTitleProgress(detail);
       signal.throwIfAborted();
@@ -5756,7 +5767,7 @@ function tierCardHTML(item, currentTier) {
       <button type="button" class="tl-item-del" ${isChar ? 'data-tl-del-char' : 'data-tl-del-title'}="${esc(item.key)}" aria-label="Убрать ${esc(title)} из тир-листа">×</button>
       <img src="${esc(img || '')}" alt="${esc(title)}" loading="lazy" decoding="async">
       <span class="tl-item-name">${esc(title)}</span>
-      ${!isChar && isReadMedia(item.mediaType) ? `<small data-tier-chapters="${esc(item.key)}">${esc(readingChapterBadge(item))}</small>` : !isChar ? `<small class="tier-episodes">${esc(animeEpisodeLabel(item))}</small>` : ''}
+      ${!isChar && isReadMedia(item.mediaType) ? `<small data-tier-chapters="${esc(item.key)}">${esc(readingChapterBadge(item))}</small>` : !isChar ? `<small class="tier-episodes" data-tier-episodes="${esc(item.key)}">${esc(animeEpisodeLabel(item))}</small>` : ''}
     </div>`;
 }
 
@@ -5970,7 +5981,7 @@ function renderTierListView() {
 
   $tierlistWrap.className = `tierlist-wrap tl-size-${tierState.cardSize || 'md'}`;
   $tierlistWrap.innerHTML = toolbarHtml + rowsHtml + poolHtml;
-  $tierlistWrap.querySelectorAll('[data-tier-chapters]').forEach(label => observeTierChapter(label, itemMap.get(label.dataset.tierChapters)));
+  $tierlistWrap.querySelectorAll('[data-tier-chapters], [data-tier-episodes]').forEach(label => observeTierProgress(label, itemMap.get(label.dataset.tierChapters || label.dataset.tierEpisodes)));
 }
 
 async function runTierCharSearch() {
@@ -6049,7 +6060,7 @@ $tierlistWrap?.addEventListener('input', event => {
         button.title = [title, alt].filter(Boolean).join('\n');
         const cover = posterSources(item);
         button.innerHTML = `<img src="${esc(cover.src)}" alt="" loading="lazy" data-image-fallback="poster">
-          <span class="tl-result-text"><strong>${esc(title)}</strong>${alt ? `<small>${esc(alt)}</small>` : ''}${isReadMedia(item.mediaType) ? `<small data-tier-chapters="${esc(item.key)}">${esc(readingChapterBadge(item))}</small>` : `<small>${esc(animeEpisodeLabel(item))}</small>`}</span>
+          <span class="tl-result-text"><strong>${esc(title)}</strong>${alt ? `<small>${esc(alt)}</small>` : ''}${isReadMedia(item.mediaType) ? `<small data-tier-chapters="${esc(item.key)}">${esc(readingChapterBadge(item))}</small>` : `<small data-tier-episodes="${esc(item.key)}">${esc(animeEpisodeLabel(item))}</small>`}</span>
           <span aria-hidden="true">${button.disabled ? '✓' : '+'}</span>`;
         button.setAttribute('aria-label', (button.disabled ? 'Уже в тир-листе — ' : 'Добавить — ') + title);
         button.onclick = () => {
@@ -6063,7 +6074,7 @@ $tierlistWrap?.addEventListener('input', event => {
           input.focus({ preventScroll: true });
         };
         results.append(button);
-        observeTierChapter(button.querySelector('[data-tier-chapters]'), item);
+        observeTierProgress(button.querySelector('[data-tier-chapters], [data-tier-episodes]'), item);
       }
     } catch {
       if (input.isConnected && !controller.signal.aborted) results.textContent = 'Не удалось загрузить результаты';
@@ -6245,7 +6256,8 @@ $tierlistWrap?.addEventListener('dblclick', e => {
   if (tierState.mode === 'characters') {
     openCharacterModal(it.source || 'shiki', it.id, it);
   } else {
-    openModal(it.source || 'shiki', it.shikiId || it.malId || it.id, true, { mediaType: it.mediaType || 'anime' });
+    const local = it.source === 'lib' || it.source === 'manual';
+    openModal(it.source || 'shiki', local ? it.key : it.id, true, { mediaType: it.mediaType || 'anime', localCard: local ? it : null });
   }
 });
 
