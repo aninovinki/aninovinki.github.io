@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=83';
-import { esc, formatCountdown } from './utils.js?v=83';
+} from './constants.js?v=84';
+import { esc, formatCountdown } from './utils.js?v=84';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -16,23 +16,23 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   toggleTierListPoolItem, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=83';
+} from './storage.js?v=84';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=83';
+} from './api.js?v=84';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=83';
+} from './ui.js?v=84';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=83';
+} from './auth.js?v=84';
 
 // --- Состояние приложения ---
 const state = {
@@ -875,21 +875,59 @@ $drawerRecsToggle?.addEventListener('click', () => {
 });
 
 // --- Вкладки и подвкладки ---
+const MOBILE_PRIMARY_VIEWS = new Set(['ongoing', 'mylist']);
+
 function renderTabs() {
   const views = getViewsForMedia(state.media);
   const totalSaved = getSectionEntries(state.media).length;
-  $tabs.innerHTML = Object.entries(views)
-    .filter(([key]) => key !== 'foryou' || recsEnabled)
-    .map(([key, v]) => {
-      const selected = !state.search && state.view === key;
-      const badge = key === 'mylist' && totalSaved > 0 ? `<span class="tab-badge">${totalSaved}</span>` : '';
-      return `<button class="tab" role="tab" type="button" data-view="${key}" aria-selected="${selected}">${esc(v.label)}${badge}</button>`;
-    }).join('');
-  const activeTab = $tabs.querySelector('.tab[aria-selected="true"]');
+  const entries = Object.entries(views).filter(([key]) => key !== 'foryou' || recsEnabled);
+  const secondary = entries.filter(([key]) => !MOBILE_PRIMARY_VIEWS.has(key));
+  const activeSecondary = !state.search ? secondary.find(([key]) => state.view === key) : null;
+  const moreLabel = activeSecondary ? activeSecondary[1].label : 'Разделы';
+
+  const tabsHtml = entries.map(([key, v]) => {
+    const selected = !state.search && state.view === key;
+    const badge = key === 'mylist' && totalSaved > 0 ? `<span class="tab-badge">${totalSaved}</span>` : '';
+    const secCls = MOBILE_PRIMARY_VIEWS.has(key) ? '' : ' tab-secondary-mobile';
+    return `<button class="tab${secCls}" role="tab" type="button" data-view="${key}" aria-selected="${selected}">${esc(v.label)}${badge}</button>`;
+  }).join('');
+
+  const moreHtml = secondary.length ? `
+    <div class="tab-more-wrap">
+      <button class="tab tab-more-btn" id="tab-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-selected="${Boolean(activeSecondary)}">
+        <span>${esc(moreLabel)}</span>
+        <span class="tab-more-chev" aria-hidden="true">▾</span>
+      </button>
+      <div class="tab-more-menu" id="tab-more-menu" role="menu" hidden>
+        ${secondary.map(([key, v]) => {
+          const selected = !state.search && state.view === key;
+          return `<button class="tab-more-opt" role="menuitemradio" type="button" data-view="${key}" aria-selected="${selected}">${esc(v.label)}</button>`;
+        }).join('')}
+      </div>
+    </div>` : '';
+
+  $tabs.innerHTML = tabsHtml + moreHtml;
+  const activeTab = $tabs.querySelector('.tab:not(.tab-secondary-mobile)[aria-selected="true"]') || $tabs.querySelector('.tab[aria-selected="true"]');
   if (activeTab && typeof activeTab.scrollIntoView === 'function') {
     activeTab.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' });
   }
 }
+
+document.addEventListener('click', e => {
+  const moreBtn = e.target.closest('#tab-more-btn');
+  const menu = document.getElementById('tab-more-menu');
+  if (moreBtn && menu) {
+    e.stopPropagation();
+    const open = menu.hidden;
+    menu.hidden = !open;
+    moreBtn.setAttribute('aria-expanded', String(open));
+    return;
+  }
+  if (menu && !menu.hidden && !e.target.closest('#tab-more-menu')) {
+    menu.hidden = true;
+    document.getElementById('tab-more-btn')?.setAttribute('aria-expanded', 'false');
+  }
+});
 
 function renderListSubtabs() {
   const isRead = isReadMedia(state.media);
