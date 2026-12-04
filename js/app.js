@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=84';
-import { esc, formatCountdown } from './utils.js?v=84';
+} from './constants.js?v=85';
+import { esc, formatCountdown } from './utils.js?v=85';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -16,23 +16,23 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   toggleTierListPoolItem, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=84';
+} from './storage.js?v=85';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=84';
+} from './api.js?v=85';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=84';
+} from './ui.js?v=85';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=84';
+} from './auth.js?v=85';
 
 // --- Состояние приложения ---
 const state = {
@@ -894,19 +894,29 @@ function renderTabs() {
 
   const moreHtml = secondary.length ? `
     <div class="tab-more-wrap">
-      <button class="tab tab-more-btn" id="tab-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-selected="${Boolean(activeSecondary)}">
+      <button class="tab-more-btn" id="tab-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-selected="${Boolean(activeSecondary)}">
         <span>${esc(moreLabel)}</span>
         <span class="tab-more-chev" aria-hidden="true">▾</span>
       </button>
-      <div class="tab-more-menu" id="tab-more-menu" role="menu" hidden>
-        ${secondary.map(([key, v]) => {
-          const selected = !state.search && state.view === key;
-          return `<button class="tab-more-opt" role="menuitemradio" type="button" data-view="${key}" aria-selected="${selected}">${esc(v.label)}</button>`;
-        }).join('')}
-      </div>
     </div>` : '';
 
   $tabs.innerHTML = tabsHtml + moreHtml;
+
+  // Выпадающее меню держим прямо в body (position: fixed), чтобы overflow родителя его не обрезал
+  let $moreMenu = document.getElementById('tab-more-menu');
+  if (!$moreMenu) {
+    $moreMenu = document.createElement('div');
+    $moreMenu.id = 'tab-more-menu';
+    $moreMenu.className = 'tab-more-menu';
+    $moreMenu.setAttribute('role', 'menu');
+    $moreMenu.hidden = true;
+    document.body.appendChild($moreMenu);
+  }
+  $moreMenu.innerHTML = secondary.map(([key, v]) => {
+    const selected = !state.search && state.view === key;
+    return `<button class="tab-more-opt" role="menuitemradio" type="button" data-more-view="${key}" aria-selected="${selected}">${esc(v.label)}</button>`;
+  }).join('');
+
   const activeTab = $tabs.querySelector('.tab:not(.tab-secondary-mobile)[aria-selected="true"]') || $tabs.querySelector('.tab[aria-selected="true"]');
   if (activeTab && typeof activeTab.scrollIntoView === 'function') {
     activeTab.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' });
@@ -919,8 +929,27 @@ document.addEventListener('click', e => {
   if (moreBtn && menu) {
     e.stopPropagation();
     const open = menu.hidden;
+    if (open) {
+      const rect = moreBtn.getBoundingClientRect();
+      menu.style.top = `${Math.round(rect.bottom + 8)}px`;
+      menu.style.right = `${Math.max(12, Math.round(window.innerWidth - rect.right))}px`;
+    }
     menu.hidden = !open;
     moreBtn.setAttribute('aria-expanded', String(open));
+    return;
+  }
+  const opt = e.target.closest('[data-more-view]');
+  if (opt && menu) {
+    const nextView = opt.dataset.moreView;
+    menu.hidden = true;
+    document.getElementById('tab-more-btn')?.setAttribute('aria-expanded', 'false');
+    if (nextView) {
+      state.search = '';
+      if ($q) $q.value = '';
+      syncSearchUI();
+      state.view = nextView;
+      reloadCatalog();
+    }
     return;
   }
   if (menu && !menu.hidden && !e.target.closest('#tab-more-menu')) {
