@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=59';
+} from './constants.js?v=60';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=59';
-import { getListEntry, getUserNote } from './storage.js?v=59';
+} from './utils.js?v=60';
+import { getListEntry, getUserNote } from './storage.js?v=60';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -650,6 +650,52 @@ export function renderCharacterFull(ch, roleText = '') {
     </div>`;
 }
 
+const WATCH_PROVIDERS = [
+  { name: 'AniLibria', url: q => `https://www.anilibria.top/search?search=${q}`, badge: 'Озвучка' },
+  { name: 'AnimeLib', url: q => `https://animelib.org/ru/catalog?q=${q}`, badge: 'Плееры' },
+  { name: 'YummyAnime', url: q => `https://yummyani.me/catalog?q=${q}`, badge: 'Каталог' },
+  { name: 'AnimeGO', url: q => `https://animego.org/search/all?q=${q}`, badge: 'Суб / Озв' },
+];
+
+const MANGA_PROVIDERS = [
+  { name: 'MangaLib', url: q => `https://mangalib.me/ru/catalog?q=${q}`, badge: 'Читалка' },
+  { name: 'Remanga', url: q => `https://remanga.org/manga?search=${q}`, badge: 'Каталог' },
+  { name: 'ReadManga', url: q => `https://readmanga.live/search?q=${q}`, badge: 'Переводы' },
+];
+
+const RANOBE_PROVIDERS = [
+  { name: 'RanobeLib', url: q => `https://ranobelib.me/ru/catalog?q=${q}`, badge: 'Читалка' },
+  { name: 'RuRanobe', url: q => `https://ruranobe.ru/search?q=${q}`, badge: 'Переводы' },
+];
+
+function renderWatchBoxHTML(d, mediaType, isRead) {
+  const searchTitle = (d.title || d.altTitles?.[0] || '').trim();
+  if (!searchTitle) return '';
+  const qEnc = encodeURIComponent(searchTitle);
+  const providers = mediaType === 'ranobe'
+    ? RANOBE_PROVIDERS
+    : isRead
+    ? MANGA_PROVIDERS
+    : WATCH_PROVIDERS;
+
+  return `
+    <div class="watch-box">
+      <div class="watch-head">
+        <span class="watch-title">${isRead ? 'Где читать' : 'Где смотреть'}</span>
+        <span class="watch-sub">Поиск по названию на стороннем сервисе</span>
+      </div>
+      <div class="watch-links">
+        ${providers.map(p => `
+          <a class="watch-chip" href="${esc(p.url(qEnc))}" target="_blank" rel="noopener noreferrer">
+            <span class="watch-chip-name">${esc(p.name)}</span>
+            <span class="watch-chip-badge">${esc(p.badge)}</span>
+            <span class="watch-chip-ext" aria-hidden="true">↗</span>
+          </a>
+        `).join('')}
+      </div>
+    </div>`;
+}
+
 export function renderModalFull(d) {
   const entry = getListEntry(d.key);
   const listStatus = entry?.listStatus || '';
@@ -786,6 +832,8 @@ export function renderModalFull(d) {
           ).join('')}
           <a class="btn-secondary" href="${esc(d.externalUrl)}" target="_blank" rel="noopener noreferrer">${esc(d.externalLabel)}</a>
         </div>
+
+        ${renderWatchBoxHTML(d, mediaType, isRead)}
 
         <ul class="facts-grid">
           ${facts.map(([k, v]) => `<li><span class="fact-k">${esc(k)}</span><span class="fact-v">${esc(v)}</span></li>`).join('')}
