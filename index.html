@@ -21,16 +21,16 @@
   <link rel="dns-prefetch" href="https://shikimori.one">
   <link rel="dns-prefetch" href="https://desu.shikimori.io">
   <link rel="dns-prefetch" href="https://www.gstatic.com">
-  <link rel="modulepreload" href="js/app.js?v=104">
+  <link rel="modulepreload" href="js/app.js?v=105">
   <link rel="modulepreload" href="js/constants.js?v=104">
   <link rel="modulepreload" href="js/utils.js?v=104">
   <link rel="modulepreload" href="js/storage.js?v=104">
   <link rel="modulepreload" href="js/api.js?v=104">
-  <link rel="modulepreload" href="js/ui.js?v=104">
+  <link rel="modulepreload" href="js/ui.js?v=105">
   <link rel="modulepreload" href="js/auth.js?v=104">
   <script>try{var r=document.documentElement,t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')r.dataset.theme=t;var p=JSON.parse(localStorage.getItem('aninovinki_profile_v1')||'null');if(p){if(p.accent&&/^[a-z]{3,16}$/.test(p.accent)&&p.accent!=='indigo')r.dataset.accent=p.accent;if(p.density==='list'||p.density==='grid')r.dataset.density=p.density;}}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=101">
+  <link rel="stylesheet" href="css/styles.css?v=105">
   <noscript><style>body{opacity:1!important}</style></noscript>
 </head>
 <body>
@@ -296,25 +296,8 @@
   <section class="mylist-bar" id="mylist-bar" hidden>
     <div class="subtabs" id="list-subtabs" role="tablist" aria-label="Статусы просмотра"></div>
     <div class="mylist-io">
-      <button class="pill-btn" id="mylist-export-btn" type="button" title="Скачать все свои списки в одном JSON-файле">Скачать копию</button>
-      <button class="pill-btn" id="mylist-backup-btn" type="button" title="Восстановить недостающие тайтлы из резервной копии JSON">Импорт из файла</button>
+      <div id="mylist-transfer"></div>
       <input id="mylist-backup-file" type="file" accept=".json,application/json" hidden>
-      <button class="pill-btn" id="mylist-lib-btn" type="button" title="Импорт из AnimeLib, MangaLib и RanobeLib" aria-label="Импорт из Lib">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="7 10 12 15 17 10"></polyline>
-          <line x1="12" y1="15" x2="12" y2="3"></line>
-        </svg>
-        <span>Lib</span>
-      </button>
-      <button class="pill-btn" id="mylist-shiki-btn" type="button" title="Загрузить аниме, мангу, манхву и маньхуа из вашего профиля Shikimori">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="7 10 12 15 17 10"></polyline>
-          <line x1="12" y1="15" x2="12" y2="3"></line>
-        </svg>
-        <span>Shikimori</span>
-      </button>
       <button class="pill-btn" id="mylist-share-btn" type="button" title="Поделиться вашим списком с друзьями">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="18" cy="5" r="3"></circle>
@@ -549,7 +532,6 @@
             </span>
           </button>
 
-          <button type="button" class="drawer-item" id="find-characters">Поиск персонажей</button>
           <button type="button" class="drawer-item" id="drawer-wheel-btn">
             <span class="drawer-ic accent" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -731,11 +713,6 @@
   </div>
 </div>
 
-<dialog id="character-search-dialog" class="util-sheet native-dialog" aria-labelledby="character-search-title">
-  <div class="history-head"><h3 id="character-search-title">Поиск персонажей</h3><form method="dialog"><button class="circle-btn" aria-label="Закрыть">×</button></form></div>
-  <input type="search" id="character-search-query" class="tl-char-input" aria-label="Имя персонажа" placeholder="Введите имя персонажа" autocomplete="off">
-  <p id="character-search-status" role="status"></p><ul class="chars-grid" id="character-search-results"></ul>
-</dialog>
 <dialog class="util-sheet native-dialog" id="list-tools-dialog" aria-labelledby="list-tools-title">
   <div class="history-head">
     <div><h3 id="list-tools-title">Импорт списков из Lib</h3><p class="util-sub">Введите ник Lib и выберите, откуда перенести открытые закладки.</p></div>
@@ -765,7 +742,7 @@
     <label id="delete-account-password-row" hidden>Пароль <input id="delete-account-password" type="password" autocomplete="current-password"></label>
     <label id="delete-account-phrase-row" hidden>Введите «УДАЛИТЬ» <input id="delete-account-phrase" type="text" autocomplete="off" maxlength="20"></label>
     <button class="btn-secondary" id="delete-account-export" type="button" hidden>Скачать копию списков</button>
-    <p class="util-note" id="delete-account-restore-hint" hidden>Восстановить скачанный JSON можно в «Моих списках» кнопкой «Импорт из файла».</p>
+    <p class="util-note" id="delete-account-restore-hint" hidden>Восстановить скачанный JSON можно через «Импорт и экспорт» → «Импорт из файла».</p>
     <p class="util-status" id="delete-account-error" role="status" hidden></p>
     <div class="fb-foot">
       <button class="btn-secondary" id="delete-account-back" type="button">Отмена</button>
@@ -936,7 +913,7 @@
         </span>
         <div>
           <strong>Перенести коллекцию</strong>
-          <p>В «Моих списках» выберите Shikimori или «Импорт из Lib» и введите ник. Чтобы открыть коллекцию на другом устройстве, войдите в тот же аккаунт.</p>
+          <p>В списках или профиле откройте «Импорт и экспорт». Выберите Lib или Shikimori для импорта по нику. Там же можно скачать и восстановить копию из файла. Чтобы открыть коллекцию на другом устройстве, войдите в тот же аккаунт.</p>
         </div>
       </div>
     </div>
@@ -1071,6 +1048,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=104"></script>
+<script type="module" src="js/app.js?v=105"></script>
 </body>
 </html>

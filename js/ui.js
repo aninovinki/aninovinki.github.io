@@ -56,6 +56,18 @@ export function renderSkeletons(count = 12) {
     </li>`).join('');
 }
 
+export function renderTransferMenu() {
+  return `<details class="transfer-menu">
+    <summary class="pill-btn">Импорт и экспорт</summary>
+    <div class="transfer-options">
+      <button type="button" data-transfer="lib">Импорт из Lib</button>
+      <button type="button" data-transfer="shiki">Импорт из Shikimori</button>
+      <button type="button" data-transfer="restore">Импорт из файла</button>
+      <button type="button" data-transfer="export">Скачать копию в JSON</button>
+    </div>
+  </details>`;
+}
+
 export function notificationButton(item, entry) {
   if (!entry || !canTrackEpisodes(item) || ['completed','dropped'].includes(entry.listStatus)) return '';
   const on = entry.notifyEp !== false;
@@ -465,14 +477,7 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
                     ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg><span>Закрыть редактор</span>'
                     : '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"></path><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"></path></svg><span>Настроить профиль</span>'}
                 </button>
-                <button type="button" class="btn-secondary btn-ic" id="profile-lib-btn" title="Импорт из AnimeLib, MangaLib и RanobeLib" aria-label="Импорт из Lib">
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                  <span>Lib</span>
-                </button>
-                <button type="button" class="btn-secondary btn-ic" id="profile-shiki-btn" title="Импортировать аниме, мангу, манхву и маньхуа с Shikimori">
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                  <span>Shikimori</span>
-                </button>
+                ${renderTransferMenu()}
                 <button type="button" class="btn-secondary btn-ic" id="profile-share-btn" title="Поделиться своими списками по ссылке">
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
                   <span>Поделиться</span>

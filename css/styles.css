@@ -7404,10 +7404,19 @@ html[data-theme="light"] .wheel-sheet .util-head h3 {
 .relation-groups .related-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); }
 [data-catalog-notify]:empty { display:none; }
 [data-catalog-notify]:not(:empty) { padding:0 8px 8px; }
-#character-search-dialog { width:min(620px,94vw); max-height:85dvh; overflow:auto; }
 
 .notif-bulk:has(> button[hidden] + [hidden]) { display:none; }
 .notif-bulk { margin-bottom:16px; }
 .notif-bulk p { margin:0 0 10px; }
 #lib-import-form { display:grid; }
 #lib-import-form .lib-import-sites input { flex:none; width:auto; min-height:0; }
+
+.transfer-menu { max-width:100%; align-self:flex-start; }
+.transfer-menu summary { cursor:pointer; list-style:none; }
+.transfer-menu summary::-webkit-details-marker { display:none; }
+.transfer-menu summary::after { content:""; width:6px; height:6px; margin-left:4px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+.transfer-menu[open] summary::after { transform:rotate(225deg); }
+.transfer-options { display:grid; margin-top:6px; padding:4px; border:1px solid var(--border); border-radius:10px; background:var(--surface); }
+.transfer-options button { min-height:42px; padding:6px 12px; border:0; border-radius:6px; background:transparent; color:var(--text); font:inherit; text-align:left; cursor:pointer; }
+.transfer-options button:hover, .transfer-options button:focus-visible { background:var(--surface-2); }
+.mylist-io:has(.transfer-menu[open]), .profile-identity-actions:has(.transfer-menu[open]) { align-items:flex-start; }

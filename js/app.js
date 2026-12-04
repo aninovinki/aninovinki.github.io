@@ -25,8 +25,8 @@ import {
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
-  renderAuthModalHTML, renderAvatarInner, readingChapterBadge, animeEpisodeLabel, rememberChapterCount, notificationButton,
-} from './ui.js?v=104';
+  renderAuthModalHTML, renderTransferMenu, renderAvatarInner, readingChapterBadge, animeEpisodeLabel, rememberChapterCount, notificationButton,
+} from './ui.js?v=105';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
@@ -145,7 +145,6 @@ const $quickStatusPop = document.getElementById('quick-status-pop');
 const $footerFeedbackBtn = document.getElementById('footer-feedback-btn');
 const $ambientImgA = document.getElementById('ambient-img-a');
 const $ambientImgB = document.getElementById('ambient-img-b');
-const $mylistShikiBtn = document.getElementById('mylist-shiki-btn');
 const $shikiModal = document.getElementById('shiki-import-modal');
 const $shikiClose = document.getElementById('shiki-imp-close');
 const $shikiForm = document.getElementById('shiki-import-form');
@@ -2464,8 +2463,6 @@ function renderAuthModal() {
     const url = e.currentTarget?.dataset.openBanner;
     if (url) openLightbox([{ originalUrl: url, label: 'Шапка профиля в полном размере' }], 0);
   });
-  document.getElementById('profile-lib-btn')?.addEventListener('click', openLibImportModal);
-  document.getElementById('profile-shiki-btn')?.addEventListener('click', () => openShikiImportModal());
   document.getElementById('profile-share-btn')?.addEventListener('click', () => openShareModal(profileFilter.media && profileFilter.media !== 'all' ? 'current' : 'all', profileFilter.media || 'all'));
   const closeEditor = () => { editingProfile = false; renderAuthModal(); };
   document.getElementById('pers-cancel')?.addEventListener('click', closeEditor);
@@ -3114,7 +3111,6 @@ function closeShikiImportModal() {
   if (!isAnyModalOpen()) document.body.style.overflow = '';
 }
 
-$mylistShikiBtn?.addEventListener('click', openShikiImportModal);
 $shikiClose?.addEventListener('click', closeShikiImportModal);
 $shikiModal?.addEventListener('click', e => { if (e.target === $shikiModal) closeShikiImportModal(); });
 
@@ -3131,28 +3127,51 @@ function showLibImportStatus(text = '', style = '') {
   $libImportStatus.hidden = !text;
 }
 
-const backupButton = document.getElementById('mylist-backup-btn');
-document.getElementById('mylist-export-btn').addEventListener('click', exportListJSON);
+document.getElementById('mylist-transfer').innerHTML = renderTransferMenu();
 const backupFile = document.getElementById('mylist-backup-file');
-backupButton.addEventListener('click', () => backupFile.click());
+let restoringBackup = false;
+
+document.addEventListener('click', event => {
+  const menu = event.target.closest('.transfer-menu');
+  document.querySelectorAll('.transfer-menu[open]').forEach(open => {
+    if (open !== menu) open.open = false;
+  });
+  const action = event.target.closest('[data-transfer]')?.dataset.transfer;
+  if (!menu || !action) return;
+  menu.open = false;
+  menu.querySelector('summary').focus();
+  if (action === 'lib') openLibImportModal();
+  if (action === 'shiki') openShikiImportModal();
+  if (action === 'export') exportListJSON();
+  if (action === 'restore' && !restoringBackup) backupFile.click();
+});
+document.addEventListener('keydown', event => {
+  const menu = event.target.closest('.transfer-menu[open]');
+  if (menu && event.key === 'Escape') {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  }
+});
 backupFile.addEventListener('change', async () => {
   const file = backupFile.files[0];
   if (!file) return;
-  backupButton.disabled = true;
+  restoringBackup = true;
   try {
     const { added, existing } = await importListFile(file);
     renderTabs();
     if (state.view === 'mylist' && !sharedViewState.active) renderMyList();
+    if (!$authModal.hidden) renderAuthModal();
     showToast(`Восстановлено: ${added}. Уже в списках: ${existing}.`);
   } catch (error) {
     showToast(error instanceof SyntaxError ? 'Не удалось прочитать JSON. Выберите копию списков АниНовинок.' : error.message);
   } finally {
     backupFile.value = '';
-    backupButton.disabled = false;
+    restoringBackup = false;
   }
 });
 
-document.getElementById('mylist-lib-btn')?.addEventListener('click', openLibImportModal);
 
 function openLibImportModal() {
   showLibImportStatus();
@@ -4586,50 +4605,6 @@ $mBody.addEventListener('input', event => {
   const matches = query ? all.filter(ch => ch.name.toLocaleLowerCase().includes(query)) : all;
   document.getElementById('chars-grid').innerHTML = matches.map(charCardHTML).join('') || '<li>Персонаж не найден</li>';
   document.getElementById('show-all-chars')?.remove();
-});
-
-const characterSearchDialog = document.getElementById('character-search-dialog');
-const charQuery = document.getElementById('character-search-query');
-const charResults = document.getElementById('character-search-results');
-const charStatus = document.getElementById('character-search-status');
-let charSearchTimer;
-let charSearchRequest;
-document.getElementById('find-characters').addEventListener('click', () => {
-  closeSideDrawer();
-  characterSearchDialog.showModal();
-  charQuery.focus();
-});
-characterSearchDialog.addEventListener('close', () => {
-  clearTimeout(charSearchTimer);
-  charSearchRequest?.abort();
-  charQuery.value = '';
-  charResults.replaceChildren();
-  charStatus.textContent = '';
-});
-charQuery.addEventListener('input', () => {
-  clearTimeout(charSearchTimer);
-  charSearchRequest?.abort();
-  const query = charQuery.value.trim();
-  charResults.replaceChildren();
-  charStatus.textContent = query ? 'Поиск…' : '';
-  if (!query) return;
-  const controller = new AbortController();
-  charSearchRequest = controller;
-  charSearchTimer = setTimeout(async () => {
-    try {
-      const found = await searchCharactersShiki(query, controller.signal);
-      if (controller.signal.aborted) return;
-      charStatus.textContent = found.length ? '' : 'Никого не найдено';
-      charResults.innerHTML = found.map(charCardHTML).join('');
-    } catch { if (!controller.signal.aborted) charStatus.textContent = 'Не удалось загрузить персонажей'; }
-  }, 300);
-});
-charResults.addEventListener('click', event => {
-  const button = event.target.closest('[data-open-char]');
-  if (!button) return;
-  characterSearchDialog.close();
-  const [source, id] = button.dataset.openChar.split(':');
-  openCharacterModal(source, id, { name: button.dataset.charName, image: button.dataset.charImg });
 });
 
 document.getElementById('close').addEventListener('click', () => closeModal(true));
