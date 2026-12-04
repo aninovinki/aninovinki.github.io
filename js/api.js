@@ -2,39 +2,51 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=58';
+} from './constants.js?v=59';
 import {
   formatDate, formatDescription, formatSeasonStr, normalizeUrl,
   expandSearchCandidates, fuzzyTitleScore,
-} from './utils.js?v=58';
+} from './utils.js?v=59';
 
 const listCache = new Map();
 const detailCache = new Map();
 const charCache = new Map();
 const bannerCache = new Map();
+const inFlightRequests = new Map();
 export const cardIndex = new Map();
 
-const SS_CACHE_PREFIX = 'anv_lc_v1:';
+const DETAIL_CACHE_TTL = 1000 * 60 * 30; // 30 минут для карточек тайтлов и баннеров
+const SS_PREFIX_MAP = new Map([
+  [listCache, 'anv_lc_v1:'],
+  [detailCache, 'anv_dc_v1:'],
+  [bannerCache, 'anv_bc_v1:'],
+]);
+
+function getCacheTTL(map) {
+  return (map === detailCache || map === bannerCache || map === charCache) ? DETAIL_CACHE_TTL : CACHE_TTL;
+}
 
 function cacheGet(map, key) {
+  const ttl = getCacheTTL(map);
   const entry = map.get(key);
   if (entry) {
-    if (Date.now() - entry.ts > CACHE_TTL) {
+    if (Date.now() - entry.ts > ttl) {
       map.delete(key);
     } else {
       return entry.val;
     }
   }
-  if (map === listCache) {
+  const ssPrefix = SS_PREFIX_MAP.get(map);
+  if (ssPrefix) {
     try {
-      const raw = sessionStorage.getItem(SS_CACHE_PREFIX + key);
+      const raw = sessionStorage.getItem(ssPrefix + key);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && Date.now() - parsed.ts <= CACHE_TTL) {
+        if (parsed && Date.now() - parsed.ts <= ttl) {
           map.set(key, parsed);
           return parsed.val;
         }
-        sessionStorage.removeItem(SS_CACHE_PREFIX + key);
+        sessionStorage.removeItem(ssPrefix + key);
       }
     } catch {}
   }
@@ -45,19 +57,43 @@ function cacheSet(map, key, val) {
   if (map.size > 150) map.delete(map.keys().next().value);
   const rec = { val, ts: Date.now() };
   map.set(key, rec);
-  if (map === listCache) {
+  const ssPrefix = SS_PREFIX_MAP.get(map);
+  if (ssPrefix) {
     try {
-      sessionStorage.setItem(SS_CACHE_PREFIX + key, JSON.stringify(rec));
+      sessionStorage.setItem(ssPrefix + key, JSON.stringify(rec));
     } catch {
       try {
         for (let i = sessionStorage.length - 1; i >= 0; i--) {
           const k = sessionStorage.key(i);
-          if (k && k.startsWith(SS_CACHE_PREFIX)) sessionStorage.removeItem(k);
+          if (k && k.startsWith('anv_')) sessionStorage.removeItem(k);
         }
-        sessionStorage.setItem(SS_CACHE_PREFIX + key, JSON.stringify(rec));
+        sessionStorage.setItem(ssPrefix + key, JSON.stringify(rec));
       } catch {}
     }
   }
+}
+
+function raceWithSignal(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      val => { signal.removeEventListener('abort', onAbort); resolve(val); },
+      err => { signal.removeEventListener('abort', onAbort); reject(err); }
+    );
+  });
+}
+
+function runCoalesced(flightKey, signal, fn, { abortable = false } = {}) {
+  const existing = inFlightRequests.get(flightKey);
+  if (existing) return raceWithSignal(existing, signal);
+  const p = Promise.resolve().then(() => fn(abortable ? signal : undefined)).finally(() => {
+    if (inFlightRequests.get(flightKey) === p) inFlightRequests.delete(flightKey);
+  });
+  inFlightRequests.set(flightKey, p);
+  return abortable ? p : raceWithSignal(p, signal);
 }
 
 // --- Лёгкие и детальные GraphQL-запросы ---
@@ -1238,69 +1274,67 @@ export async function fetchCatalogPage(params, signal) {
   const hit = cacheGet(listCache, cacheKey);
   if (hit) return hit;
 
-  const rawSearch = String(params.search || '').trim();
-  let result;
+  return runCoalesced(`list:${cacheKey}`, signal, async reqSignal => {
+    const rawSearch = String(params.search || '').trim();
+    let result;
 
-  if (rawSearch && params.page === 1) {
-    const candidates = expandSearchCandidates(rawSearch, params.source);
-    const merged = [];
-    const seen = new Set();
-    let hasNext = false;
+    if (rawSearch && params.page === 1) {
+      const candidates = expandSearchCandidates(rawSearch, params.source);
+      const merged = [];
+      const seen = new Set();
+      let hasNext = false;
 
-    const addUnique = items => {
-      for (const it of items) {
-        if (seen.has(it.key)) continue;
-        seen.add(it.key);
-        merged.push(it);
-      }
-    };
+      const addUnique = items => {
+        for (const it of items) {
+          if (seen.has(it.key)) continue;
+          seen.add(it.key);
+          merged.push(it);
+        }
+      };
 
-    for (let i = 0; i < candidates.length; i++) {
-      if (signal?.aborted) break;
-      const q = candidates[i];
-      try {
-        const res = await fetchCatalogPageRaw({ ...params, media, search: q }, signal);
-        addUnique(res.items || []);
-        if (i === 0) hasNext = Boolean(res.hasNext);
-        if (merged.length >= 6) break;
-      } catch (err) {
-        if (err?.name === 'AbortError') throw err;
-      }
-    }
+      const primarySettled = await Promise.allSettled(
+        candidates.map(q => fetchCatalogPageRaw({ ...params, media, search: q }, reqSignal))
+      );
+      if (reqSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      primarySettled.forEach((res, idx) => {
+        if (res.status === 'fulfilled' && res.value) {
+          addUnique(res.value.items || []);
+          if (idx === 0) hasNext = Boolean(res.value.hasNext);
+        }
+      });
 
-    // Если основной источник ничего не нашёл — пробуем резервный (Shikimori <-> AniList)
-    if (!merged.length && !signal?.aborted) {
-      const altSource = params.source === 'shiki' ? 'anilist' : 'shiki';
-      const altCands = expandSearchCandidates(rawSearch, altSource).slice(0, 2);
-      for (const q of altCands) {
-        try {
-          const res = await fetchCatalogPageRaw({ ...params, media, source: altSource, search: q }, signal);
-          addUnique(res.items || []);
-          if (merged.length >= 6) break;
-        } catch (err) {
-          if (err?.name === 'AbortError') throw err;
+      // Если основной источник ничего не нашёл — пробуем резервный (Shikimori <-> AniList) параллельно
+      if (!merged.length && !reqSignal?.aborted) {
+        const altSource = params.source === 'shiki' ? 'anilist' : 'shiki';
+        const altCands = expandSearchCandidates(rawSearch, altSource).slice(0, 2);
+        const altSettled = await Promise.allSettled(
+          altCands.map(q => fetchCatalogPageRaw({ ...params, media, source: altSource, search: q }, reqSignal))
+        );
+        if (reqSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
+        for (const res of altSettled) {
+          if (res.status === 'fulfilled' && res.value) addUnique(res.value.items || []);
         }
       }
+
+      // Поднимаем наиболее релевантные совпадения вверх при сортировке по умолчанию
+      if (params.sort === 'default' && merged.length > 1) {
+        merged.sort((a, b) => {
+          const sa = fuzzyTitleScore(a, rawSearch);
+          const sb = fuzzyTitleScore(b, rawSearch);
+          if (sb !== sa) return sb - sa;
+          return (b.score || 0) - (a.score || 0);
+        });
+      }
+
+      result = { items: merged.slice(0, PER_PAGE), hasNext };
+    } else {
+      const effSearch = rawSearch ? (expandSearchCandidates(rawSearch, params.source)[0] || rawSearch) : '';
+      result = await fetchCatalogPageRaw({ ...params, media, search: effSearch }, reqSignal);
     }
 
-    // Поднимаем наиболее релевантные совпадения вверх при сортировке по умолчанию
-    if (params.sort === 'default' && merged.length > 1) {
-      merged.sort((a, b) => {
-        const sa = fuzzyTitleScore(a, rawSearch);
-        const sb = fuzzyTitleScore(b, rawSearch);
-        if (sb !== sa) return sb - sa;
-        return (b.score || 0) - (a.score || 0);
-      });
-    }
-
-    result = { items: merged.slice(0, PER_PAGE), hasNext };
-  } else {
-    const effSearch = rawSearch ? (expandSearchCandidates(rawSearch, params.source)[0] || rawSearch) : '';
-    result = await fetchCatalogPageRaw({ ...params, media, search: effSearch }, signal);
-  }
-
-  cacheSet(listCache, cacheKey, result);
-  return result;
+    cacheSet(listCache, cacheKey, result);
+    return result;
+  }, { abortable: true });
 }
 
 // Тихий фоновый прогрев резервных источников (AniList / Kitsu), чтобы переключение было мгновенным
@@ -1332,27 +1366,29 @@ export async function fetchSchedule(source, signal) {
   const hit = cacheGet(listCache, cacheKey);
   if (hit) return hit;
 
-  let items = [];
-  if (source === 'shiki') {
-    const data = await gqlFetch(SHIKI_API, SHIKI_LIST_Q, {
-      page: 1, limit: 50, status: 'ongoing', order: 'popularity',
-    }, signal);
-    items = (data.animes || []).map(normalizeShikiCard);
-  } else if (source === 'kitsu') {
-    // Kitsu не хранит точные таймстемпы серий — подтягиваем актуальное расписание через AniList
-    const data = await gqlFetch(ANILIST_API, AL_LIST_Q, {
-      page: 1, perPage: 50, status: 'RELEASING', sort: ['POPULARITY_DESC'],
-    }, signal);
-    items = (data.Page?.media || []).map(normalizeAlCard);
-  } else {
-    const data = await gqlFetch(ANILIST_API, AL_LIST_Q, {
-      page: 1, perPage: 50, status: 'RELEASING', sort: ['POPULARITY_DESC'],
-    }, signal);
-    items = (data.Page?.media || []).map(normalizeAlCard);
-  }
-  const withTime = items.filter(it => it.nextEpisodeAt && new Date(it.nextEpisodeAt).getTime() > Date.now() - 3600000);
-  cacheSet(listCache, cacheKey, withTime);
-  return withTime;
+  return runCoalesced(`schedule:${cacheKey}`, signal, async () => {
+    let items = [];
+    if (source === 'shiki') {
+      const data = await gqlFetch(SHIKI_API, SHIKI_LIST_Q, {
+        page: 1, limit: 50, status: 'ongoing', order: 'popularity',
+      });
+      items = (data.animes || []).map(normalizeShikiCard);
+    } else if (source === 'kitsu') {
+      // Kitsu не хранит точные таймстемпы серий — подтягиваем актуальное расписание через AniList
+      const data = await gqlFetch(ANILIST_API, AL_LIST_Q, {
+        page: 1, perPage: 50, status: 'RELEASING', sort: ['POPULARITY_DESC'],
+      });
+      items = (data.Page?.media || []).map(normalizeAlCard);
+    } else {
+      const data = await gqlFetch(ANILIST_API, AL_LIST_Q, {
+        page: 1, perPage: 50, status: 'RELEASING', sort: ['POPULARITY_DESC'],
+      });
+      items = (data.Page?.media || []).map(normalizeAlCard);
+    }
+    const withTime = items.filter(it => it.nextEpisodeAt && new Date(it.nextEpisodeAt).getTime() > Date.now() - 3600000);
+    cacheSet(listCache, cacheKey, withTime);
+    return withTime;
+  });
 }
 
 export async function fetchRandomAnime(params, signal) {
@@ -1422,25 +1458,27 @@ export async function fetchAnimeDetail(source, id, signal, opts = {}) {
   const hit = cacheGet(detailCache, key);
   if (hit) return hit;
 
-  let detail;
-  if (source === 'shiki') {
-    const data = await gqlFetch(SHIKI_API, isRead ? SHIKI_MANGA_DETAIL_Q : SHIKI_DETAIL_Q, { ids: String(id) }, signal);
-    const raw = isRead ? data.mangas?.[0] : data.animes?.[0];
-    if (!raw) throw new Error(isRead ? 'Тайтл не найден.' : 'Аниме не найдено.');
-    detail = isRead ? normalizeShikiMangaDetail(raw) : normalizeShikiDetail(raw);
-  } else if (source === 'kitsu') {
-    const ep = isRead ? 'manga' : 'anime';
-    const res = await kitsuFetch(`/${ep}/${encodeURIComponent(id)}?include=genres`, signal);
-    if (!res?.data) throw new Error(isRead ? 'Тайтл не найден.' : 'Аниме не найдено.');
-    detail = normalizeKitsuDetail(res.data, res.included || [], mediaType);
-  } else {
-    const vars = isMalLookup ? { idMal: Number(id) } : { id: Number(id) };
-    const data = await gqlFetch(ANILIST_API, isRead ? AL_MANGA_DETAIL_Q : AL_DETAIL_Q, vars, signal);
-    if (!data.Media) throw new Error(isRead ? 'Тайтл не найден.' : 'Аниме не найдено.');
-    detail = isRead ? normalizeAlMangaDetail(data.Media) : normalizeAlDetail(data.Media);
-  }
-  cacheSet(detailCache, key, detail);
-  return detail;
+  return runCoalesced(`detail:${key}`, signal, async () => {
+    let detail;
+    if (source === 'shiki') {
+      const data = await gqlFetch(SHIKI_API, isRead ? SHIKI_MANGA_DETAIL_Q : SHIKI_DETAIL_Q, { ids: String(id) });
+      const raw = isRead ? data.mangas?.[0] : data.animes?.[0];
+      if (!raw) throw new Error(isRead ? 'Тайтл не найден.' : 'Аниме не найдено.');
+      detail = isRead ? normalizeShikiMangaDetail(raw) : normalizeShikiDetail(raw);
+    } else if (source === 'kitsu') {
+      const ep = isRead ? 'manga' : 'anime';
+      const res = await kitsuFetch(`/${ep}/${encodeURIComponent(id)}?include=genres`);
+      if (!res?.data) throw new Error(isRead ? 'Тайтл не найден.' : 'Аниме не найдено.');
+      detail = normalizeKitsuDetail(res.data, res.included || [], mediaType);
+    } else {
+      const vars = isMalLookup ? { idMal: Number(id) } : { id: Number(id) };
+      const data = await gqlFetch(ANILIST_API, isRead ? AL_MANGA_DETAIL_Q : AL_DETAIL_Q, vars);
+      if (!data.Media) throw new Error(isRead ? 'Тайтл не найден.' : 'Аниме не найдено.');
+      detail = isRead ? normalizeAlMangaDetail(data.Media) : normalizeAlDetail(data.Media);
+    }
+    cacheSet(detailCache, key, detail);
+    return detail;
+  });
 }
 
 export async function fetchCharacterDetail(source, id, signal) {
@@ -1448,53 +1486,55 @@ export async function fetchCharacterDetail(source, id, signal) {
   const hit = cacheGet(charCache, key);
   if (hit) return hit;
 
-  let char;
-  if (source === 'shiki') {
-    const data = await gqlFetch(SHIKI_API, SHIKI_CHAR_Q, { ids: String(id) }, signal);
-    const raw = data.characters?.[0];
-    if (!raw) throw new Error('Персонаж не найден.');
-    char = {
-      id: String(raw.id),
-      source: 'shiki',
-      name: raw.russian || raw.name || 'Персонаж',
-      altNames: [raw.name, raw.japanese].filter(t => t && t !== (raw.russian || raw.name)),
-      image: raw.poster?.originalUrl || raw.poster?.mainUrl || PLACEHOLDER_SVG,
-      descriptionHtml: formatDescription(raw.description),
-      externalUrl: normalizeUrl(raw.url) || `https://shikimori.io/characters/${encodeURIComponent(raw.id)}`,
-      externalLabel: 'Открыть на Shikimori ↗',
-    };
-  } else if (source === 'kitsu') {
-    const data = await kitsuFetch(`/characters/${encodeURIComponent(id)}`, signal);
-    const raw = data?.data;
-    if (!raw) throw new Error('Персонаж не найден.');
-    const a = raw.attributes || {};
-    char = {
-      id: String(raw.id),
-      source: 'kitsu',
-      name: a.canonicalName || a.name || 'Персонаж',
-      altNames: a.otherNames || [],
-      image: a.image?.original || PLACEHOLDER_SVG,
-      descriptionHtml: formatDescription(a.description || ''),
-      externalUrl: `https://kitsu.app`,
-      externalLabel: 'Открыть на Kitsu ↗',
-    };
-  } else {
-    const data = await gqlFetch(ANILIST_API, AL_CHAR_Q, { id: Number(id) }, signal);
-    const raw = data.Character;
-    if (!raw) throw new Error('Персонаж не найден.');
-    char = {
-      id: String(raw.id),
-      source: 'anilist',
-      name: raw.name?.full || 'Персонаж',
-      altNames: [raw.name?.native].filter(t => t && t !== raw.name?.full),
-      image: raw.image?.large || PLACEHOLDER_SVG,
-      descriptionHtml: formatDescription(raw.description),
-      externalUrl: normalizeUrl(raw.siteUrl) || `https://anilist.co/character/${encodeURIComponent(raw.id)}`,
-      externalLabel: 'Открыть на AniList ↗',
-    };
-  }
-  cacheSet(charCache, key, char);
-  return char;
+  return runCoalesced(`char:${key}`, signal, async () => {
+    let char;
+    if (source === 'shiki') {
+      const data = await gqlFetch(SHIKI_API, SHIKI_CHAR_Q, { ids: String(id) });
+      const raw = data.characters?.[0];
+      if (!raw) throw new Error('Персонаж не найден.');
+      char = {
+        id: String(raw.id),
+        source: 'shiki',
+        name: raw.russian || raw.name || 'Персонаж',
+        altNames: [raw.name, raw.japanese].filter(t => t && t !== (raw.russian || raw.name)),
+        image: raw.poster?.originalUrl || raw.poster?.mainUrl || PLACEHOLDER_SVG,
+        descriptionHtml: formatDescription(raw.description),
+        externalUrl: normalizeUrl(raw.url) || `https://shikimori.io/characters/${encodeURIComponent(raw.id)}`,
+        externalLabel: 'Открыть на Shikimori ↗',
+      };
+    } else if (source === 'kitsu') {
+      const data = await kitsuFetch(`/characters/${encodeURIComponent(id)}`);
+      const raw = data?.data;
+      if (!raw) throw new Error('Персонаж не найден.');
+      const a = raw.attributes || {};
+      char = {
+        id: String(raw.id),
+        source: 'kitsu',
+        name: a.canonicalName || a.name || 'Персонаж',
+        altNames: a.otherNames || [],
+        image: a.image?.original || PLACEHOLDER_SVG,
+        descriptionHtml: formatDescription(a.description || ''),
+        externalUrl: `https://kitsu.app`,
+        externalLabel: 'Открыть на Kitsu ↗',
+      };
+    } else {
+      const data = await gqlFetch(ANILIST_API, AL_CHAR_Q, { id: Number(id) });
+      const raw = data.Character;
+      if (!raw) throw new Error('Персонаж не найден.');
+      char = {
+        id: String(raw.id),
+        source: 'anilist',
+        name: raw.name?.full || 'Персонаж',
+        altNames: [raw.name?.native].filter(t => t && t !== raw.name?.full),
+        image: raw.image?.large || PLACEHOLDER_SVG,
+        descriptionHtml: formatDescription(raw.description),
+        externalUrl: normalizeUrl(raw.siteUrl) || `https://anilist.co/character/${encodeURIComponent(raw.id)}`,
+        externalLabel: 'Открыть на AniList ↗',
+      };
+    }
+    cacheSet(charCache, key, char);
+    return char;
+  });
 }
 
 // --- Импорт публичного списка пользователя с Shikimori по никнейму ---
@@ -1531,18 +1571,22 @@ export async function fetchHdBannerByMalId(malId, isRead = false, signal) {
   const num = Number(malId);
   if (!num) return '';
   const key = `${isRead ? 'M' : 'A'}:${num}`;
-  if (bannerCache.has(key)) return bannerCache.get(key);
-  try {
-    const data = await gqlFetch(ANILIST_API, AL_BANNER_Q, {
-      idMal: num,
-      type: isRead ? 'MANGA' : 'ANIME',
-    }, signal);
-    const url = data?.Media?.bannerImage || '';
-    bannerCache.set(key, url);
-    return url;
-  } catch {
-    return '';
-  }
+  const hit = cacheGet(bannerCache, key);
+  if (hit !== null) return hit;
+
+  return runCoalesced(`banner:${key}`, signal, async () => {
+    try {
+      const data = await gqlFetch(ANILIST_API, AL_BANNER_Q, {
+        idMal: num,
+        type: isRead ? 'MANGA' : 'ANIME',
+      });
+      const url = data?.Media?.bannerImage || '';
+      cacheSet(bannerCache, key, url);
+      return url;
+    } catch {
+      return '';
+    }
+  });
 }
 
 export async function fetchShikimoriUserList(rawNick, { includeAnime = true, includeManga = true } = {}, signal, onProgress = () => {}) {

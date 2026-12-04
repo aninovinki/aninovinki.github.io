@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions,
-} from './constants.js?v=58';
-import { esc } from './utils.js?v=58';
+} from './constants.js?v=59';
+import { esc } from './utils.js?v=59';
 import {
   userList, getListEntry, setListEntry, persistList, resetLocalAccountData,
   getUserNote, setUserNote,
@@ -10,23 +10,23 @@ import {
   getCropMeta, saveCropMeta, clearCropMeta,
   getRandomHistory, addRandomHistory, clearRandomHistory,
   getSavedTheme, saveTheme, getSavedSource, saveSource,
-} from './storage.js?v=58';
+} from './storage.js?v=59';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   fetchCharacterDetail, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources,
-} from './api.js?v=58';
+} from './api.js?v=59';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderAvatarInner,
-} from './ui.js?v=58';
+} from './ui.js?v=59';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=58';
+} from './auth.js?v=59';
 
 // --- Состояние приложения ---
 const state = {
@@ -970,10 +970,11 @@ function renderMyList() {
     return;
   }
   hideState();
-  const listHtml = filtered.map(it => cardHTML(it, true, state.source)).join('');
+  const listHtml = filtered.map((it, i) => cardHTML(it, true, state.source, null, i < 8)).join('');
   if (pendingGridMotion) {
     const motion = pendingGridMotion;
     pendingGridMotion = null;
+    filtered.slice(0, 8).forEach(it => { if (it.poster) { const p = new Image(); p.src = it.poster; } });
     flipSwapGridHTML(listHtml, motion);
   } else {
     $grid.innerHTML = listHtml;
@@ -1207,10 +1208,11 @@ async function renderForYouView() {
       );
       return;
     }
-    const html = finalList.map(it => cardHTML(it, false)).join('');
+    const html = finalList.map((it, i) => cardHTML(it, false, 'shiki', null, i < 8)).join('');
     if (pendingGridMotion) {
       const m = pendingGridMotion;
       pendingGridMotion = null;
+      finalList.slice(0, 8).forEach(it => { if (it.poster) { const p = new Image(); p.src = it.poster; } });
       await flipSwapGridHTML(html, m, signal);
     } else {
       $grid.innerHTML = html;
@@ -1278,7 +1280,7 @@ async function loadPage(append = false) {
         }
       }
       if (data.items.length) {
-        const html = data.items.map(it => cardHTML(it, false)).join('');
+        const html = data.items.map((it, i) => cardHTML(it, false, 'shiki', null, !append && i < 8)).join('');
         if (!append && pendingGridMotion) {
           const motion = pendingGridMotion;
           pendingGridMotion = null;
@@ -3243,6 +3245,11 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
   if (updateUrl && !opts.byMalId && !sharedViewState.active) syncHash(isRead ? `${source}:${mediaType}:${id}` : `${source}:${id}`);
 
   try {
+    const preMalId = preview?.malId || ((source === 'shiki' || opts.byMalId) ? id : null);
+    const earlyBannerPromise = (!preview?.banner && preMalId)
+      ? fetchHdBannerByMalId(preMalId, isRead, modalController.signal).catch(() => '')
+      : null;
+
     const detail = await fetchAnimeDetail(source, id, modalController.signal, { ...opts, mediaType });
     activeDetail = detail;
     cardIndex.set(detail.key, detail);
@@ -3272,9 +3279,12 @@ async function openModal(source, id, updateUrl = true, opts = {}) {
         persistList(true);
       }
     }
-    // Если у тайтла нет широкоформатного HD-баннера (Shikimori) — тихо подтягиваем официальный HD-баннер с AniList!
+    // Если у тайтла нет широкоформатного HD-баннера (Shikimori) — применяем заранее запущенный запрос или подтягиваем с AniList!
     if (!detail.banner && detail.malId) {
-      fetchHdBannerByMalId(detail.malId, detIsRead, modalController.signal).then(hdBanner => {
+      const bannerTask = (earlyBannerPromise && String(preMalId) === String(detail.malId) && isRead === detIsRead)
+        ? earlyBannerPromise
+        : fetchHdBannerByMalId(detail.malId, detIsRead, modalController.signal);
+      bannerTask.then(hdBanner => {
         if (!hdBanner || activeDetail !== detail || $modal.hidden) return;
         detail.banner = hdBanner;
         setupAnimeBackdrop(detail, preview);

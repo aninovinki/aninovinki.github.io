@@ -830,6 +830,7 @@ main {
   display: flex;
   flex-direction: column;
   height: 100%;
+  contain: layout style;
   border: 1px solid var(--border);
   background: var(--surface);
   border-radius: var(--radius);
@@ -1683,6 +1684,8 @@ main {
   border: 1px solid var(--border);
   background: var(--surface);
   text-align: left;
+  content-visibility: auto;
+  contain-intrinsic-size: 230px 84px;
   transition: border-color 0.18s, background 0.18s, transform 0.18s;
 }
 .rel-card:hover {
@@ -1752,6 +1755,8 @@ main {
   border: 1px solid var(--border);
   border-radius: 13px;
   overflow: hidden;
+  content-visibility: auto;
+  contain-intrinsic-size: 134px 215px;
   transition: border-color 0.18s, transform 0.18s, background 0.18s;
 }
 .char-card:hover {

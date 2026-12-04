@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=58';
+} from './constants.js?v=59';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth,
   weekdayMon, WEEKDAYS_RU,
-} from './utils.js?v=58';
-import { getListEntry, getUserNote } from './storage.js?v=58';
+} from './utils.js?v=59';
+import { getListEntry, getUserNote } from './storage.js?v=59';
 
 export function renderSkeletons(count = 12) {
   return Array.from({ length: count }, () => `
@@ -18,7 +18,7 @@ export function renderSkeletons(count = 12) {
     </li>`).join('');
 }
 
-export function cardHTML(item, showListControls = false, activeSource = 'shiki', sharedInfo = null) {
+export function cardHTML(item, showListControls = false, activeSource = 'shiki', sharedInfo = null, eager = false) {
   const entry = getListEntry(item.key);
   const st = entry?.listStatus || '';
   const mediaType = item.mediaType || entry?.mediaType || 'anime';
@@ -97,7 +97,7 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
       </button>
       <button class="card-open" type="button" data-source="${esc(openSource)}" data-id="${esc(openId)}" data-media="${esc(mediaType)}" ${openByMal ? 'data-by-mal="1"' : ''} aria-label="Подробнее: ${esc(displayTitle)}">
         <span class="poster-wrap">
-          <img class="poster" src="${esc(item.poster)}" alt="Постер «${esc(displayTitle)}»" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+          <img class="poster" src="${esc(item.poster)}" alt="Постер «${esc(displayTitle)}»" loading="${eager ? 'eager' : 'lazy'}"${eager ? ' fetchpriority="high"' : ''} decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
           <span class="poster-grad" aria-hidden="true"></span>
           ${item.score ? `<span class="badge-score ${scoreClass(item.score)}">★ ${item.score.toFixed(1)}</span>` : ''}
           ${epBadge ? `<span class="badge-ep">${esc(epBadge)}</span>` : ''}
@@ -710,7 +710,7 @@ export function renderModalFull(d) {
   return `
     <div class="sheet-main">
       <button type="button" class="sheet-poster-btn" data-open-poster="${esc(d.posterLarge)}" aria-label="Открыть обложку в полном размере" title="Нажмите, чтобы открыть обложку в полном размере">
-        <img class="sheet-poster" src="${esc(d.posterLarge)}" alt="Постер «${esc(d.title)}»" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
+        <img class="sheet-poster" src="${esc(d.posterLarge)}" alt="Постер «${esc(d.title)}»" fetchpriority="high" decoding="async" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'">
         <span class="poster-zoom-badge" aria-hidden="true">⤢</span>
       </button>
       <div class="sheet-head">
