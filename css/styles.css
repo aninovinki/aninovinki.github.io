@@ -635,29 +635,15 @@ main {
 }
 .select-wrap {
   position: relative;
-}
-.select-wrap::after {
-  content: "";
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  width: 7px;
-  height: 7px;
-  border-right: 1.8px solid var(--text-muted);
-  border-bottom: 1.8px solid var(--text-muted);
-  transform: translateY(-65%) rotate(45deg);
-  pointer-events: none;
-  transition: border-color 0.18s;
-}
-.select-wrap:hover::after {
-  border-color: var(--text);
+  min-width: 0;
+  max-width: 100%;
 }
 .select-wrap select {
-  appearance: none;
-  -webkit-appearance: none;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   height: 38px;
-  padding: 0 32px 0 12px;
+  padding: 0 10px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background-color: var(--surface-2);
@@ -665,6 +651,7 @@ main {
   font-size: 13px;
   font-weight: 500;
   line-height: 1.25;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
@@ -805,6 +792,7 @@ main {
 @media (max-width: 820px) {
   .mylist-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mylist-filters .mylist-search,
+  .mylist-filters .filter-field:nth-of-type(4),
   .mylist-filters #mylist-filter-reset { grid-column: 1 / -1; }
 }
 .subtabs {
@@ -2376,9 +2364,6 @@ main {
   background-color: rgba(22, 28, 44, 0.82);
   color: #fff;
   border-color: rgba(255, 255, 255, 0.18);
-}
-.full-sheet .score-select-wrap::after {
-  border-color: rgba(238, 241, 248, 0.72);
 }
 .full-sheet .tracker-box select option {
   background-color: #161c2c;
@@ -4719,6 +4704,17 @@ html.theme-fading .view-switcher {
   }
   #m-ep-notify { width: 100%; justify-content: center; margin-left: 0; }
   .card-progress { padding-inline: 8px; }
+  html:not([data-density="list"]) .prog-controls-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  html:not([data-density="list"]) .card-list-actions {
+    width: 100%;
+  }
+  html:not([data-density="list"]) .card-list-actions button {
+    width: 100%;
+  }
   .card-list-actions button { white-space: nowrap; }
   .prog-step, .prog-value { height: 34px; min-height: 34px; }
   .prog-value, .mylist-filters input[type="search"] { font-size: 16px; }
@@ -6091,6 +6087,10 @@ html[data-theme="light"] .personal-date-input {
   background: var(--bg-elev);
   backdrop-filter: none;
 }
+.notif-modal:not([hidden]),
+.wheel-modal:not([hidden]) {
+  animation: none;
+}
 .notif-sheet {
   width: 100%;
   max-width: none;
@@ -6103,6 +6103,7 @@ html[data-theme="light"] .personal-date-input {
   padding: 24px clamp(16px, 4vw, 48px);
   display: flex;
   flex-direction: column;
+  animation: none;
 }
 .notif-sheet .util-head,
 .notif-sheet .notif-toolbar,
@@ -6806,6 +6807,7 @@ html[data-theme="light"] .personal-date-input {
   padding: 16px clamp(16px, 4vw, 48px);
   display: flex;
   flex-direction: column;
+  animation: none;
 }
 .wheel-sheet .util-head,
 .wheel-sheet .wheel-layout {
