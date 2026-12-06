@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=108';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl, tierTextColor } from './utils.js?v=108';
+} from './constants.js?v=111';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl, tierTextColor } from './utils.js?v=111';
 import {
   userList, exportListJSON, importListFile, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -13,28 +13,29 @@ import {
   getNotifState, saveNotifState, getUnreadNotifCount, markAllNotifsRead,
   markNotifRead, clearAllNotifs, toggleEntryNotify, disableAllEntryNotifications,
   TIER_IDS, getTierList, saveTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
-  addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
-  changeTierTitle, toggleTierListPoolItem, isCharSavedForTier, tierCharacterSection, tierCharacterKey, getWheelItems, saveWheelItems,
-  getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=108';
+  addCustomTier, removeCustomTier, moveTierRow, createNewTierList, switchTierList, deleteCustomTierList,
+  changeTierTitle, toggleTierListPoolItem, isCharSavedForTier, tierCharacterSection, tierCharacterKey,
+  getCustomLists, getCustomListById, createCustomList, deleteCustomList, toggleTitleInCustomList,
+  getWheelItems, saveWheelItems, getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
+} from './storage.js?v=111';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   alternativeChapterTotal, fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources, findExactCatalogTitle,
-} from './api.js?v=108';
+} from './api.js?v=111';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderTransferMenu, renderAvatarInner, readingChapterBadge, animeEpisodeLabel, rememberChapterCount, notificationButton,
-} from './ui.js?v=110';
+} from './ui.js?v=111';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=108';
-import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=108';
-import { openAccountDeletion } from './account-delete.js?v=108';
+} from './auth.js?v=111';
+import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=111';
+import { openAccountDeletion } from './account-delete.js?v=111';
 
 // --- Состояние приложения ---
 const state = {
@@ -97,12 +98,19 @@ const $filterCount = document.getElementById('filter-count');
 const $filtersPanel = document.getElementById('filters-panel');
 const $mylistBar = document.getElementById('mylist-bar');
 const $mylistFilters = document.getElementById('mylist-filters');
+const $customListCreator = document.getElementById('custom-list-creator');
+const $customListName = document.getElementById('custom-list-name');
+const $customListCancel = document.getElementById('custom-list-cancel');
+const $customListToolbar = document.getElementById('custom-list-toolbar');
 const $mylistSearch = document.getElementById('mylist-search');
 const $mylistGenre = document.getElementById('mylist-genre');
 const $mylistProgress = document.getElementById('mylist-progress');
 const $mylistSort = document.getElementById('mylist-sort');
 const $mylistFilterReset = document.getElementById('mylist-filter-reset');
 const $listSubtabs = document.getElementById('list-subtabs');
+let customListCreatorOpen = false;
+let customListPickerOpen = false;
+let customListPickerQuery = '';
 const $fGenre = document.getElementById('f-genre');
 const $fKind = document.getElementById('f-kind');
 const $fSeason = document.getElementById('f-season');
@@ -339,15 +347,6 @@ $drawerHistoryBtn?.addEventListener('click', () => {
 document.getElementById('drawer-wheel-btn')?.addEventListener('click', () => {
   closeSideDrawer();
   setTimeout(() => openWheelModal(), 120);
-});
-document.getElementById('drawer-tierlist-btn')?.addEventListener('click', () => {
-  closeSideDrawer();
-  state.search = '';
-  if ($q) $q.value = '';
-  syncSearchUI();
-  state.view = 'mylist';
-  state.listTab = 'tierlist';
-  reloadCatalog();
 });
 $drawerThemeBtn?.addEventListener('click', () => {
   switchThemeAnimated($drawerThemeBtn);
@@ -998,6 +997,7 @@ document.addEventListener('keydown', event => {
 function renderListSubtabs() {
   const isRead = isReadMedia(state.media);
   const entries = getSectionEntries(state.media);
+  const entryKeys = new Set(entries.map(e => e.key));
   const counts = { all: entries.length, favorite: 0 };
   for (const s of LIST_STATUSES) counts[s.id] = 0;
   for (const e of entries) {
@@ -1015,16 +1015,33 @@ function renderListSubtabs() {
       tl.savedChars[key] && tierCharacterSection(tl.savedChars[key]) === state.media).length, 0);
   counts.tierlist = placedTotal;
 
-  const tabs = [
+  const customLists = getCustomLists();
+  const baseTabs = [
     { id: 'all', label: 'Все' },
     { id: 'favorite', label: 'Любимое' },
     ...LIST_STATUSES.map(s => ({ id: s.id, label: isRead ? s.readLabel : s.label })),
-    { id: 'tierlist', label: 'Тир-лист' },
   ];
-  $listSubtabs.innerHTML = tabs.map(t => `
+  const baseHtml = baseTabs.map(t => `
     <button class="subtab" role="tab" type="button" data-subtab="${t.id}" aria-selected="${state.listTab === t.id}">
       ${esc(t.label)} <span class="cnt">${counts[t.id] || 0}</span>
     </button>`).join('');
+  const customHtml = customLists.map(cl => {
+    const cnt = cl.items.filter(k => entryKeys.has(k)).length;
+    const tabId = `custom:${cl.id}`;
+    return `
+      <div class="subtab-custom-wrap">
+        <button class="subtab" role="tab" type="button" data-subtab="${esc(tabId)}" aria-selected="${state.listTab === tabId}">
+          ${esc(cl.name)} <span class="cnt">${cnt}</span>
+        </button>
+        <button type="button" class="subtab-custom-del" data-del-custom-list="${esc(cl.id)}" title="Удалить список «${esc(cl.name)}»" aria-label="Удалить список «${esc(cl.name)}»">×</button>
+      </div>`;
+  }).join('');
+  const addCustomBtn = `<button class="subtab subtab-add-custom ${customListCreatorOpen ? 'is-open' : ''}" type="button" id="add-custom-list-btn" aria-expanded="${customListCreatorOpen}">+ Свой список</button>`;
+  const tierTabHtml = `
+    <button class="subtab" role="tab" type="button" data-subtab="tierlist" aria-selected="${state.listTab === 'tierlist'}">
+      Тир-лист <span class="cnt">${counts.tierlist || 0}</span>
+    </button>`;
+  $listSubtabs.innerHTML = baseHtml + customHtml + addCustomBtn + tierTabHtml;
 }
 
 function updateHeading() {
@@ -1040,6 +1057,13 @@ function updateHeading() {
   if ($viewSwitcher) $viewSwitcher.hidden = isSchedule || isTierList;
   if (hideFilters) setFiltersOpen(false);
   $mylistBar.hidden = !isMyList;
+  if ($customListCreator && !isMyList) {
+    customListCreatorOpen = false;
+    $customListCreator.hidden = true;
+  }
+  if ($customListToolbar && (!isMyList || isTierList || !state.listTab.startsWith('custom:'))) {
+    $customListToolbar.hidden = true;
+  }
   $mylistFilters.hidden = !isMyList || isTierList;
   $grid.hidden = isSchedule || isTierList;
   $schedule.hidden = !isSchedule;
@@ -1131,30 +1155,82 @@ function readTitleProgress(item) {
   return request;
 }
 
+const LIB_GENERIC_FORMATS = new Set(['AnimeLib', 'MangaLib', 'RanobeLib', '']);
+
+function needsLibMetadata(entry) {
+  if (!entry || entry.source !== 'lib') return false;
+  return LIB_GENERIC_FORMATS.has(entry.format || '') || !Array.isArray(entry.genres) || !entry.genres.length;
+}
+
+function extractMetaFields(detail, item) {
+  if (!detail) return null;
+  const out = {};
+  if (detail.episodes) out.episodes = detail.episodes;
+  if (detail.episodesAired) out.episodesAired = detail.episodesAired;
+  if (detail.status) out.status = detail.status;
+  if (detail.statusRu) out.statusRu = detail.statusRu;
+  if (detail.score) out.score = detail.score;
+  if (detail.format && !LIB_GENERIC_FORMATS.has(detail.format)) out.format = detail.format;
+  const season = detail.seasonRu || (detail.airedRu ? String(detail.airedRu).match(/\b(19|20)\d{2}\b/)?.[0] : '') || '';
+  if (season) out.seasonRu = season;
+  if (Array.isArray(detail.genres) && detail.genres.length) {
+    out.genres = detail.genres.slice(0, 4).map(g => ({ id: String(g.id || ''), ru: g.ru }));
+  }
+  if (detail.nextEpisodeAt) out.nextEpisodeAt = detail.nextEpisodeAt;
+  if (detail.shikiId) out.shikiId = String(detail.shikiId);
+  if (detail.malId) out.malId = String(detail.malId);
+  if (detail.alId) out.alId = String(detail.alId);
+  if (detail.titleRu && !item?.titleRu) out.titleRu = detail.titleRu;
+  if (detail.titleEn && !item?.titleEn) out.titleEn = detail.titleEn;
+  if (detail.origTitle && !item?.origTitle) out.origTitle = detail.origTitle;
+  if ((!item?.poster || item.poster === PLACEHOLDER_SVG) && safeImageUrl(detail.poster)) {
+    out.poster = detail.poster;
+    if (safeImageUrl(detail.posterLarge)) out.posterLarge = detail.posterLarge;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 async function loadTitleProgress(item) {
   if (isSaekanoPilot(item)) return { episodes: 1, episodesAired: 1, status: 'released' };
   const signal = AbortSignal.timeout(12_000);
   if (isReadMedia(item.mediaType)) {
+    const out = {};
     try {
       const url = parseLibTitleUrl(item.externalUrl)?.externalUrl || await findLibReadingTitle(item, signal);
       const count = url && await fetchLibChapterCount(url, signal);
       if (count > 0) {
         rememberChapterCount(item.key, count);
-        return { episodesAired: count };
+        out.episodesAired = count;
       }
     } catch { /* An unavailable Lib catalog can still have a matching AniList or Kitsu record. */ }
-    const episodes = await alternativeChapterTotal(item, AbortSignal.timeout(12_000));
-    if (episodes > 0) rememberChapterCount(item.key, episodes, true);
-    return episodes > 0 ? { episodes } : null;
+    if (!out.episodesAired) {
+      const episodes = await alternativeChapterTotal(item, AbortSignal.timeout(12_000)).catch(() => 0);
+      if (episodes > 0) {
+        rememberChapterCount(item.key, episodes, true);
+        out.episodes = episodes;
+      }
+    }
+    if (needsLibMetadata(item)) {
+      const detail = await resolveLibCatalogDetail(item, AbortSignal.timeout(12_000)).catch(() => null);
+      const meta = extractMetaFields(detail, item);
+      if (meta) Object.assign(meta, out), Object.assign(out, meta);
+    }
+    return Object.keys(out).length ? out : null;
   }
   const detail = item.source === 'lib' ? await resolveLibCatalogDetail(item, signal)
     : item.source === 'manual' ? null
     : await fetchAnimeDetail(item.source, item.id, signal, { mediaType: item.mediaType });
-  return detail && { episodes: detail.episodes, episodesAired: detail.episodesAired, status: detail.status };
+  return extractMetaFields(detail, item);
 }
 
 function saveTitleProgress(entry, fields) {
-  if (!fields || !entry || Object.entries(fields).every(([key, value]) => !value || entry[key] === value)) return entry;
+  if (!fields || !entry) return entry;
+  const changed = Object.entries(fields).some(([key, value]) => {
+    if (value == null || value === '') return false;
+    if (key === 'genres') return Array.isArray(value) && value.length > 0 && (!Array.isArray(entry.genres) || !entry.genres.length);
+    return entry[key] !== value;
+  });
+  if (!changed) return entry;
   return setListEntry({ ...entry, ...fields }, {});
 }
 
@@ -1210,6 +1286,7 @@ function observeMissingLibCovers() {
   $grid.querySelectorAll('[data-card-key]').forEach(card => {
     const entry = getListEntry(card.dataset.cardKey);
     if (entry && (isSaekanoPilot(entry) && !entry.episodes || !entry.episodes && entry.source !== 'manual'
+      || needsLibMetadata(entry)
       || ['ongoing', 'releasing', 'hiatus'].includes(String(entry.status).toLowerCase()))) progressObserver?.observe(card);
   });
 }
@@ -1297,13 +1374,68 @@ async function loadVisibleProgress() {
   }
 }
 
+function renderCustomListToolbar(activeList, sectionEntries) {
+  if (!$customListToolbar) return;
+  if (!activeList) {
+    $customListToolbar.hidden = true;
+    $customListToolbar.innerHTML = '';
+    return;
+  }
+  const inListSet = new Set(activeList.items);
+  const sectionCount = sectionEntries.filter(it => inListSet.has(it.key)).length;
+  const q = customListPickerQuery.trim();
+  const pickerEntries = customListPickerOpen
+    ? (q ? sectionEntries.filter(it => fuzzyTitleScore(it, q) >= 120) : sectionEntries)
+    : [];
+  $customListToolbar.hidden = false;
+  $customListToolbar.innerHTML = `
+    <div class="custom-list-toolbar-head">
+      <div class="custom-list-toolbar-info">
+        <strong>${esc(activeList.name)}</strong>
+        <span>В этом разделе: ${sectionCount}</span>
+      </div>
+      <div class="custom-list-toolbar-actions">
+        <button type="button" class="mini-pill-btn ${customListPickerOpen ? 'is-active' : ''}" id="custom-list-add-btn">
+          ${customListPickerOpen ? 'Готово' : '+ Добавить тайтлы'}
+        </button>
+      </div>
+    </div>
+    ${customListPickerOpen ? `
+      <div class="tl-picker-panel custom-list-picker">
+        <div class="tl-picker-panel-head">
+          <span>Отметьте тайтлы, которые должны входить в «${esc(activeList.name)}»</span>
+          <input type="search" class="tl-char-input custom-list-picker-search" id="custom-list-picker-search" placeholder="Найти в моём списке…" value="${esc(customListPickerQuery)}" autocomplete="off">
+        </div>
+        ${pickerEntries.length ? `
+          <div class="tl-char-results">
+            ${pickerEntries.map(it => {
+              const name = it.titleRu || it.title;
+              const picked = inListSet.has(it.key);
+              const cover = posterSources(it, it.source === 'lib');
+              return `
+                <button type="button" class="tl-char-pick ${picked ? 'is-added' : ''}" data-cl-pick="${esc(it.key)}">
+                  <img src="${esc(cover.src)}" alt="${esc(name)}" loading="lazy" data-image-fallback="poster">
+                  <span>${esc(name)}</span>
+                  <span class="tl-char-badge">${picked ? '✓' : '+'}</span>
+                </button>`;
+            }).join('')}
+          </div>` : `<div class="tl-char-hint">${sectionEntries.length ? 'Ничего не найдено по запросу.' : 'Сначала добавьте тайтлы в «Мои списки» кнопкой «+ В список».'}</div>`}
+      </div>` : ''}`;
+}
+
 function renderMyList() {
   const revision = ++myListRenderRevision;
   if (listController) listController.abort();
   $moreWrap.hidden = true;
+  if (state.listTab.startsWith('custom:') && !getCustomListById(state.listTab.slice(7))) {
+    state.listTab = 'all';
+    syncHash();
+  }
   renderListSubtabs();
   if (state.listTab === 'tierlist') {
     if ($viewSwitcher) $viewSwitcher.hidden = true;
+    if ($customListCreator) $customListCreator.hidden = true;
+    if ($customListToolbar) $customListToolbar.hidden = true;
     $mylistFilters.hidden = true;
     if ($grid) $grid.hidden = true;
     if ($tierlistWrap) $tierlistWrap.hidden = false;
@@ -1313,11 +1445,19 @@ function renderMyList() {
   if ($viewSwitcher) $viewSwitcher.hidden = false;
   if ($grid) $grid.hidden = false;
   if ($tierlistWrap) $tierlistWrap.hidden = true;
+  if ($customListCreator) $customListCreator.hidden = !customListCreatorOpen;
   $mylistFilters.hidden = false;
 
   // Стабильная сортировка по времени добавления — карточки не прыгают при +/-!
   const all = getSectionEntries(state.media).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
-  const scoped = state.listTab === 'all'
+  const customListId = state.listTab.startsWith('custom:') ? state.listTab.slice(7) : null;
+  const activeCustomList = customListId ? getCustomListById(customListId) : null;
+  renderCustomListToolbar(activeCustomList, all);
+
+  const customSet = activeCustomList ? new Set(activeCustomList.items) : null;
+  const scoped = activeCustomList
+    ? all.filter(it => customSet.has(it.key))
+    : state.listTab === 'all'
     ? all
     : state.listTab === 'favorite'
     ? all.filter(it => Boolean(it.favorite))
@@ -1345,18 +1485,28 @@ function renderMyList() {
   const itemWord = state.media === 'ranobe' ? 'ранобэ' : state.media === 'manhwa' ? 'манхву' : state.media === 'manhua' ? 'маньхуа' : state.media === 'manga' ? 'мангу' : 'аниме';
   if (!filtered.length) {
     $grid.innerHTML = '';
-    const emptyMsg = all.length === 0
+    const emptyTitle = activeCustomList && !hasFilters
+      ? `Список «${activeCustomList.name}» пока пуст`
+      : hasFilters && all.length ? 'Ничего не найдено' : all.length === 0 ? 'Ваш список пока пуст' : 'Здесь пока пусто';
+    const emptyMsg = activeCustomList && !hasFilters
+      ? (all.length
+        ? 'Нажмите «+ Добавить тайтлы» выше или отметьте этот список через «+ В список» на карточке.'
+        : `Сначала добавляйте ${itemWord} в общий список, а затем включайте их в свои подборки.`)
+      : hasFilters && all.length
+      ? 'Измените запрос или сбросьте фильтры списка.'
+      : all.length === 0
       ? `Добавляйте ${itemWord} кнопкой «+ В список» на карточке или внутри окна тайтла. Войдите в аккаунт для синхронизации между устройствами.`
       : 'В этой категории пока нет тайтлов.';
-    showState(
-      hasFilters && all.length ? 'Ничего не найдено' : all.length === 0 ? 'Ваш список пока пуст' : 'Здесь пока пусто',
-      hasFilters && all.length ? 'Измените запрос или сбросьте фильтры списка.' : emptyMsg,
-      hasFilters && all.length ? '' : '<button class="btn-primary" type="button" data-action="go-ongoing">Перейти к новинкам</button>'
-    );
+    const emptyActions = activeCustomList && !hasFilters && all.length
+      ? '<button class="btn-primary" type="button" data-action="open-custom-picker">+ Добавить тайтлы</button>'
+      : hasFilters && all.length
+      ? ''
+      : '<button class="btn-primary" type="button" data-action="go-ongoing">Перейти к новинкам</button>';
+    showState(emptyTitle, emptyMsg, emptyActions);
     return;
   }
   hideState();
-  const listHtml = filtered.map((it, i) => cardHTML(it, true, state.source, null, i < 8)).join('');
+  const listHtml = filtered.map((it, i) => cardHTML(it, true, state.source, null, i < 8, customListId)).join('');
   if (pendingGridMotion) {
     const motion = pendingGridMotion;
     pendingGridMotion = null;
@@ -1367,28 +1517,27 @@ function renderMyList() {
     observeMissingLibCovers();
   }
 
-  // Если переключились на Shikimori RU, а часть записей была добавлена в AniList без titleRu —
-  // тихо подтягиваем русские названия одним запросом и обновляем карточки!
+  // Пакетно дотягиваем русские названия и метаданные (формат/сезон/жанры/оценку) для записей с Shikimori ID
   if (state.source === 'shiki') {
-    const missingRu = filtered.filter(it => !it.titleRu && (it.shikiId || it.malId));
-    if (missingRu.length) {
-      const ids = missingRu.map(it => it.shikiId || it.malId);
+    const needHydrate = filtered.filter(it => (it.shikiId || it.malId) && (!it.titleRu || needsLibMetadata(it)));
+    if (needHydrate.length) {
+      const ids = needHydrate.map(it => it.shikiId || it.malId);
       hydrateShikiTitlesByIds(ids, undefined, isRead).then(hydrated => {
         if (!hydrated.length) return;
+        const bySid = new Map(hydrated.map(h => [String(h.shikiId || h.id), h]));
         let updated = false;
-        for (const h of hydrated) {
-          const entry = userList[h.key];
-          if (entry && !entry.titleRu) {
-            entry.titleRu = h.titleRu;
-            entry.titleEn = entry.titleEn || h.titleEn;
-            entry.poster = h.poster || entry.poster;
+        for (const it of needHydrate) {
+          const entry = userList[it.key];
+          const h = entry && bySid.get(String(entry.shikiId || entry.malId));
+          if (!h) continue;
+          const fields = extractMetaFields(h, entry);
+          if (fields) {
+            saveTitleProgress(entry, fields);
+            updateCardProgressInPlace(entry.key);
             updated = true;
           }
         }
-        if (updated && revision === myListRenderRevision && !sharedViewState.active && state.view === 'mylist' && !state.search && state.source === 'shiki') {
-          $grid.innerHTML = filtered.filter(it => getListEntry(it.key)).map(it => cardHTML(getListEntry(it.key), true, state.source)).join('');
-          observeMissingLibCovers();
-        }
+        if (updated) persistList(false);
       }).catch(() => {});
     }
   }
@@ -1779,6 +1928,55 @@ function updateCardProgressInPlace(key) {
   const plus = card.querySelector('[data-ep-delta="1"]');
   if (minus) minus.disabled = !(entry.watchedEp > 0);
   if (plus) plus.disabled = limit === null || entry.watchedEp >= limit;
+
+  // Обновляем подтянутые метаданные (рейтинг, формат, сезон, жанры, кнопка уведомлений) без перерисовки сетки
+  const posterWrap = card.querySelector('.poster-wrap');
+  if (posterWrap && entry.score) {
+    let badge = posterWrap.querySelector('.badge-score');
+    if (!badge) {
+      badge = document.createElement('span');
+      posterWrap.appendChild(badge);
+    }
+    badge.className = `badge-score ${entry.score >= 8 ? 'high' : entry.score >= 6.8 ? 'mid' : 'low'}`;
+    badge.textContent = `★ ${Number(entry.score).toFixed(1)}`;
+  }
+  const metaWrap = card.querySelector('.card-meta');
+  if (metaWrap) {
+    if (entry.score) {
+      let pill = metaWrap.querySelector('.list-score-pill');
+      if (!pill) {
+        pill = document.createElement('span');
+        metaWrap.prepend(pill);
+      }
+      pill.className = `list-score-pill ${entry.score >= 8 ? 'high' : entry.score >= 6.8 ? 'mid' : 'low'}`;
+      pill.textContent = `★ ${Number(entry.score).toFixed(1)}`;
+    }
+    const metaText = metaWrap.querySelector('.card-meta-text');
+    if (metaText) {
+      const cleanFormat = LIB_GENERIC_FORMATS.has(entry.format || '') ? '' : entry.format;
+      const str = [cleanFormat, entry.seasonRu].filter(Boolean).join(' · ') || entry.statusRu || '';
+      if (str) metaText.textContent = str;
+    }
+  }
+  const cardBody = card.querySelector('.card-body');
+  if (cardBody) {
+    const titleEl = cardBody.querySelector('.card-title');
+    if (titleEl && state.view === 'mylist' && state.source === 'shiki' && entry.titleRu) {
+      titleEl.textContent = entry.titleRu;
+    }
+    if (Array.isArray(entry.genres) && entry.genres.length) {
+      let gEl = cardBody.querySelector('.card-genres');
+      if (!gEl) {
+        gEl = document.createElement('span');
+        gEl.className = 'card-genres';
+        cardBody.appendChild(gEl);
+      }
+      gEl.textContent = entry.genres.map(g => g.ru || g).filter(Boolean).slice(0, 3).join(' • ');
+    }
+  }
+  const notifyHost = card.querySelector('[data-mylist-notify]');
+  if (notifyHost) notifyHost.innerHTML = notificationButton(entry, entry);
+
   const infoEl = card.querySelector('.prog-info');
   if (infoEl) {
     let rateEl = infoEl.querySelector('.prog-rate');
@@ -1855,7 +2053,7 @@ function refreshCardStatusUI(key, { inPlaceOnly = false } = {}) {
     btn.innerHTML = `${isFav ? FAV_HEART_SVG : ''}<span>${esc(st ? stShort : '+ В список')}</span>`;
     btn.title = st ? `В списке: ${stFull}${isFav ? ' · Любимое' : ''}` : 'Выбрать статус и добавить в список';
   });
-  const host = $grid.querySelector(`[data-card-key="${CSS.escape(key)}"] [data-catalog-notify]`);
+  const host = $grid.querySelector(`[data-card-key="${CSS.escape(key)}"] [data-mylist-notify]`);
   if (host) host.innerHTML = notificationButton(entry || cardIndex.get(key), entry);
   if (inPlaceOnly) {
     updateCardProgressInPlace(key);
@@ -1888,11 +2086,112 @@ $tabs.addEventListener('click', e => {
 });
 
 $listSubtabs.addEventListener('click', e => {
-  const btn = e.target.closest('.subtab');
+  const delBtn = e.target.closest('[data-del-custom-list]');
+  if (delBtn) {
+    const id = delBtn.dataset.delCustomList;
+    const cl = getCustomListById(id);
+    if (!cl) return;
+    openConfirmDialog({
+      steps: [
+        {
+          badge: 'Удаление списка',
+          title: `Удалить список «${cl.name}»?`,
+          desc: 'Тайтлы останутся в «Моих списках», удалится только эта пользовательская подборка.',
+          okLabel: 'Удалить список',
+        },
+      ],
+      onConfirm: () => {
+        deleteCustomList(id);
+        if (state.listTab === `custom:${id}`) {
+          state.listTab = 'all';
+          customListPickerOpen = false;
+          syncHash();
+        }
+        renderMyList();
+        showToast(`Список «${cl.name}» удалён`);
+      },
+    });
+    return;
+  }
+  if (e.target.closest('#add-custom-list-btn')) {
+    customListCreatorOpen = !customListCreatorOpen;
+    if ($customListCreator) {
+      $customListCreator.hidden = !customListCreatorOpen;
+      if (customListCreatorOpen) {
+        if ($customListName) $customListName.value = '';
+        $customListName?.focus();
+      }
+    }
+    renderListSubtabs();
+    return;
+  }
+  const btn = e.target.closest('.subtab[data-subtab]');
   if (!btn) return;
+  customListPickerOpen = false;
+  customListPickerQuery = '';
   state.listTab = btn.dataset.subtab;
   syncHash();
   renderMyList();
+});
+
+$customListCreator?.addEventListener('submit', e => {
+  e.preventDefault();
+  const res = createCustomList($customListName?.value || '');
+  if (res?.error) {
+    showToast(res.error);
+    $customListName?.focus();
+    return;
+  }
+  customListCreatorOpen = false;
+  customListPickerOpen = true;
+  customListPickerQuery = '';
+  if ($customListName) $customListName.value = '';
+  state.listTab = `custom:${res.list.id}`;
+  syncHash();
+  renderMyList();
+  showToast(`Создан список «${res.list.name}»`);
+});
+
+$customListCancel?.addEventListener('click', () => {
+  customListCreatorOpen = false;
+  if ($customListCreator) $customListCreator.hidden = true;
+  renderListSubtabs();
+});
+
+$customListToolbar?.addEventListener('click', e => {
+  if (e.target.closest('#custom-list-add-btn')) {
+    customListPickerOpen = !customListPickerOpen;
+    customListPickerQuery = '';
+    renderMyList();
+    if (customListPickerOpen) document.getElementById('custom-list-picker-search')?.focus();
+    return;
+  }
+  const pickBtn = e.target.closest('[data-cl-pick]');
+  if (pickBtn && state.listTab.startsWith('custom:')) {
+    const id = state.listTab.slice(7);
+    const key = pickBtn.dataset.clPick;
+    const item = userList[key] || cardIndex.get(key) || key;
+    const res = toggleTitleInCustomList(id, item);
+    if (res.list) {
+      renderMyList();
+      if (customListPickerOpen) {
+        const s = document.getElementById('custom-list-picker-search');
+        if (s) s.focus();
+      }
+    }
+  }
+});
+
+$customListToolbar?.addEventListener('input', e => {
+  if (e.target?.id !== 'custom-list-picker-search') return;
+  const pos = e.target.selectionStart;
+  customListPickerQuery = e.target.value;
+  renderMyList();
+  const next = document.getElementById('custom-list-picker-search');
+  if (next) {
+    next.focus();
+    if (pos !== null) try { next.setSelectionRange(pos, pos); } catch {}
+  }
 });
 
 document.getElementById('brand-home').addEventListener('click', () => {
@@ -1984,6 +2283,11 @@ $stateActions.addEventListener('click', e => {
   if (act === 'open-shiki-import') openShikiImportModal();
   if (act === 'search-all-catalog') { state.view = 'popular'; reloadCatalog(); }
   if (act === 'reset-all') resetAllFilters(state.view);
+  if (act === 'open-custom-picker') {
+    customListPickerOpen = true;
+    renderMyList();
+    document.getElementById('custom-list-picker-search')?.focus();
+  }
 });
 
 // --- Аккаунт, полноэкранный профиль и облачная синхронизация (Firebase) ---
@@ -2615,16 +2919,41 @@ function renderAuthModal() {
     });
   });
 
-  // Фильтр по любимому жанру прямо в профиле
+  // Компактный выпадающий фильтр по любимым жанрам в профиле
+  const $profGenreDrop = document.getElementById('profile-genre-dropdown');
+  const $profGenreBtn = document.getElementById('profile-genre-trigger');
+  const $profGenreMenu = document.getElementById('profile-genre-menu');
+  const setProfGenreOpen = open => {
+    if (!$profGenreMenu || !$profGenreBtn) return;
+    $profGenreMenu.hidden = !open;
+    $profGenreDrop?.classList.toggle('is-open', open);
+    $profGenreBtn.setAttribute('aria-expanded', String(open));
+  };
+  $profGenreBtn?.addEventListener('click', e => {
+    e.stopPropagation();
+    setProfGenreOpen($profGenreMenu?.hidden ?? false);
+  });
+  const onProfGenreOutside = e => {
+    if (!$profGenreDrop?.isConnected) {
+      document.removeEventListener('click', onProfGenreOutside);
+      return;
+    }
+    if ($profGenreMenu && !$profGenreMenu.hidden && !$profGenreDrop.contains(e.target)) {
+      setProfGenreOpen(false);
+    }
+  };
+  document.addEventListener('click', onProfGenreOutside);
+
   $authBody.querySelectorAll('[data-profile-genre]').forEach(btn => {
     btn.addEventListener('click', () => {
       const g = btn.dataset.profileGenre || '';
-      profileFilter = { ...profileFilter, genre: profileFilter.genre === g ? '' : g, status: '', showAll: false };
+      setProfGenreOpen(false);
+      profileFilter = { ...profileFilter, genre: g, status: '', showAll: false };
       renderAuthModal();
     });
   });
-  document.getElementById('profile-genres-toggle')?.addEventListener('click', () => {
-    profileFilter = { ...profileFilter, showAllGenres: !profileFilter.showAllGenres };
+  document.getElementById('profile-genre-reset')?.addEventListener('click', () => {
+    profileFilter = { ...profileFilter, genre: '', status: '', showAll: false };
     renderAuthModal();
   });
 
@@ -3409,6 +3738,8 @@ async function openSharedView(shareCode) {
 
   $sharedBanner.hidden = false;
   $mylistBar.hidden = true;
+  if ($customListCreator) $customListCreator.hidden = true;
+  if ($customListToolbar) $customListToolbar.hidden = true;
   $mylistFilters.hidden = true;
   $filtersControls.style.display = 'none';
   setFiltersOpen(false);
@@ -3649,6 +3980,19 @@ function openQuickStatusPop(btn, key) {
   const curFav = Boolean(existing?.favorite);
   const isRead = isReadMedia(item.mediaType || state.media);
 
+  const customLists = getCustomLists();
+  const customPopHtml = customLists.length
+    ? `<div class="qpop-sep" aria-hidden="true"></div><div class="qpop-sec-lbl">Мои списки</div>`
+      + customLists.map(cl => {
+        const active = cl.items.includes(key);
+        return `
+        <button type="button" class="status-opt ${active ? 'is-selected' : ''}" role="option" aria-selected="${active}" data-qpop-custom="${esc(cl.id)}">
+          <span class="status-opt-label">${esc(cl.name)}</span>
+          <span class="status-opt-check" aria-hidden="true">✓</span>
+        </button>`;
+      }).join('')
+    : '';
+
   $quickStatusPop.innerHTML = `
     <button type="button" class="status-opt status-opt-fav ${curFav ? 'is-selected' : ''}" role="option" aria-selected="${curFav}" data-qpop-fav="1">
       <svg viewBox="0 0 24 24" width="14" height="14" fill="${curFav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
@@ -3661,7 +4005,7 @@ function openQuickStatusPop(btn, key) {
       <span class="status-dot st-${esc(s.id)}" aria-hidden="true"></span>
       <span class="status-opt-label">${esc(isRead ? s.readLabel : s.label)}</span>
       <span class="status-opt-check" aria-hidden="true">✓</span>
-    </button>`).join('') + (curSt
+    </button>`).join('') + customPopHtml + (curSt
     ? '<button type="button" class="status-opt status-opt-clear" role="option" aria-selected="false" data-qpop-val=""><span class="status-opt-label">Убрать из списка</span></button>'
     : '');
 
@@ -3679,6 +4023,21 @@ function openQuickStatusPop(btn, key) {
 }
 
 $quickStatusPop?.addEventListener('click', e => {
+  const customOpt = e.target.closest('[data-qpop-custom]');
+  if (customOpt && quickPopKey) {
+    e.stopPropagation();
+    const key = quickPopKey;
+    const item = cardIndex.get(key) || getListEntry(key);
+    const listId = customOpt.dataset.qpopCustom;
+    closeQuickStatusPop();
+    if (!item || !listId) return;
+    const res = toggleTitleInCustomList(listId, item);
+    if (res.list) {
+      refreshCardStatusUI(key);
+      showToast(res.added ? `«${item.title}» добавлено в «${res.list.name}»` : `«${item.title}» убрано из «${res.list.name}»`);
+    }
+    return;
+  }
   const favOpt = e.target.closest('[data-qpop-fav]');
   if (favOpt && quickPopKey) {
     e.stopPropagation();
@@ -3734,7 +4093,19 @@ $grid.addEventListener('click', e => {
     const enabled = toggleEntryNotify(key);
     const host = notifyBtn.parentElement;
     if (host) host.innerHTML = notificationButton(entry, entry);
+    if ($notifModal && !$notifModal.hidden) renderNotifModal();
     showToast(enabled ? 'Уведомления включены' : 'Уведомления для этого тайтла отключены');
+    return;
+  }
+  const removeCustomBtn = e.target.closest('[data-remove-custom-list]');
+  if (removeCustomBtn) {
+    const listId = removeCustomBtn.dataset.removeCustomList;
+    const key = removeCustomBtn.dataset.removeCustomKey;
+    const res = toggleTitleInCustomList(listId, key);
+    if (res.list) {
+      renderMyList();
+      showToast(`Убрано из списка «${res.list.name}»`);
+    }
     return;
   }
   const removeBtn = e.target.closest('[data-remove-list]');
@@ -4216,6 +4587,13 @@ function wireModalTracker(detail, trackerItem = detail) {
     if ($userNote && document.activeElement !== $userNote) {
       $userNote.value = getUserNote(detail.key);
     }
+    const customIds = new Set(getCustomLists().filter(cl => cl.items.includes(detail.key)).map(cl => cl.id));
+    document.querySelectorAll('[data-m-custom-list]').forEach(pill => {
+      const active = customIds.has(pill.dataset.mCustomList);
+      pill.classList.toggle('is-active', active);
+      pill.setAttribute('aria-pressed', String(active));
+      if (pill.lastElementChild) pill.lastElementChild.textContent = active ? '✓' : '+';
+    });
     refreshCardStatusUI(detail.key, { inPlaceOnly });
   };
 
@@ -4258,6 +4636,19 @@ function wireModalTracker(detail, trackerItem = detail) {
   $userNote?.addEventListener('blur', () => {
     clearTimeout(noteSaveTimer);
     saveNoteNow();
+  });
+
+  document.getElementById('m-custom-lists-row')?.addEventListener('click', e => {
+    const pill = e.target.closest('[data-m-custom-list]');
+    if (!pill) return;
+    const listId = pill.dataset.mCustomList;
+    const res = toggleTitleInCustomList(listId, trackerItem);
+    if (!res.list) return;
+    pill.classList.toggle('is-active', res.added);
+    pill.setAttribute('aria-pressed', String(res.added));
+    if (pill.lastElementChild) pill.lastElementChild.textContent = res.added ? '✓' : '+';
+    syncTrackerUI(getListEntry(detail.key), false);
+    showToast(res.added ? `Добавлено в «${res.list.name}»` : `Убрано из «${res.list.name}»`);
   });
 
   $statusBtn.addEventListener('click', e => {
@@ -5760,6 +6151,7 @@ const tierState = {
   scope: 'section', // 'section' | 'all'
   cardSize: (localStorage.getItem('aninovinki_tl_size_v1') || 'md'),
   dragKey: null,
+  dragRowId: null,
   charSearch: '',
   charResults: [],
   charSearching: false,
@@ -5772,6 +6164,7 @@ const tierState = {
   customHsv: { h: 234, s: 0.48, v: 0.97 },
   showNewList: false,
   showPoolPicker: false,
+  showSourcePicker: false,
 };
 let tierCharCtrl = null;
 
@@ -5786,7 +6179,13 @@ function getTierSourceMap() {
 
 function matchesTierSection(item) {
   const section = tierState.listSection;
-  return section === 'all' || (section === 'favorite' ? Boolean(item.favorite) : item.listStatus === section);
+  if (section === 'all') return true;
+  if (section === 'favorite') return Boolean(item.favorite);
+  if (section.startsWith('custom:')) {
+    const cl = getCustomListById(section.slice(7));
+    return Boolean(cl && cl.items.includes(item.key));
+  }
+  return item.listStatus === section;
 }
 
 function tierSectionEntries() {
@@ -5877,12 +6276,16 @@ function renderTierListView() {
     syncCharsFromUserList();
   }
   const included = getTierSourceMap();
-  const itemMap = kind === 'titles' ? new Map([...included].filter(([, item]) => matchesTierSection(item))) : included;
-  const candidatesToAdd = kind === 'titles' ? tierSectionEntries().filter(item => matchesTierSection(item) && !included.has(item.key)) : [];
+  const itemMap = included;
+  const sourceEntries = kind === 'titles' ? tierSectionEntries().filter(matchesTierSection) : [];
+  const candidatesToAdd = sourceEntries.filter(item => !included.has(item.key));
   const sections = [
-    { id: 'all', label: 'Все' }, { id: 'favorite', label: 'Любимое' },
+    { id: 'all', label: 'Все мои списки' },
+    { id: 'favorite', label: 'Любимое' },
     ...LIST_STATUSES.map(s => ({ id: s.id, label: isReadMedia(state.media) ? s.readLabel : s.label })),
+    ...getCustomLists().map(cl => ({ id: `custom:${cl.id}`, label: cl.name })),
   ];
+  if (!sections.some(s => s.id === tierState.listSection)) tierState.listSection = 'all';
   const defs = tl.tierDefs[kind];
   const buckets = tl[kind];
   const placedSet = new Set();
@@ -5921,9 +6324,9 @@ function renderTierListView() {
         <button type="button" class="tl-mode-btn ${kind === 'characters' ? 'is-active' : ''}" data-tl-mode="characters">Персонажи (${sectionChars.filter(character => isCharSavedForTier(character.key, tl)).length})</button>
       </div>
       <div class="tl-tools-right">
-        ${tl.id !== 'default' ? `
+        ${tl.id !== 'default' && kind === 'characters' ? `
           <button type="button" class="mini-pill-btn ${tierState.showPoolPicker ? 'is-active' : ''}" data-tl-toggle-picker="1">
-            Выбрать ${kind === 'characters' ? 'персонажей' : 'тайтлы'}
+            Выбрать персонажей
           </button>` : ''}
         ${kind === 'titles' ? `
           <button type="button" class="mini-pill-btn ${tierState.scope === 'all' ? 'is-active' : ''}" data-tl-toggle-scope="1">
@@ -5939,30 +6342,51 @@ function renderTierListView() {
       </div>
     </div>
     ${kind === 'titles' ? `<div class="tl-section-controls">
-      <label for="tl-list-section">Раздел списка</label>
+      <label for="tl-list-section">Добавить из списка</label>
       <div class="select-wrap tl-section-select-wrap">
         <select id="tl-list-section">
-          ${sections.map(s => `<option value="${s.id}"${s.id === tierState.listSection ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}
+          ${sections.map(s => `<option value="${esc(s.id)}"${s.id === tierState.listSection ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}
         </select>
       </div>
-      ${candidatesToAdd.length ? `<button type="button" class="mini-pill-btn" data-tl-add-section>Добавить из раздела (${candidatesToAdd.length})</button>` : ''}
+      ${candidatesToAdd.length
+        ? `<button type="button" class="mini-pill-btn tl-add-from-btn" data-tl-add-section>Добавить все (${candidatesToAdd.length})</button>`
+        : sourceEntries.length
+        ? `<span class="tl-section-done">Все (${sourceEntries.length}) уже в тир-листе</span>`
+        : '<span class="tl-section-done">В выбранном списке пусто</span>'}
+      ${sourceEntries.length ? `<button type="button" class="mini-pill-btn ${tierState.showSourcePicker ? 'is-active' : ''}" data-tl-toggle-source-picker="1">Выбрать по одному</button>` : ''}
     </div>` : ''}
-    ${tl.id !== 'default' && tierState.showPoolPicker ? (() => {
-      const candidates = kind === 'characters'
-        ? sectionChars
-        : tierSectionEntries().filter(matchesTierSection);
-      const allowed = new Set(kind === 'characters' ? (tl.poolChars || []) : (tl.poolTitles || []));
+    ${kind === 'titles' && tierState.showSourcePicker && sourceEntries.length ? `
+      <div class="tl-picker-panel">
+        <div class="tl-picker-panel-head">
+          <span>Выберите тайтлы из «${esc(sections.find(s => s.id === tierState.listSection)?.label || 'списка')}» для добавления в «${esc(tl.name)}»</span>
+        </div>
+        <div class="tl-char-results">
+          ${sourceEntries.map(c => {
+            const name = c.titleRu || c.title;
+            const picked = included.has(c.key);
+            const cover = posterSources(c, c.source === 'lib');
+            return `
+              <button type="button" class="tl-char-pick ${picked ? 'is-added' : ''}" data-tl-pick-source="${esc(c.key)}">
+                <img src="${esc(cover.src)}" alt="${esc(name)}" loading="lazy" data-image-fallback="poster">
+                <span>${esc(name)}</span>
+                <span class="tl-char-badge">${picked ? '✓' : '+'}</span>
+              </button>`;
+          }).join('')}
+        </div>
+      </div>` : ''}
+    ${tl.id !== 'default' && kind === 'characters' && tierState.showPoolPicker ? (() => {
+      const candidates = sectionChars;
+      const allowed = new Set(tl.poolChars || []);
       return `
         <div class="tl-picker-panel">
           <div class="tl-picker-panel-head">
-            <span>Выберите, какие ${kind === 'characters' ? 'персонажи' : 'тайтлы'} будут в «${esc(tl.name)}»</span>
-
+            <span>Выберите, какие персонажи будут в «${esc(tl.name)}»</span>
           </div>
           ${candidates.length ? `
             <div class="tl-char-results">
               ${candidates.map(c => {
-                const name = kind === 'characters' ? c.name : (c.titleRu || c.title);
-                const img = kind === 'characters' ? c.image : c.poster;
+                const name = c.name;
+                const img = c.image;
                 const picked = allowed.has(c.key);
                 return `
                   <button type="button" class="tl-char-pick ${picked ? 'is-added' : ''}" data-tl-pick-pool="${esc(c.key)}">
@@ -6044,13 +6468,18 @@ function renderTierListView() {
 
   const rowsHtml = `
     <div class="tl-board">
-      ${defs.map(t => {
+      ${defs.map((t, idx) => {
         const keys = (buckets[t.id] || []).filter(k => itemMap.has(k));
         return `
-          <div class="tl-row" data-tl-drop="${esc(t.id)}">
-            <div class="tl-label" style="background:${esc(t.color)};color:${tierTextColor(t.color)}">
+          <div class="tl-row" data-tl-drop="${esc(t.id)}" data-tl-row-id="${esc(t.id)}">
+            <div class="tl-label" draggable="${defs.length > 1 ? 'true' : 'false'}" data-tl-row-drag="${esc(t.id)}" style="background:${esc(t.color)};color:${tierTextColor(t.color)}" title="${defs.length > 1 ? 'Перетащите тир или нажмите ↑ ↓, чтобы поменять порядок' : esc(t.label)}">
+              ${defs.length > 1 ? `
+                <div class="tl-label-moves">
+                  <button type="button" class="tl-label-move" data-tl-move-tier="${esc(t.id)}" data-tl-move-dir="-1" aria-label="Поднять тир выше" title="Поднять тир выше"${idx === 0 ? ' disabled' : ''}>↑</button>
+                  <button type="button" class="tl-label-move" data-tl-move-tier="${esc(t.id)}" data-tl-move-dir="1" aria-label="Опустить тир ниже" title="Опустить тир ниже"${idx === defs.length - 1 ? ' disabled' : ''}>↓</button>
+                </div>` : ''}
               <span class="tl-label-text">${esc(t.label)}</span>
-              ${defs.length > 1 ? `<button type="button" class="tl-label-del" data-tl-del-tier="${esc(t.id)}" title="Удалить тир">×</button>` : ''}
+              ${defs.length > 1 ? `<button type="button" class="tl-label-del" data-tl-del-tier="${esc(t.id)}" aria-label="Удалить тир" title="Удалить тир">×</button>` : ''}
             </div>
             <div class="tl-cells" data-tl-drop="${esc(t.id)}">
               ${keys.map(k => tierCardHTML(itemMap.get(k), t.id)).join('')}
@@ -6062,8 +6491,7 @@ function renderTierListView() {
   const emptyHint = itemMap.size === 0
     ? (kind === 'characters'
       ? '<p class="tl-empty">Пока нет добавленных персонажей. Добавьте тайтлы в список — их герои появятся здесь автоматически, или найдите персонажа через поиск выше.</p>'
-      : tierState.listSection !== 'all' ? '<p class="tl-empty">В этом разделе тир-листа пока нет тайтлов.</p>'
-      : '<p class="tl-empty">Найдите первый тайтл через поиск над тирами.</p>')
+      : '<p class="tl-empty">Найдите первый тайтл через поиск над тирами или добавьте из своего списка выше.</p>')
     : (poolItems.length === 0 ? '<p class="tl-empty">Все элементы распределены по тирам!</p>' : '');
 
   const poolHtml = `
@@ -6185,7 +6613,6 @@ $tierlistWrap?.addEventListener('input', event => {
         button.setAttribute('aria-label', (button.disabled ? 'Уже в тир-листе — ' : 'Добавить — ') + title);
         button.onclick = () => {
           changeTierTitle(item, true);
-          if (!matchesTierSection(getListEntry(item.key) || item)) tierState.listSection = 'all';
           const search = input.closest('.tl-title-search');
           renderTierListView();
           $tierlistWrap.querySelector('.tl-title-search').replaceWith(search);
@@ -6235,11 +6662,43 @@ $tierlistWrap?.addEventListener('click', e => {
   }
   if (e.target.closest('[data-tl-add-section]')) {
     const tl = getTierList();
-    const keys = new Set(tierSectionEntries().filter(matchesTierSection).map(item => item.key));
+    const candidates = tierSectionEntries().filter(matchesTierSection);
+    const keys = new Set(candidates.map(item => item.key));
     tl.hiddenTitles = tl.hiddenTitles.filter(key => !keys.has(key));
     tl.poolTitles = [...new Set([...tl.poolTitles, ...keys])];
     saveTierList(tl);
+    renderListSubtabs();
     renderTierListView();
+    if (candidates.length) showToast(`Добавлено в тир-лист: ${candidates.length}`);
+    return;
+  }
+  if (e.target.closest('[data-tl-toggle-source-picker]')) {
+    tierState.showSourcePicker = !tierState.showSourcePicker;
+    renderTierListView();
+    return;
+  }
+  const pickSourceBtn = e.target.closest('[data-tl-pick-source]');
+  if (pickSourceBtn) {
+    const key = pickSourceBtn.dataset.tlPickSource;
+    const item = userList[key];
+    if (item) {
+      const includedNow = getTierSourceMap().has(key);
+      changeTierTitle(item, !includedNow);
+      renderListSubtabs();
+      renderTierListView();
+    }
+    return;
+  }
+  const moveTierBtn = e.target.closest('[data-tl-move-tier]');
+  if (moveTierBtn) {
+    const tid = moveTierBtn.dataset.tlMoveTier;
+    const dir = Number(moveTierBtn.dataset.tlMoveDir) || 0;
+    const defs = getTierList().tierDefs[tierState.mode] || [];
+    const idx = defs.findIndex(t => t.id === tid);
+    if (idx >= 0 && dir) {
+      moveTierRow(tierState.mode, tid, idx + dir);
+      renderTierListView();
+    }
     return;
   }
   if (e.target.closest('[data-tl-toggle-scope]')) {
@@ -6542,24 +7001,53 @@ $tierlistWrap?.addEventListener('input', e => {
 });
 
 $tierlistWrap?.addEventListener('dragstart', e => {
+  if (e.target.closest('button')) return;
   const itemEl = e.target.closest('[data-tl-key]');
-  if (!itemEl) return;
-  tierState.dragKey = itemEl.dataset.tlKey;
-  itemEl.classList.add('is-dragging');
-  if (e.dataTransfer) {
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', tierState.dragKey);
+  if (itemEl) {
+    tierState.dragRowId = null;
+    tierState.dragKey = itemEl.dataset.tlKey;
+    itemEl.classList.add('is-dragging');
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', tierState.dragKey);
+    }
+    return;
+  }
+  const rowLabel = e.target.closest('[data-tl-row-drag]');
+  if (rowLabel) {
+    tierState.dragKey = null;
+    tierState.dragRowId = rowLabel.dataset.tlRowDrag;
+    rowLabel.closest('.tl-row')?.classList.add('is-row-dragging');
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', tierState.dragRowId);
+    }
   }
 });
 
 $tierlistWrap?.addEventListener('dragend', e => {
   const itemEl = e.target.closest('[data-tl-key]');
   itemEl?.classList.remove('is-dragging');
-  $tierlistWrap.querySelectorAll('.is-drop-over').forEach(el => el.classList.remove('is-drop-over'));
+  $tierlistWrap.querySelectorAll('.is-drop-over, .is-row-dragging, .is-row-drop-above, .is-row-drop-below')
+    .forEach(el => el.classList.remove('is-drop-over', 'is-row-dragging', 'is-row-drop-above', 'is-row-drop-below'));
   tierState.dragKey = null;
+  tierState.dragRowId = null;
 });
 
 $tierlistWrap?.addEventListener('dragover', e => {
+  if (tierState.dragRowId) {
+    const row = e.target.closest('.tl-row[data-tl-row-id]');
+    if (!row || row.dataset.tlRowId === tierState.dragRowId) return;
+    e.preventDefault();
+    $tierlistWrap.querySelectorAll('.is-row-drop-above, .is-row-drop-below').forEach(el => {
+      if (el !== row) el.classList.remove('is-row-drop-above', 'is-row-drop-below');
+    });
+    const rect = row.getBoundingClientRect();
+    const isAfter = e.clientY >= rect.top + rect.height / 2;
+    row.classList.toggle('is-row-drop-above', !isAfter);
+    row.classList.toggle('is-row-drop-below', isAfter);
+    return;
+  }
   if (!tierState.dragKey) return;
   const zone = e.target.closest('[data-tl-drop]');
   if (!zone) return;
@@ -6569,6 +7057,26 @@ $tierlistWrap?.addEventListener('dragover', e => {
 });
 
 $tierlistWrap?.addEventListener('drop', e => {
+  if (tierState.dragRowId) {
+    const row = e.target.closest('.tl-row[data-tl-row-id]');
+    const dragId = tierState.dragRowId;
+    tierState.dragRowId = null;
+    $tierlistWrap.querySelectorAll('.is-row-dragging, .is-row-drop-above, .is-row-drop-below')
+      .forEach(el => el.classList.remove('is-row-dragging', 'is-row-drop-above', 'is-row-drop-below'));
+    if (!row || row.dataset.tlRowId === dragId) return;
+    e.preventDefault();
+    const defs = getTierList().tierDefs[tierState.mode] || [];
+    const fromIdx = defs.findIndex(t => t.id === dragId);
+    const overIdx = defs.findIndex(t => t.id === row.dataset.tlRowId);
+    if (fromIdx < 0 || overIdx < 0) return;
+    const rect = row.getBoundingClientRect();
+    const isAfter = e.clientY >= rect.top + rect.height / 2;
+    let targetIdx = overIdx + (isAfter ? 1 : 0);
+    if (fromIdx < targetIdx) targetIdx -= 1;
+    moveTierRow(tierState.mode, dragId, targetIdx);
+    renderTierListView();
+    return;
+  }
   if (!tierState.dragKey) return;
   const zone = e.target.closest('[data-tl-drop]');
   if (!zone) return;

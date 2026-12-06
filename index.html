@@ -21,16 +21,16 @@
   <link rel="dns-prefetch" href="https://shikimori.one">
   <link rel="dns-prefetch" href="https://desu.shikimori.io">
   <link rel="dns-prefetch" href="https://www.gstatic.com">
-  <link rel="modulepreload" href="js/app.js?v=110">
-  <link rel="modulepreload" href="js/constants.js?v=108">
-  <link rel="modulepreload" href="js/utils.js?v=108">
-  <link rel="modulepreload" href="js/storage.js?v=108">
-  <link rel="modulepreload" href="js/api.js?v=108">
-  <link rel="modulepreload" href="js/ui.js?v=110">
-  <link rel="modulepreload" href="js/auth.js?v=108">
+  <link rel="modulepreload" href="js/app.js?v=111">
+  <link rel="modulepreload" href="js/constants.js?v=111">
+  <link rel="modulepreload" href="js/utils.js?v=111">
+  <link rel="modulepreload" href="js/storage.js?v=111">
+  <link rel="modulepreload" href="js/api.js?v=111">
+  <link rel="modulepreload" href="js/ui.js?v=111">
+  <link rel="modulepreload" href="js/auth.js?v=111">
   <script>try{var r=document.documentElement,t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')r.dataset.theme=t;var p=JSON.parse(localStorage.getItem('aninovinki_profile_v1')||'null');if(p){if(p.accent&&/^[a-z]{3,16}$/.test(p.accent)&&p.accent!=='indigo')r.dataset.accent=p.accent;if(p.density==='list'||p.density==='grid')r.dataset.density=p.density;}}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=110">
+  <link rel="stylesheet" href="css/styles.css?v=111">
   <noscript><style>body{opacity:1!important}</style></noscript>
 </head>
 <body>
@@ -310,6 +310,12 @@
       </button>
     </div>
   </section>
+  <form class="custom-list-creator" id="custom-list-creator" hidden>
+    <input type="text" id="custom-list-name" maxlength="36" placeholder="Название своего списка (например: Пересмотреть, Топ на вечер)…" autocomplete="off" required>
+    <button type="submit" class="btn-primary">Создать</button>
+    <button type="button" class="btn-secondary" id="custom-list-cancel">Отмена</button>
+  </form>
+  <div class="custom-list-toolbar" id="custom-list-toolbar" hidden></div>
   <form class="mylist-filters" id="mylist-filters" hidden>
     <div class="filter-field mylist-search">
       <label class="filter-label" for="mylist-search">Поиск в списке</label>
@@ -524,26 +530,12 @@
     </div>
 
     <div class="drawer-body">
-      <details class="drawer-acc" open>
+      <details class="drawer-acc drawer-quick-acc" open>
         <summary class="drawer-acc-head">
           <span class="drawer-sec-title">Быстрые действия</span>
           <span class="drawer-acc-chev" aria-hidden="true">▾</span>
         </summary>
         <div class="drawer-actions">
-          <button type="button" class="drawer-item" id="drawer-tierlist-btn">
-            <span class="drawer-ic accent" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="4" width="18" height="4" rx="1"></rect>
-                <rect x="3" y="10" width="18" height="4" rx="1"></rect>
-                <rect x="3" y="16" width="18" height="4" rx="1"></rect>
-              </svg>
-            </span>
-            <span class="drawer-item-text">
-              <strong>Тир-лист</strong>
-              <span>Свои тир-листы тайтлов и персонажей</span>
-            </span>
-          </button>
-
           <button type="button" class="drawer-item drawer-mobile-only" id="drawer-wheel-btn">
             <span class="drawer-ic accent" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -634,7 +626,7 @@
         </div>
       </details>
 
-      <details class="drawer-acc">
+      <details class="drawer-acc" open>
         <summary class="drawer-acc-head">
           <span class="drawer-sec-title">Настройки и помощь</span>
           <span class="drawer-acc-chev" aria-hidden="true">▾</span>
@@ -879,26 +871,8 @@
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         </span>
         <div>
-          <strong>Сохранить тайтл и отметить прогресс</strong>
-          <p>На карточке нажмите «+ В список» и выберите статус. Затем откройте «Мои списки» и нажимайте + после каждой серии или главы.</p>
-        </div>
-      </div>
-      <div class="onboard-card">
-        <span class="onboard-ic" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"></path></svg>
-        </span>
-        <div>
-          <strong>Выбрать, что посмотреть</strong>
-          <p>Откройте колесо и добавьте хотя бы два тайтла. В режиме «За один раз» смотрите выпавший тайтл. В режиме «На выбывание» смотрите последний оставшийся.</p>
-        </div>
-      </div>
-      <div class="onboard-card">
-        <span class="onboard-ic" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"></rect><rect x="3" y="10" width="18" height="4" rx="1"></rect><rect x="3" y="16" width="18" height="4" rx="1"></rect></svg>
-        </span>
-        <div>
-          <strong>Составить тир-лист</strong>
-          <p>В «Моих списках» откройте «Тир-лист». Найдите тайтл, нажмите на результат и перетащите карточку в ряд. Крестик убирает тайтл вместе с его персонажами.</p>
+          <strong>Списки и свои подборки</strong>
+          <p>Нажмите «+ В список» на карточке и выберите статус. В «Моих списках» отмечайте серии или главы кнопками + / − и создавайте собственные подборки кнопкой «+ Свой список».</p>
         </div>
       </div>
       <div class="onboard-card">
@@ -906,8 +880,26 @@
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
         </span>
         <div>
-          <strong>Узнать о новой серии</strong>
-          <p>Откройте тайтл из своего списка и включите уведомления о новых сериях или главах. Оповещения появятся под колокольчиком.</p>
+          <strong>Уведомления о новых сериях</strong>
+          <p>В «Моих списках» включайте или отключайте колокольчик прямо на карточке онгоинга. Все вышедшие и ближайшие релизы собраны под колокольчиком в шапке.</p>
+        </div>
+      </div>
+      <div class="onboard-card">
+        <span class="onboard-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"></rect><rect x="3" y="10" width="18" height="4" rx="1"></rect><rect x="3" y="16" width="18" height="4" rx="1"></rect></svg>
+        </span>
+        <div>
+          <strong>Тир-лист тайтлов и персонажей</strong>
+          <p>В «Моих списках» откройте «Тир-лист». Добавляйте тайтлы из любого списка или поиска, перетаскивайте карточки по рядам и меняйте порядок самих тиров стрелками или перетаскиванием.</p>
+        </div>
+      </div>
+      <div class="onboard-card">
+        <span class="onboard-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"></path></svg>
+        </span>
+        <div>
+          <strong>Колесо выбора</strong>
+          <p>Не знаете, что посмотреть? Откройте колесо в шапке, добавьте тайтлы из списка или поиска и крутите в режиме «За один раз» или «На выбывание».</p>
         </div>
       </div>
       <div class="onboard-card">
@@ -915,8 +907,8 @@
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
         </span>
         <div>
-          <strong>Отправить список другу</strong>
-          <p>Откройте «Мои списки» → «Поделиться». Выберите, что увидит друг, скопируйте ссылку и отправьте её.</p>
+          <strong>Профиль и отправка другу</strong>
+          <p>В профиле доступны статистика, фильтр по любимым жанрам и выбор темы. Чтобы поделиться коллекцией с другом, нажмите «Поделиться» в «Моих списках».</p>
         </div>
       </div>
       <div class="onboard-card">
@@ -924,8 +916,8 @@
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
         </span>
         <div>
-          <strong>Перенести коллекцию</strong>
-          <p>В «Моих списках» откройте «Импорт и экспорт». Выберите Lib или Shikimori для импорта по нику. Там же можно скачать и восстановить копию из файла. Чтобы открыть коллекцию на другом устройстве, войдите в тот же аккаунт.</p>
+          <strong>Импорт и синхронизация</strong>
+          <p>Через «Импорт и экспорт» в «Моих списках» переносите коллекции с Lib, Shikimori или JSON-файла. Войдите в аккаунт для синхронизации между устройствами.</p>
         </div>
       </div>
     </div>
@@ -1061,6 +1053,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=110"></script>
+<script type="module" src="js/app.js?v=111"></script>
 </body>
 </html>

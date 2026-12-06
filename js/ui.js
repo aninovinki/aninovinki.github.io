@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=108';
+} from './constants.js?v=111';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU, progressLimit, progressLimitLabel,
-} from './utils.js?v=108';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey } from './storage.js?v=108';
+} from './utils.js?v=111';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey, getCustomLists } from './storage.js?v=111';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
@@ -91,17 +91,20 @@ export function renderTransferMenu() {
 }
 
 export function notificationButton(item, entry) {
-  if (!entry || !canTrackEpisodes(item) || ['completed','dropped'].includes(entry.listStatus)) return '';
+  if (!entry || !canTrackEpisodes(item) || ['completed', 'dropped'].includes(entry.listStatus)) return '';
   const on = entry.notifyEp !== false;
   const full = episodeNotificationLabel(on, item, false);
   const compact = episodeNotificationLabel(on, item, true);
+  const bellIcon = on
+    ? '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>'
+    : '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.73 21a2 2 0 0 1-3.46 0"></path><path d="M18.63 13A17.89 17.89 0 0 1 18 8"></path><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"></path><path d="M18 8a6 6 0 0 0-9.33-5"></path><line x1="2" y1="2" x2="22" y2="22"></line></svg>';
   return `<button type="button" class="mini-pill-btn ep-notify-btn ${on ? 'is-on' : 'is-muted'}" data-card-notify="${esc(item.key)}" aria-pressed="${on}" aria-label="${esc(full)}" title="${esc(full)}">
-    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+    ${bellIcon}
     <span>${esc(compact)}</span>
   </button>`;
 }
 
-export function cardHTML(item, showListControls = false, activeSource = 'shiki', sharedInfo = null, eager = false) {
+export function cardHTML(item, showListControls = false, activeSource = 'shiki', sharedInfo = null, eager = false, customListId = null) {
   const entry = getListEntry(item.key);
   const cover = posterSources(item, item.source === 'lib');
   const st = entry?.listStatus || '';
@@ -130,16 +133,22 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
 
   const epBadge = isRead ? readingChapterBadge(item) : animeEpisodeLabel(item);
 
-  const meta = [item.format, item.seasonRu].filter(Boolean).join(' · ');
+  const isGenericLibFormat = ['AnimeLib', 'MangaLib', 'RanobeLib'].includes(item.format);
+  const cleanFormat = isGenericLibFormat ? '' : item.format;
+  const meta = [cleanFormat, item.seasonRu].filter(Boolean).join(' · ');
   const genresStr = (item.genres || []).map(g => g.ru).slice(0, 3).join(' • ');
 
   const isAnnounced = item.status === 'anons' || item.status === 'NOT_YET_RELEASED';
   const watched = Math.max(0, Number(entry?.watchedEp) || 0);
   const limit = progressLimit(entry);
 
-  const listActions = `<div class="card-list-actions">
-    <button class="card-remove-btn title-remove-btn" type="button" data-remove-list="${esc(item.key)}" title="Убрать из списка" aria-label="Убрать из списка">Убрать</button>
-  </div>`;
+  const removeBtn = customListId
+    ? `<button class="card-remove-btn title-remove-btn" type="button" data-remove-custom-list="${esc(customListId)}" data-remove-custom-key="${esc(item.key)}" title="Убрать из этого списка" aria-label="Убрать из этого списка">Убрать</button>`
+    : `<button class="card-remove-btn title-remove-btn" type="button" data-remove-list="${esc(item.key)}" title="Убрать из списка" aria-label="Убрать из списка">Убрать</button>`;
+  const listActions = `<div class="card-list-actions">${removeBtn}</div>`;
+  const notifyBtn = showListControls && entry ? notificationButton(item, entry) : '';
+  const notifySlot = showListControls && entry ? `<div class="card-notify-slot" data-mylist-notify>${notifyBtn}</div>` : '';
+
   const progressBar = showListControls && entry ? (
     isAnnounced
       ? `<div class="card-progress">
@@ -147,7 +156,10 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
             <span class="prog-ep">Анонс (${isRead ? 'глав ещё нет' : 'серий ещё нет'})</span>
             ${entry.userScore ? `<span class="prog-rate">Оценка: ★ ${esc(entry.userScore)}</span>` : ''}
           </div>
-          ${listActions}
+          <div class="prog-controls-row prog-controls-row-only">
+            ${listActions}
+          </div>
+          ${notifySlot}
         </div>`
       : `<div class="card-progress">
           <div class="prog-info prog-info-editable">
@@ -162,6 +174,7 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
             </div>
             ${listActions}
           </div>
+          ${notifySlot}
         </div>`
   ) : '';
 
@@ -196,12 +209,12 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
           ${showListControls && entry ? '' : `<span class="${isRead ? 'card-chapters' : 'card-episodes'}">${esc(epBadge)}</span>`}
           <span class="card-meta">
             ${item.score ? `<span class="list-score-pill ${scoreClass(item.score)}">★ ${item.score.toFixed(1)}</span>` : ''}
-            <span class="card-meta-text">${esc(meta || item.statusRu)}</span>
+            <span class="card-meta-text">${esc(meta || item.statusRu || '')}</span>
           </span>
           ${genresStr ? `<span class="card-genres">${esc(genresStr)}</span>` : ''}
         </span>
       </button>
-      ${showListControls ? progressBar : `<div data-catalog-notify>${notificationButton(item, entry)}</div>${sharedFoot}`}
+      ${showListControls ? progressBar : sharedFoot}
     </article>
   </li>`;
 }
@@ -581,26 +594,37 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
             </div>
           </div>
 
-          ${topGenres.length ? (() => {
-            const activeGenreIdx = activeGenre ? topGenres.findIndex(([g]) => g === activeGenre) : -1;
-            const genresExpanded = Boolean(profileFilter?.showAllGenres || activeGenreIdx >= 8);
-            const hiddenGenresCount = Math.max(0, topGenres.length - 8);
-            const shownGenres = genresExpanded ? topGenres : topGenres.slice(0, 8);
-            return `
-            <div class="profile-block" id="prof-sec-genres" ${showGenres ? '' : 'hidden'}>
-              <h4>Любимые жанры</h4>
-              <div class="profile-genres-row" role="group" aria-label="Фильтр по любимым жанрам">
-                <button type="button" class="subtab profile-genre-btn ${!activeGenre ? 'active' : ''}" data-profile-genre="" aria-pressed="${!activeGenre}">
-                  Все жанры <span class="cnt">${allItems.length}</span>
-                </button>
-                ${shownGenres.map(([g, count]) => `
-                  <button type="button" class="subtab profile-genre-btn ${activeGenre === g ? 'active' : ''}" data-profile-genre="${esc(g)}" aria-pressed="${activeGenre === g}">
-                    ${esc(g)} <span class="cnt">${count}</span>
-                  </button>`).join('')}
-                ${hiddenGenresCount > 0 ? `<button type="button" class="subtab profile-genres-more" id="profile-genres-toggle">${genresExpanded ? 'Свернуть' : `+ Ещё ${hiddenGenresCount}`}</button>` : ''}
+          ${topGenres.length ? `
+            <div class="profile-block profile-genres-bar" id="prof-sec-genres" ${showGenres ? '' : 'hidden'}>
+              <div class="profile-genres-inline">
+                <span class="profile-genres-label">Любимые жанры</span>
+                <div class="status-dropdown profile-genre-dropdown" id="profile-genre-dropdown">
+                  <button type="button" class="status-trigger profile-genre-trigger ${activeGenre ? 'has-filter' : ''}" id="profile-genre-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="profile-genre-menu">
+                    <span class="status-trigger-main">
+                      <span class="status-trigger-label">${activeGenre ? esc(activeGenre) : 'Все жанры'}</span>
+                      <span class="profile-genre-cnt">${activeGenre ? (topGenres.find(([g]) => g === activeGenre)?.[1] ?? '') : allItems.length}</span>
+                    </span>
+                    <svg class="status-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6"></path>
+                    </svg>
+                  </button>
+                  <div class="status-menu profile-genre-menu" id="profile-genre-menu" role="listbox" aria-label="Фильтр по любимым жанрам" hidden>
+                    <button type="button" class="status-opt ${!activeGenre ? 'is-selected' : ''}" role="option" aria-selected="${!activeGenre}" data-profile-genre="">
+                      <span class="status-opt-label">Все жанры</span>
+                      <span class="profile-genre-opt-cnt">${allItems.length}</span>
+                      <span class="status-opt-check" aria-hidden="true">✓</span>
+                    </button>
+                    ${topGenres.map(([g, count]) => `
+                      <button type="button" class="status-opt ${activeGenre === g ? 'is-selected' : ''}" role="option" aria-selected="${activeGenre === g}" data-profile-genre="${esc(g)}">
+                        <span class="status-opt-label">${esc(g)}</span>
+                        <span class="profile-genre-opt-cnt">${count}</span>
+                        <span class="status-opt-check" aria-hidden="true">✓</span>
+                      </button>`).join('')}
+                  </div>
+                </div>
+                ${activeGenre ? '<button type="button" class="link-btn profile-genre-reset" id="profile-genre-reset">Сбросить</button>' : ''}
               </div>
-            </div>`;
-          })() : ''}
+            </div>` : ''}
 
           ${allItems.length && !showRecent && !activeGenre && !activeStatus ? `
             <div class="local-storage-note" style="margin-top:4px">
@@ -835,6 +859,7 @@ export function renderModalFull(d) {
   const visibleChars = d.characters.slice(0, 12);
   const extraCharsCount = Math.max(0, d.characters.length - 12);
 
+  const customLists = getCustomLists();
   const isAnnounced = d.status === 'anons' || d.status === 'NOT_YET_RELEASED';
   const showEpControls = Boolean(listStatus && !isAnnounced);
   const isFav = Boolean(entry?.favorite);
@@ -914,6 +939,16 @@ export function renderModalFull(d) {
           <div class="tracker-hint" id="m-tracker-hint" ${showEpControls ? '' : 'hidden'}>
             ${isRead ? '«Главы» — ваш личный счётчик: сколько глав вы уже прочитали.' : '«Серии» — ваш личный счётчик: сколько серий этого аниме вы уже посмотрели.'}
           </div>
+          ${customLists.length ? `
+            <div class="m-custom-lists-row" id="m-custom-lists-row">
+              <span class="m-custom-lists-lbl">Мои списки:</span>
+              <div class="m-custom-lists-pills">
+                ${customLists.map(cl => {
+                  const active = cl.items.includes(d.key);
+                  return `<button type="button" class="mini-pill-btn m-custom-list-pill ${active ? 'is-active' : ''}" data-m-custom-list="${esc(cl.id)}" aria-pressed="${active}"><span>${esc(cl.name)}</span><span aria-hidden="true">${active ? '✓' : '+'}</span></button>`;
+                }).join('')}
+              </div>
+            </div>` : ''}
           <div class="tracker-personal" id="m-personal-wrap">
             <div class="personal-date-row" id="m-date-wrap">
               <label class="personal-lbl" for="m-watch-date">${isRead ? 'Дата прочтения:' : 'Дата просмотра:'}</label>
@@ -950,7 +985,13 @@ export function renderModalFull(d) {
     </div>
 
     ${d.related?.length ? `<section class="section-block"><h4>Связанные тайтлы и адаптации</h4><div class="relation-groups">
-      ${[['Аниме', d.related.filter(r => !isReadMedia(r.mediaType))], ['Манга, манхва, маньхуа и ранобэ', d.related.filter(r => isReadMedia(r.mediaType))]].filter(([, items]) => items.length).map(([label, items]) =>
+      ${[
+        ['Аниме', d.related.filter(r => (r.mediaType || 'anime') === 'anime')],
+        ['Манга', d.related.filter(r => r.mediaType === 'manga')],
+        ['Манхва', d.related.filter(r => r.mediaType === 'manhwa')],
+        ['Маньхуа', d.related.filter(r => r.mediaType === 'manhua')],
+        ['Ранобэ', d.related.filter(r => r.mediaType === 'ranobe')],
+      ].filter(([, items]) => items.length).map(([label, items]) =>
         `<details open><summary>${label} (${items.length})</summary><ul class="related-grid">
           ${items.map(r => `
             <li>

@@ -1,11 +1,11 @@
-import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=108';
+import { FIREBASE_CONFIG, isFirebaseConfigured } from './firebase-config.js?v=111';
 import {
   userList, mergeRemoteList, onListChange,
   userNotes, mergeRemoteNotes,
   userProfile, mergeRemoteProfile, onProfileChange,
   resetLocalAccountData, getCloudExtras, mergeRemoteExtras,
   clearAllNotifs, clearRandomHistory, clearCropMeta,
-} from './storage.js?v=108';
+} from './storage.js?v=111';
 
 const FB_VER = '11.0.2';
 const FB_BASE = `https://www.gstatic.com/firebasejs/${FB_VER}`;
@@ -205,7 +205,7 @@ async function readCloudDataAttempt(uid, beforeRead, attempt = 0) {
         changed = true;
         merged[field] = overlayChangedEntries(cloudSnapshot[field], beforeRead[field], local[field]);
       }
-      for (const field of ['profile', 'tierList', 'wheelItems', 'wheelHistory']) {
+      for (const field of ['profile', 'tierList', 'customLists', 'wheelItems', 'wheelHistory']) {
         if (!beforeRead[field] || JSON.stringify(beforeRead[field]) === JSON.stringify(local[field])) continue;
         merged[field] = local[field];
         changed = true;
@@ -255,7 +255,7 @@ async function pushCloudNow(uid, attempt = 0) {
           fields.push(new fb.fsMod.FieldPath(collection, key), value);
         }
       }
-      for (const field of ['profile', 'tierList', 'wheelItems', 'wheelHistory']) {
+      for (const field of ['profile', 'tierList', 'customLists', 'wheelItems', 'wheelHistory']) {
         if (JSON.stringify(before.snapshot[field]) !== JSON.stringify(snapshot[field])) fields.push(field, payload[field]);
       }
       if (!fields.length) {

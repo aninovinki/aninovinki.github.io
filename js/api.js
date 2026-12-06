@@ -2,11 +2,11 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=108';
+} from './constants.js?v=111';
 import {
   formatDate, formatDescription, formatSeasonStr, normalizeUrl,
   expandSearchCandidates, fuzzyTitleScore,
-} from './utils.js?v=108';
+} from './utils.js?v=111';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -570,8 +570,9 @@ function normalizeKitsuDetail(raw, included = [], media = 'anime') {
   const base = normalizeKitsuCard(raw, media, gMap);
   const a = raw.attributes || {};
   const isRead = isReadMedia(base.mediaType);
-  const videos = a.youtubeVideoId
-    ? [{ url: `https://www.youtube.com/watch?v=${encodeURIComponent(a.youtubeVideoId)}`, label: 'Смотреть трейлер' }]
+  const ytId = /^[A-Za-z0-9_-]{6,20}$/.test(String(a.youtubeVideoId || '')) ? String(a.youtubeVideoId) : '';
+  const videos = ytId
+    ? [{ url: `https://www.youtube.com/watch?v=${encodeURIComponent(ytId)}`, label: 'Официальный трейлер' }]
     : [];
   const altTitles = [a.titles?.en_jp, a.titles?.ja_jp, a.canonicalTitle]
     .filter((t, i, arr) => t && t !== base.title && arr.indexOf(t) === i);
@@ -831,17 +832,34 @@ function extractAlCreators(edges = [], isRead = false) {
   return { authors: authors.slice(0, 3), directors: directors.slice(0, 2) };
 }
 
-function isOfficialTrailerUrl(rawUrl) {
+const HARD_REJECT_VIDEO_RE = /(amv\b|амв\b|\bmad\b|\bcover\b|кавер|реакц|обзор|пересказ|разбор|нарезк|\bedit\b|эдит|fan[\s_-]*made|фан-?мейд|подкаст|стрим|live\s*reaction|\bopening\b|\bending\b|\bop\s*\d|\bed\s*\d|опенинг|эндинг)/i;
+const OFFICIAL_RU_TRAILER_RE = /(anilibria|aniliberty|анилибрия|анилиберти|crunchyroll|кранчиролл|wakanim|ваканим|reanimedia|реанимедия|ruanime|руаниме|\bdeep\b|студийная\s*банда|studioband|кинопоиск|kinopoisk|okko|окко|амедиатека|amediateka)/i;
+const UNOFFICIAL_DUB_RE = /(fandub|фандаб|anidub|ании?даб|shiza|шиза|animevost|анимевост|dream\s*cast|дримкаст|sovetromantica|советромантика|animedia|анимедиа|kansai|кансай|jam\s*club|anistar|анистар|fan[\s_-]*sub|фансаб|любительск)/i;
+
+function extractYoutubeId(rawUrl) {
   const u = normalizeUrl(rawUrl);
-  if (!u) return false;
+  if (!u) return '';
   try {
-    const host = new URL(u).hostname.toLowerCase();
-    // Вырезаем ВК и любые неофициальные хостинги — оставляем только официальные площадки вроде YouTube
-    if (/(^|\.)(vk\.com|vk\.ru|vkvideo\.ru|m\.vk\.com|rutube\.ru)$/.test(host)) return false;
-    return /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com|dailymotion\.com|vimeo\.com)$/.test(host);
+    const parsed = new URL(u);
+    const host = parsed.hostname.toLowerCase();
+    if (!/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(host)) return '';
+    let id = '';
+    if (host.endsWith('youtu.be')) {
+      id = parsed.pathname.replace(/^\/+/, '').split('/')[0] || '';
+    } else if (parsed.pathname === '/watch') {
+      id = parsed.searchParams.get('v') || '';
+    } else {
+      const m = parsed.pathname.match(/^\/(?:embed|shorts|v)\/([A-Za-z0-9_-]{6,20})/);
+      if (m) id = m[1];
+    }
+    return /^[A-Za-z0-9_-]{6,20}$/.test(id) ? id : '';
   } catch {
-    return false;
+    return '';
   }
+}
+
+function isOfficialTrailerUrl(rawUrl) {
+  return Boolean(extractYoutubeId(rawUrl));
 }
 
 function dateSortValue(dateObj, seasonStr = null, seasonObj = null, seasonYear = null) {
@@ -933,17 +951,38 @@ function mapAlRelatedList(edges = []) {
 
 function normalizeShikiDetail(a) {
   const base = normalizeShikiCard(a);
+  const seenYt = new Set();
   const videos = (a.videos || [])
-    .filter(v => isOfficialTrailerUrl(v.url) && (v.kind === 'pv' || v.kind === 'op' || v.kind === 'character_trailer'))
+    .filter(v => {
+      const ytId = extractYoutubeId(v.url);
+      if (!ytId || seenYt.has(ytId)) return false;
+      const name = String(v.name || '').trim();
+      if (HARD_REJECT_VIDEO_RE.test(name)) return false;
+      const isOfficialRu = OFFICIAL_RU_TRAILER_RE.test(name);
+      if (!isOfficialRu && UNOFFICIAL_DUB_RE.test(name)) return false;
+      const allowedKind = v.kind === 'pv' || v.kind === 'character_trailer'
+        || (isOfficialRu && /трейлер|trailer|pv|тизер|teaser/i.test(name));
+      if (!allowedKind) return false;
+      seenYt.add(ytId);
+      return true;
+    })
     .sort((x, y) => {
-      const p = k => (k === 'pv' ? 0 : k === 'op' ? 1 : 2);
-      return p(x.kind) - p(y.kind);
+      const rank = v => OFFICIAL_RU_TRAILER_RE.test(String(v.name || '')) ? 0 : (v.kind === 'pv' ? 1 : 2);
+      return rank(x) - rank(y);
     })
     .slice(0, 3)
-    .map(v => ({
-      url: normalizeUrl(v.url),
-      label: v.kind === 'pv' ? `Трейлер${v.name ? ` (${v.name})` : ''}` : (v.name || 'Видео'),
-    }));
+    .map(v => {
+      const name = String(v.name || '').trim();
+      const label = OFFICIAL_RU_TRAILER_RE.test(name)
+        ? (/(трейлер|trailer|тизер|pv)/i.test(name) ? name : `Трейлер (${name})`)
+        : v.kind === 'pv'
+        ? (name ? `Официальный трейлер (${name})` : 'Официальный трейлер')
+        : (name || 'Трейлер персонажа');
+      return {
+        url: normalizeUrl(v.url),
+        label,
+      };
+    });
 
   const related = mapShikiRelatedList(a.related);
 
@@ -1058,8 +1097,9 @@ function normalizeAlMangaDetail(m) {
 
 function normalizeAlDetail(m) {
   const base = normalizeAlCard(m);
-  const videos = m.trailer?.site === 'youtube' && m.trailer.id
-    ? [{ url: `https://www.youtube.com/watch?v=${encodeURIComponent(m.trailer.id)}`, label: 'Смотреть трейлер' }]
+  const ytId = m.trailer?.site === 'youtube' && /^[A-Za-z0-9_-]{6,20}$/.test(String(m.trailer.id || '')) ? String(m.trailer.id) : '';
+  const videos = ytId
+    ? [{ url: `https://www.youtube.com/watch?v=${encodeURIComponent(ytId)}`, label: 'Официальный трейлер' }]
     : [];
 
   const related = mapAlRelatedList(m.relations?.edges);

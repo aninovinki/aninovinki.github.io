@@ -1,5 +1,7 @@
-import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=108';
-import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=108';
+import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=111';
+import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=111';
+
+const LIB_GENERIC_FORMATS = new Set(['AnimeLib', 'MangaLib', 'RanobeLib', '']);
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);
@@ -302,6 +304,7 @@ export function setListEntry(item, patch, save = true) {
     delete notifications.seenEp[key];
     notifications.items = notifications.items.filter(item => item.key !== key);
     saveNotifState(notifications);
+    removeKeyFromCustomLists(key);
     if (save) persistList();
     return null;
   }
@@ -316,6 +319,10 @@ export function setListEntry(item, patch, save = true) {
     title: item.title || prev.title,
     titleRu: item.titleRu || prev.titleRu || '',
     titleEn: item.titleEn || prev.titleEn || '',
+    origTitle: item.origTitle || prev.origTitle || '',
+    format: (item.format && !LIB_GENERIC_FORMATS.has(item.format)) ? item.format : (prev.format || item.format || ''),
+    seasonRu: item.seasonRu || prev.seasonRu || '',
+    genres: Array.isArray(item.genres) && item.genres.length ? item.genres : (prev.genres || []),
     poster: item.poster || prev.poster,
     ...(item.posterLarge ? { posterLarge: item.posterLarge } : {}),
     ...(item.source === 'lib' && item.externalUrl ? { externalUrl: item.externalUrl } : {}),
@@ -465,6 +472,7 @@ export function exportListJSON() {
     version: 2,
     exportedAt: new Date().toISOString(),
     items: userList,
+    customLists: getCustomLists(),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -542,7 +550,12 @@ export async function importListFile(file) {
     }
     writeJSON(NOTES_KEY, userNotes);
     writeJSON(DATES_KEY, userDates);
+    if (Array.isArray(parsed?.customLists)) {
+      mergeImportedCustomLists(parsed.customLists);
+    }
     if (onListChangeCb) onListChangeCb(userList);
+  } else if (Array.isArray(parsed?.customLists) && parsed.customLists.length) {
+    if (mergeImportedCustomLists(parsed.customLists) && onListChangeCb) onListChangeCb(userList);
   }
   return { added: missing.length, existing: entries.length - missing.length };
 }
@@ -633,6 +646,7 @@ export function resetLocalAccountData() {
   for (const k of Object.keys(userDates)) delete userDates[k];
   writeJSON(DATES_KEY, {});
   writeJSON(TIERLIST_KEY, null);
+  writeJSON(CUSTOM_LISTS_KEY, []);
   writeJSON(WHEEL_KEY, []);
   writeJSON(WHEEL_HIST_KEY, []);
   Object.assign(userProfile, {
@@ -1078,6 +1092,20 @@ export function removeCustomTier(kind, tierId) {
   return tl;
 }
 
+export function moveTierRow(kind, tierId, targetIndex) {
+  if (kind !== 'titles' && kind !== 'characters') return getTierList();
+  const tl = getTierList();
+  const defs = tl.tierDefs[kind];
+  if (!Array.isArray(defs) || defs.length < 2) return tl;
+  const fromIdx = defs.findIndex(t => t.id === tierId);
+  const toIdx = Math.max(0, Math.min(defs.length - 1, Number(targetIndex)));
+  if (fromIdx < 0 || !Number.isInteger(toIdx) || fromIdx === toIdx) return tl;
+  const [moved] = defs.splice(fromIdx, 1);
+  defs.splice(toIdx, 0, moved);
+  saveTierList(tl);
+  return tl;
+}
+
 export function isCharSavedForTier(charKey, tl = getTierList()) {
   if (!isSafeKey(charKey)) return false;
   const character = tl.savedChars[charKey];
@@ -1215,10 +1243,142 @@ export function clearWheelHistory() {
   return [];
 }
 
+// --- Пользовательские списки (подборки в «Моих списках») ---
+const CUSTOM_LISTS_KEY = 'aninovinki_custom_lists_v1';
+
+function normalizeCustomLists(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seenIds = new Set();
+  const out = [];
+  for (const l of raw) {
+    if (!l || typeof l !== 'object') continue;
+    const id = typeof l.id === 'string' && isSafeKey(l.id) ? l.id.slice(0, 48) : '';
+    const name = typeof l.name === 'string' ? l.name.trim().slice(0, 36) : '';
+    if (!id || !name || seenIds.has(id)) continue;
+    seenIds.add(id);
+    const items = Array.isArray(l.items)
+      ? [...new Set(l.items.filter(k => isSafeKey(k)))]
+      : [];
+    out.push({
+      id,
+      name,
+      items,
+      updatedAt: Number(l.updatedAt) || Date.now(),
+    });
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+
+export function getCustomLists() {
+  return normalizeCustomLists(readJSON(CUSTOM_LISTS_KEY, []));
+}
+
+export function getCustomListById(id) {
+  return getCustomLists().find(l => l.id === id) || null;
+}
+
+function saveCustomLists(lists, triggerCloud = true) {
+  const clean = normalizeCustomLists(lists);
+  writeJSON(CUSTOM_LISTS_KEY, clean);
+  if (triggerCloud && onListChangeCb) onListChangeCb(userList);
+  return clean;
+}
+
+export function createCustomList(name) {
+  const clean = String(name || '').trim().slice(0, 36);
+  if (!clean) return { error: 'Введите название списка' };
+  const lists = getCustomLists();
+  if (lists.length >= 30) return { error: 'Можно создать до 30 своих списков' };
+  if (lists.some(l => l.name.toLowerCase() === clean.toLowerCase())) {
+    return { error: 'Список с таким названием уже есть' };
+  }
+  const created = {
+    id: `cl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+    name: clean,
+    items: [],
+    updatedAt: Date.now(),
+  };
+  saveCustomLists([...lists, created]);
+  return { list: created };
+}
+
+export function deleteCustomList(id) {
+  const lists = getCustomLists();
+  const next = lists.filter(l => l.id !== id);
+  if (next.length !== lists.length) saveCustomLists(next);
+  return next;
+}
+
+function removeKeyFromCustomLists(key) {
+  const lists = getCustomLists();
+  let changed = false;
+  const now = Date.now();
+  const next = lists.map(l => {
+    if (!l.items.includes(key)) return l;
+    changed = true;
+    return { ...l, items: l.items.filter(k => k !== key), updatedAt: now };
+  });
+  if (changed) writeJSON(CUSTOM_LISTS_KEY, next);
+}
+
+export function toggleTitleInCustomList(listId, itemOrKey) {
+  const key = typeof itemOrKey === 'string' ? itemOrKey : itemOrKey?.key;
+  if (!isSafeKey(key)) return { added: false, list: null };
+  const lists = getCustomLists();
+  const idx = lists.findIndex(l => l.id === listId);
+  if (idx < 0) return { added: false, list: null };
+  const list = lists[idx];
+  const exists = list.items.includes(key);
+  if (exists) {
+    list.items = list.items.filter(k => k !== key);
+    list.updatedAt = Date.now();
+    saveCustomLists(lists);
+    return { added: false, list };
+  }
+  if (!userList[key] && itemOrKey && typeof itemOrKey === 'object') {
+    setListEntry(itemOrKey, { listStatus: 'planned' }, false);
+    writeJSON(LIST_KEY, userList);
+  }
+  list.items = [...list.items, key];
+  list.updatedAt = Date.now();
+  saveCustomLists(lists);
+  return { added: true, list };
+}
+
+export function getTitleCustomLists(key) {
+  if (!isSafeKey(key)) return [];
+  return getCustomLists().filter(l => l.items.includes(key)).map(l => l.id);
+}
+
+function mergeImportedCustomLists(importedRaw) {
+  const incoming = normalizeCustomLists(importedRaw);
+  if (!incoming.length) return false;
+  const current = getCustomLists();
+  let changed = false;
+  for (const inc of incoming) {
+    const existing = current.find(l => l.id === inc.id || l.name.toLowerCase() === inc.name.toLowerCase());
+    if (existing) {
+      const mergedKeys = [...new Set([...existing.items, ...inc.items])];
+      if (mergedKeys.length !== existing.items.length) {
+        existing.items = mergedKeys;
+        existing.updatedAt = Date.now();
+        changed = true;
+      }
+    } else if (current.length < 30) {
+      current.push(inc);
+      changed = true;
+    }
+  }
+  if (changed) writeJSON(CUSTOM_LISTS_KEY, current);
+  return changed;
+}
+
 export function getCloudExtras() {
   return {
     dates: { ...userDates },
     tierList: readTierStore(),
+    customLists: getCustomLists(),
     wheelItems: getWheelItems(),
     wheelHistory: getWheelHistory(),
   };
@@ -1252,6 +1412,9 @@ export function mergeRemoteExtras(data) {
       savedChars,
       dismissedChars: Array.isArray(remoteTl.dismissedChars) ? remoteTl.dismissedChars : [],
     }, false);
+  }
+  if (Array.isArray(data.customLists)) {
+    writeJSON(CUSTOM_LISTS_KEY, normalizeCustomLists(data.customLists));
   }
   if (Array.isArray(data.wheelItems)) {
     saveWheelItems(data.wheelItems.filter(x => x && x.key && x.title), false);
