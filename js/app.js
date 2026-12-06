@@ -26,7 +26,7 @@ import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderTransferMenu, renderAvatarInner, readingChapterBadge, animeEpisodeLabel, rememberChapterCount, notificationButton,
-} from './ui.js?v=108';
+} from './ui.js?v=110';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
@@ -2622,6 +2622,10 @@ function renderAuthModal() {
       profileFilter = { ...profileFilter, genre: profileFilter.genre === g ? '' : g, status: '', showAll: false };
       renderAuthModal();
     });
+  });
+  document.getElementById('profile-genres-toggle')?.addEventListener('click', () => {
+    profileFilter = { ...profileFilter, showAllGenres: !profileFilter.showAllGenres };
+    renderAuthModal();
   });
 
   // Фильтр по статусу (клик по карточкам статистики в профиле)
@@ -5414,9 +5418,19 @@ function renderNotifModal() {
   renderStopControls();
   const st = getNotifState();
   const tracked = getTrackedOngoingEntries();
+  const seenUpcoming = new Set();
   const upcoming = tracked
     .filter(e => e.nextEpisodeAt && new Date(e.nextEpisodeAt).getTime() > Date.now() - 60000)
     .sort((a, b) => new Date(a.nextEpisodeAt) - new Date(b.nextEpisodeAt))
+    .filter(e => {
+      const media = e.mediaType || 'anime';
+      const idKey = e.shikiId || e.malId ? `${media}:id:${e.shikiId || e.malId}` : '';
+      const titleKey = `${media}:t:${String(e.titleRu || e.title || '').normalize('NFKC').toLowerCase().trim()}`;
+      if ((idKey && seenUpcoming.has(idKey)) || seenUpcoming.has(titleKey)) return false;
+      if (idKey) seenUpcoming.add(idKey);
+      seenUpcoming.add(titleKey);
+      return true;
+    })
     .slice(0, 6);
 
   const itemsHtml = st.items.length
@@ -5694,6 +5708,49 @@ const TIER_COLOR_PRESETS = [
   { hex: '#94a3b8', name: 'Графит' },
 ];
 
+function normalizeHexColor(val) {
+  const raw = String(val || '').trim().replace(/^#/, '');
+  if (/^[0-9a-f]{3}$/i.test(raw)) return `#${raw.split('').map(c => c + c).join('').toLowerCase()}`;
+  if (/^[0-9a-f]{6}$/i.test(raw)) return `#${raw.toLowerCase()}`;
+  return '';
+}
+
+function hexToHsv(hex) {
+  const norm = normalizeHexColor(hex) || '#818cf8';
+  const r = parseInt(norm.slice(1, 3), 16) / 255;
+  const g = parseInt(norm.slice(3, 5), 16) / 255;
+  const b = parseInt(norm.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  const s = max === 0 ? 0 : d / max;
+  return { h, s, v: max };
+}
+
+function hsvToHex(h, s, v) {
+  const hh = ((h % 360) + 360) % 360;
+  const c = v * s;
+  const x = c * (1 - Math.abs(((hh / 60) % 2) - 1));
+  const m = v - c;
+  let r = 0, g = 0, b = 0;
+  if (hh < 60) { r = c; g = x; }
+  else if (hh < 120) { r = x; g = c; }
+  else if (hh < 180) { g = c; b = x; }
+  else if (hh < 240) { g = x; b = c; }
+  else if (hh < 300) { r = x; b = c; }
+  else { r = c; b = x; }
+  const toHex = n => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
 // --- Тир-лист (тайтлы из списка и персонажи) ---
 const $tierlistWrap = document.getElementById('tierlist-wrap');
 const tierState = {
@@ -5711,6 +5768,8 @@ const tierState = {
   showAddTier: false,
   newTierColor: '#818cf8',
   newTierName: '',
+  showCustomColor: false,
+  customHsv: { h: 234, s: 0.48, v: 0.97 },
   showNewList: false,
   showPoolPicker: false,
 };
@@ -5918,6 +5977,7 @@ function renderTierListView() {
     ${tierState.showAddTier ? (() => {
       const curColor = tierState.newTierColor || '#818cf8';
       const isPreset = TIER_COLOR_PRESETS.some(c => c.hex.toLowerCase() === curColor.toLowerCase());
+      const hsv = tierState.customHsv || hexToHsv(curColor);
       return `
       <div class="tl-add-tier-card">
         <div class="tl-add-tier-top">
@@ -5935,12 +5995,30 @@ function renderTierListView() {
                 ${active ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}
               </button>`;
           }).join('')}
-          <label class="tl-swatch-custom ${!isPreset ? 'is-active' : ''}" title="Выбрать свой цвет" style="${!isPreset ? `--custom-color:${esc(curColor)}` : ''}">
+          <button type="button" class="tl-swatch-custom ${!isPreset || tierState.showCustomColor ? 'is-active' : ''}" id="tl-custom-color-btn"
+            aria-expanded="${tierState.showCustomColor}" aria-controls="tl-custom-picker" title="Настроить свой цвет">
             <span class="tl-swatch-custom-inner" style="${!isPreset ? `background:${esc(curColor)};color:${tierTextColor(curColor)}` : ''}">
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
             </span>
-            <input type="color" class="tl-native-color-overlay" id="tl-new-tier-color" value="${esc(curColor)}" aria-label="Выбрать произвольный цвет">
-          </label>
+          </button>
+        </div>
+        <div class="tl-custom-picker" id="tl-custom-picker" ${tierState.showCustomColor ? '' : 'hidden'}>
+          <div class="tl-cp-sv" id="tl-cp-sv" style="background:hsl(${Math.round(hsv.h)}, 100%, 50%)" role="slider" tabindex="0" aria-label="Насыщенность и яркость">
+            <div class="tl-cp-sv-white"></div>
+            <div class="tl-cp-sv-black"></div>
+            <span class="tl-cp-thumb" id="tl-cp-sv-thumb" style="left:${(hsv.s * 100).toFixed(2)}%;top:${((1 - hsv.v) * 100).toFixed(2)}%;background:${esc(curColor)}"></span>
+          </div>
+          <div class="tl-cp-hue" id="tl-cp-hue" role="slider" tabindex="0" aria-label="Оттенок" aria-valuemin="0" aria-valuemax="360" aria-valuenow="${Math.round(hsv.h)}">
+            <span class="tl-cp-hue-thumb" id="tl-cp-hue-thumb" style="left:${((hsv.h / 360) * 100).toFixed(2)}%;background:hsl(${Math.round(hsv.h)}, 100%, 50%)"></span>
+          </div>
+          <div class="tl-cp-foot">
+            <span class="tl-cp-dot" id="tl-cp-dot" style="background:${esc(curColor)}"></span>
+            <label class="tl-cp-hex-wrap">
+              <span>HEX</span>
+              <input type="text" class="tl-cp-hex" id="tl-custom-hex" maxlength="7" value="${esc(curColor.toUpperCase())}" spellcheck="false" autocomplete="off" aria-label="HEX-код цвета">
+            </label>
+            <button type="button" class="mini-pill-btn" id="tl-cp-done">Готово</button>
+          </div>
         </div>
       </div>`;
     })() : ''}
@@ -6248,7 +6326,26 @@ $tierlistWrap?.addEventListener('click', e => {
   if (swatchBtn) {
     const hex = swatchBtn.dataset.tlSwatch;
     tierState.newTierColor = hex;
+    tierState.customHsv = hexToHsv(hex);
     syncTierColorPickerUI(hex, true);
+    return;
+  }
+  if (e.target.closest('#tl-custom-color-btn')) {
+    tierState.showCustomColor = !tierState.showCustomColor;
+    const picker = document.getElementById('tl-custom-picker');
+    const btn = document.getElementById('tl-custom-color-btn');
+    if (picker) picker.hidden = !tierState.showCustomColor;
+    if (btn) btn.setAttribute('aria-expanded', String(tierState.showCustomColor));
+    syncTierColorPickerUI(tierState.newTierColor || '#818cf8', true);
+    return;
+  }
+  if (e.target.closest('#tl-cp-done')) {
+    tierState.showCustomColor = false;
+    const picker = document.getElementById('tl-custom-picker');
+    const btn = document.getElementById('tl-custom-color-btn');
+    if (picker) picker.hidden = true;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    syncTierColorPickerUI(tierState.newTierColor || '#818cf8', true);
     return;
   }
   if (e.target.closest('[data-tl-toggle-add]')) {
@@ -6259,16 +6356,16 @@ $tierlistWrap?.addEventListener('click', e => {
   }
   if (e.target.closest('#tl-create-tier-btn')) {
     const nameEl = document.getElementById('tl-new-tier-name');
-    const colorEl = document.getElementById('tl-new-tier-color');
     const label = (nameEl?.value || '').trim();
     if (!label) {
       showToast('Введите название тира');
       nameEl?.focus();
       return;
     }
-    const chosenColor = colorEl?.value || tierState.newTierColor || '#818cf8';
+    const chosenColor = tierState.newTierColor || '#818cf8';
     addCustomTier(tierState.mode, label, chosenColor);
     tierState.newTierName = '';
+    tierState.showCustomColor = false;
     tierState.showAddTier = false;
     renderListSubtabs();
     renderTierListView();
@@ -6340,16 +6437,12 @@ $tierlistWrap?.addEventListener('keydown', e => {
 
 const TIER_SWATCH_CHECK_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
 
-function syncTierColorPickerUI(hex, syncInput = false) {
+function syncTierColorPickerUI(hex, syncHexInput = true) {
   const preview = document.getElementById('tl-color-preview');
   const textCol = tierTextColor(hex);
   if (preview) {
     preview.style.background = hex;
     preview.style.color = textCol;
-  }
-  const colorInput = document.getElementById('tl-new-tier-color');
-  if (syncInput && colorInput && colorInput.value.toLowerCase() !== hex.toLowerCase()) {
-    colorInput.value = hex;
   }
   let matchedPreset = false;
   $tierlistWrap?.querySelectorAll('[data-tl-swatch]').forEach(btn => {
@@ -6359,20 +6452,81 @@ function syncTierColorPickerUI(hex, syncInput = false) {
     btn.setAttribute('aria-checked', String(active));
     btn.innerHTML = active ? TIER_SWATCH_CHECK_SVG : '';
   });
-  const customWrap = $tierlistWrap?.querySelector('.tl-swatch-custom');
-  const customInner = customWrap?.querySelector('.tl-swatch-custom-inner');
-  if (customWrap && customInner) {
-    customWrap.classList.toggle('is-active', !matchedPreset);
+  const customBtn = document.getElementById('tl-custom-color-btn');
+  const customInner = customBtn?.querySelector('.tl-swatch-custom-inner');
+  if (customBtn && customInner) {
+    customBtn.classList.toggle('is-active', !matchedPreset || tierState.showCustomColor);
     customInner.style.background = matchedPreset ? '' : hex;
     customInner.style.color = matchedPreset ? '' : textCol;
   }
+  const hsv = tierState.customHsv || hexToHsv(hex);
+  const hueCss = `hsl(${Math.round(hsv.h)}, 100%, 50%)`;
+  const svEl = document.getElementById('tl-cp-sv');
+  const svThumb = document.getElementById('tl-cp-sv-thumb');
+  const hueEl = document.getElementById('tl-cp-hue');
+  const hueThumb = document.getElementById('tl-cp-hue-thumb');
+  const dotEl = document.getElementById('tl-cp-dot');
+  const hexEl = document.getElementById('tl-custom-hex');
+  if (svEl) svEl.style.background = hueCss;
+  if (svThumb) {
+    svThumb.style.left = `${(hsv.s * 100).toFixed(2)}%`;
+    svThumb.style.top = `${((1 - hsv.v) * 100).toFixed(2)}%`;
+    svThumb.style.background = hex;
+  }
+  if (hueEl) hueEl.setAttribute('aria-valuenow', String(Math.round(hsv.h)));
+  if (hueThumb) {
+    hueThumb.style.left = `${((hsv.h / 360) * 100).toFixed(2)}%`;
+    hueThumb.style.background = hueCss;
+  }
+  if (dotEl) dotEl.style.background = hex;
+  if (syncHexInput && hexEl && document.activeElement !== hexEl) {
+    hexEl.value = hex.toUpperCase();
+  }
 }
+
+let cpDragMode = null;
+function updateCustomColorFromPointer(e, mode) {
+  const target = document.getElementById(mode === 'sv' ? 'tl-cp-sv' : 'tl-cp-hue');
+  if (!target) return;
+  const rect = target.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const rx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  const ry = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+  const cur = tierState.customHsv || hexToHsv(tierState.newTierColor);
+  tierState.customHsv = mode === 'sv'
+    ? { h: cur.h, s: rx, v: 1 - ry }
+    : { h: rx * 360, s: cur.s, v: cur.v };
+  const hex = hsvToHex(tierState.customHsv.h, tierState.customHsv.s, tierState.customHsv.v);
+  tierState.newTierColor = hex;
+  syncTierColorPickerUI(hex, true);
+}
+
+$tierlistWrap?.addEventListener('pointerdown', e => {
+  const sv = e.target.closest('#tl-cp-sv');
+  const hue = e.target.closest('#tl-cp-hue');
+  if (!sv && !hue) return;
+  e.preventDefault();
+  cpDragMode = sv ? 'sv' : 'hue';
+  const el = sv || hue;
+  try { el.setPointerCapture(e.pointerId); } catch {}
+  updateCustomColorFromPointer(e, cpDragMode);
+});
+$tierlistWrap?.addEventListener('pointermove', e => {
+  if (!cpDragMode) return;
+  updateCustomColorFromPointer(e, cpDragMode);
+});
+$tierlistWrap?.addEventListener('pointerup', () => { cpDragMode = null; });
+$tierlistWrap?.addEventListener('pointercancel', () => { cpDragMode = null; });
 
 let tierCharDebounce = null;
 $tierlistWrap?.addEventListener('input', e => {
-  if (e.target?.id === 'tl-new-tier-color') {
-    tierState.newTierColor = e.target.value;
-    syncTierColorPickerUI(e.target.value, false);
+  if (e.target?.id === 'tl-custom-hex') {
+    const hex = normalizeHexColor(e.target.value);
+    if (hex) {
+      tierState.newTierColor = hex;
+      tierState.customHsv = hexToHsv(hex);
+      syncTierColorPickerUI(hex, false);
+    }
     return;
   }
   if (e.target?.id === 'tl-new-tier-name') {

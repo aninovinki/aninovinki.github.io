@@ -193,7 +193,7 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
         </span>
         <span class="card-body">
           <span class="card-title">${esc(displayTitle)}</span>
-          <span class="${isRead ? 'card-chapters' : 'card-episodes'}">${esc(epBadge)}</span>
+          ${showListControls && entry ? '' : `<span class="${isRead ? 'card-chapters' : 'card-episodes'}">${esc(epBadge)}</span>`}
           <span class="card-meta">
             ${item.score ? `<span class="list-score-pill ${scoreClass(item.score)}">★ ${item.score.toFixed(1)}</span>` : ''}
             <span class="card-meta-text">${esc(meta || item.statusRu)}</span>
@@ -581,19 +581,26 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
             </div>
           </div>
 
-          ${topGenres.length ? `
+          ${topGenres.length ? (() => {
+            const activeGenreIdx = activeGenre ? topGenres.findIndex(([g]) => g === activeGenre) : -1;
+            const genresExpanded = Boolean(profileFilter?.showAllGenres || activeGenreIdx >= 8);
+            const hiddenGenresCount = Math.max(0, topGenres.length - 8);
+            const shownGenres = genresExpanded ? topGenres : topGenres.slice(0, 8);
+            return `
             <div class="profile-block" id="prof-sec-genres" ${showGenres ? '' : 'hidden'}>
               <h4>Любимые жанры</h4>
               <div class="profile-genres-row" role="group" aria-label="Фильтр по любимым жанрам">
                 <button type="button" class="subtab profile-genre-btn ${!activeGenre ? 'active' : ''}" data-profile-genre="" aria-pressed="${!activeGenre}">
                   Все жанры <span class="cnt">${allItems.length}</span>
                 </button>
-                ${topGenres.map(([g, count]) => `
+                ${shownGenres.map(([g, count]) => `
                   <button type="button" class="subtab profile-genre-btn ${activeGenre === g ? 'active' : ''}" data-profile-genre="${esc(g)}" aria-pressed="${activeGenre === g}">
                     ${esc(g)} <span class="cnt">${count}</span>
                   </button>`).join('')}
+                ${hiddenGenresCount > 0 ? `<button type="button" class="subtab profile-genres-more" id="profile-genres-toggle">${genresExpanded ? 'Свернуть' : `+ Ещё ${hiddenGenresCount}`}</button>` : ''}
               </div>
-            </div>` : ''}
+            </div>`;
+          })() : ''}
 
           ${allItems.length && !showRecent && !activeGenre && !activeStatus ? `
             <div class="local-storage-note" style="margin-top:4px">
