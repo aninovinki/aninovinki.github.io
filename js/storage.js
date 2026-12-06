@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=115';
-import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=115';
+import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=116';
+import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=116';
 
 const LIB_GENERIC_FORMATS = new Set(['AnimeLib', 'MangaLib', 'RanobeLib', '']);
 
@@ -1430,7 +1430,9 @@ function normalizeOneEpReview(raw) {
 function normalizeEpisodeReviews(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  let titleCount = 0;
   for (const [titleKey, eps] of Object.entries(raw)) {
+    if (titleCount >= 5000) break;
     if (!isSafeKey(titleKey) || !eps || typeof eps !== 'object' || Array.isArray(eps)) continue;
     const cleanEps = {};
     for (const [epKey, rec] of Object.entries(eps)) {
@@ -1439,7 +1441,10 @@ function normalizeEpisodeReviews(raw) {
       const norm = normalizeOneEpReview(rec);
       if (norm) cleanEps[String(epNum)] = norm;
     }
-    if (Object.keys(cleanEps).length) out[titleKey] = cleanEps;
+    if (Object.keys(cleanEps).length) {
+      out[titleKey] = cleanEps;
+      titleCount += 1;
+    }
   }
   return out;
 }

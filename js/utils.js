@@ -1,4 +1,4 @@
-import { PLACEHOLDER_SVG, RU_SEASON } from './constants.js?v=115';
+import { PLACEHOLDER_SVG, RU_SEASON } from './constants.js?v=116';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,6 +23,12 @@ export function safeImageUrl(u) {
   if (/^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
   if (/^https?:\/\/[^\s"'()<>\\`]+$/i.test(s)) return s;
   return '';
+}
+
+export function safeCssUrl(u) {
+  const clean = safeImageUrl(u);
+  if (!clean) return '';
+  return clean.replace(/['"()\\\r\n]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
 }
 
 export function libCoverUrl(value, full = false) {

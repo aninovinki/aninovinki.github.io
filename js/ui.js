@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=115';
+} from './constants.js?v=116';
 import {
-  esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
+  esc, scoreClass, safeImageUrl, safeCssUrl, normalizeUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU, progressLimit, progressLimitLabel,
-} from './utils.js?v=115';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey, getCustomLists, getEpisodeReviews, getEpisodeReviewStats } from './storage.js?v=115';
+} from './utils.js?v=116';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey, getCustomLists, getEpisodeReviews, getEpisodeReviewStats } from './storage.js?v=116';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
@@ -396,7 +396,7 @@ function renderProfileEditDrawer(profile, user) {
           <span class="pers-label">Шапка-баннер профиля</span>
           <div class="banner-upload-box">
             <label class="banner-mini-prev" title="Загрузить баннер с устройства"
-              style="${hasBanner ? `background-image:url('${esc(safeBanner)}');background-position:center ${bannerPos}%` : ''}">
+              style="${hasBanner ? `background-image:url('${safeCssUrl(safeBanner)}');background-position:center ${bannerPos}%` : ''}">
               <span class="banner-cam-pill">Загрузить фото</span>
               <input type="file" id="pers-banner-file" accept="image/*" hidden>
             </label>
@@ -508,7 +508,7 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
 
     return `
       <div class="profile-fullpage ${showBanner ? '' : 'no-banner'}" id="profile-fullpage">
-        <div class="profile-ambient-halo" aria-hidden="true" ${showBanner && hasBanner ? `style="background-image:url('${esc(safeBanner)}')"` : ''}></div>
+        <div class="profile-ambient-halo" aria-hidden="true" ${showBanner && hasBanner ? `style="background-image:url('${safeCssUrl(safeBanner)}')"` : ''}></div>
 
         <div class="profile-content-wrap">
           <div class="profile-hero-card">
@@ -781,7 +781,7 @@ export function renderCharacterFull(ch, roleText = '', fromTitle = null) {
         <div class="char-actions-row">
           ${ch.image && /^https?:\/\//i.test(ch.image) ? `<button type="button" class="btn-primary" data-set-char-avatar="${esc(ch.image)}">Поставить на аватар</button>` : ''}
           <button type="button" class="btn-secondary ${inTier ? 'is-in-tier' : ''}" data-toggle-char-tier="${esc(chKey)}">${inTier ? 'В тир-листе ✓' : '+ В тир-лист'}</button>
-          ${ch.externalUrl ? `<a class="btn-secondary" href="${esc(ch.externalUrl)}" target="_blank" rel="noopener noreferrer">${esc(ch.externalLabel)}</a>` : ''}
+          ${normalizeUrl(ch.externalUrl) ? `<a class="btn-secondary" href="${esc(normalizeUrl(ch.externalUrl))}" target="_blank" rel="noopener noreferrer">${esc(ch.externalLabel)}</a>` : ''}
         </div>
       </div>
     </div>`;
@@ -985,11 +985,12 @@ export function renderModalFull(d) {
         </div>
 
         <div class="sheet-actions">
-          ${d.videos.map((v, idx) =>
-            `<a class="${idx === 0 ? 'btn-primary' : 'btn-secondary'}" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">▶ ${esc(v.label)}</a>`
-          ).join('')}
-          ${d.externalUrl ? `<a class="btn-secondary" href="${esc(d.externalUrl)}" target="_blank" rel="noopener noreferrer">${esc(d.externalLabel)}</a>` : ''}
-          ${d.libLink ? `<a class="btn-secondary" href="${esc(d.libLink)}" target="_blank" rel="noopener noreferrer">Открыть в ${esc(d.libLabel)}</a>` : ''}
+          ${d.videos.map((v, idx) => {
+            const safeVidUrl = normalizeUrl(v.url);
+            return safeVidUrl ? `<a class="${idx === 0 ? 'btn-primary' : 'btn-secondary'}" href="${esc(safeVidUrl)}" target="_blank" rel="noopener noreferrer">▶ ${esc(v.label)}</a>` : '';
+          }).join('')}
+          ${normalizeUrl(d.externalUrl) ? `<a class="btn-secondary" href="${esc(normalizeUrl(d.externalUrl))}" target="_blank" rel="noopener noreferrer">${esc(d.externalLabel)}</a>` : ''}
+          ${normalizeUrl(d.libLink) ? `<a class="btn-secondary" href="${esc(normalizeUrl(d.libLink))}" target="_blank" rel="noopener noreferrer">Открыть в ${esc(d.libLabel)}</a>` : ''}
         </div>
 
         ${renderWatchBoxHTML(d, mediaType, isRead)}

@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=115';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl, tierTextColor } from './utils.js?v=115';
+} from './constants.js?v=116';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl, tierTextColor } from './utils.js?v=116';
 import {
   userList, exportListJSON, importListFile, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -18,25 +18,25 @@ import {
   getCustomLists, getCustomListById, createCustomList, deleteCustomList, toggleTitleInCustomList,
   getWheelItems, saveWheelItems, getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
   getEpisodeReviewStats, setEpisodeReview,
-} from './storage.js?v=115';
+} from './storage.js?v=116';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   alternativeChapterTotal, fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources, findExactCatalogTitle,
-} from './api.js?v=115';
+} from './api.js?v=116';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull, renderEpisodeReviewsHTML,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderTransferMenu, renderAvatarInner, readingChapterBadge, animeEpisodeLabel, rememberChapterCount, notificationButton,
-} from './ui.js?v=115';
+} from './ui.js?v=116';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=115';
-import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=115';
-import { openAccountDeletion } from './account-delete.js?v=115';
+} from './auth.js?v=116';
+import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=116';
+import { openAccountDeletion } from './account-delete.js?v=116';
 
 // --- Состояние приложения ---
 const state = {
@@ -4589,6 +4589,8 @@ function wireModalTracker(detail, trackerItem = detail) {
   const $statusMenu = document.getElementById('m-list-menu');
   const $favBtn = document.getElementById('m-fav-btn');
   const $epWrap = document.getElementById('m-ep-wrap');
+  const $epListBtn = document.getElementById('m-ep-list-btn');
+  const $epRevPanel = document.getElementById('m-ep-reviews-panel');
   const $epInput = document.getElementById('m-ep-input');
   const $epDec = document.getElementById('m-ep-dec');
   const $epInc = document.getElementById('m-ep-inc');
@@ -4618,6 +4620,14 @@ function wireModalTracker(detail, trackerItem = detail) {
     const st = entry?.listStatus || '';
     const showEp = Boolean(inList && !isAnnounced);
     $epWrap.hidden = !showEp;
+    if (!showEp && $epRevPanel) {
+      $epRevPanel.hidden = true;
+      $epListBtn?.setAttribute('aria-expanded', 'false');
+      $epListBtn?.classList.remove('is-open');
+    }
+    if (!inList && $epRevModal && !$epRevModal.hidden && epRevModalItem?.key === detail.key) {
+      closeEpReviewsModal();
+    }
     if ($scoreWrap) $scoreWrap.hidden = !inList;
     else $scoreSel.hidden = !inList;
     if ($hint) $hint.hidden = !showEp;
@@ -4718,8 +4728,6 @@ function wireModalTracker(detail, trackerItem = detail) {
     syncTrackerUI(getListEntry(detail.key), true);
     showToast(on ? 'Уведомления включены' : 'Уведомления для этого тайтла отключены');
   });
-  const $epListBtn = document.getElementById('m-ep-list-btn');
-  const $epRevPanel = document.getElementById('m-ep-reviews-panel');
   const inlineEpState = {
     filter: 'all',
     page: Math.floor(Math.max(0, (Number(getListEntry(detail.key)?.watchedEp) || 1) - 1) / 25),
@@ -4755,6 +4763,10 @@ function wireModalTracker(detail, trackerItem = detail) {
   $mBody.querySelectorAll('[data-toggle-ep-reviews]').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation();
+      if (!getListEntry(detail.key)) {
+        showToast(isRead ? 'Сначала добавьте тайтл в список, чтобы оценивать главы' : 'Сначала добавьте тайтл в список, чтобы оценивать серии');
+        return;
+      }
       toggleInlineEpReviews($epRevPanel?.hidden ? true : false, $epRevPanel?.hidden);
     });
   });

@@ -1,4 +1,4 @@
-import { LIB_SITES, parseLibTitleUrl, safeImageUrl } from './utils.js?v=115';
+import { LIB_SITES, parseLibTitleUrl, safeImageUrl } from './utils.js?v=116';
 
 const API_URL = 'https://api.cdnlibs.org/api';
 const SITES = new Map(Object.entries(LIB_SITES).map(([host, site]) => [site.id, { ...site, host }]));

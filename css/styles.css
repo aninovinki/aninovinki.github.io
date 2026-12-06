@@ -8663,11 +8663,16 @@ html[data-theme="light"] .ep-rev-jump-input {
 
 .ep-rev-pages {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
   gap: 6px;
   margin-bottom: 10px;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
 }
 .ep-rev-page-btn {
+  flex: none;
+  white-space: nowrap;
   padding: 4px 9px;
   border: 1px solid var(--border);
   border-radius: 8px;
