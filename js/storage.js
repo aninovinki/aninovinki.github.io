@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=104';
-import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=104';
+import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=108';
+import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=108';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isSafeKey = k => typeof k === 'string' && k.length > 0 && !BAD_KEYS.has(k);

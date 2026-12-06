@@ -1,5 +1,5 @@
-import { deleteOwnAccount, getAccountDeleteProviders, verifyAccountForDeletion } from './auth.js?v=104';
-import { exportListJSON } from './storage.js?v=104';
+import { deleteOwnAccount, getAccountDeleteProviders, verifyAccountForDeletion } from './auth.js?v=108';
+import { exportListJSON } from './storage.js?v=108';
 
 const dialog = document.getElementById('delete-account-dialog');
 const byId = id => document.getElementById(`delete-account-${id}`);
@@ -36,6 +36,8 @@ function updateButtons() {
   provider.disabled = busy;
   password.disabled = busy;
   phrase.disabled = busy;
+  next.classList.toggle('btn-danger', step === 4);
+  next.classList.toggle('btn-primary', step !== 4);
   next.textContent = busy ? 'Подождите…' : step === 4 ? 'Удалить мой аккаунт' : step === 3 ? 'Подтвердить вход' : 'Продолжить';
 }
 
@@ -80,6 +82,7 @@ export function openAccountDeletion(accountUid, finished) {
 }
 
 dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+dialog.addEventListener('click', event => { if (event.target === dialog && !busy) dialog.close(); });
 dialog.addEventListener('close', () => {
   password.value = '';
   phrase.value = '';

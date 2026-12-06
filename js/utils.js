@@ -1,4 +1,4 @@
-import { PLACEHOLDER_SVG, RU_SEASON } from './constants.js?v=104';
+import { PLACEHOLDER_SVG, RU_SEASON } from './constants.js?v=108';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -93,9 +93,24 @@ export function makeManualListCard(name, mediaType = 'anime') {
   return { key, id: key, source: 'manual', mediaType, title, titleRu: title, format: 'Личная запись' };
 }
 
-export function episodeNotificationLabel(enabled, item) {
+export function episodeNotificationLabel(enabled, item, compact = false) {
   const unit = (item?.mediaType || 'anime') === 'anime' ? 'сериях' : 'главах';
-  return (enabled ? 'Отключить уведомления о ' : 'Уведомлять о новых ') + unit;
+  if (compact) {
+    const shortUnit = unit === 'сериях' ? 'Серии' : 'Главы';
+    return `${shortUnit}: ${enabled ? 'Вкл' : 'Выкл'}`;
+  }
+  return enabled ? `Уведомления о ${unit}: Вкл` : `Уведомления о ${unit}: Выкл`;
+}
+
+export function tierTextColor(hex) {
+  const raw = String(hex || '').trim().replace(/^#/, '');
+  const full = raw.length === 3 ? raw.split('').map(c => c + c).join('') : raw;
+  if (!/^[0-9a-f]{6}$/i.test(full)) return '#111827';
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum >= 0.62 ? '#111827' : '#ffffff';
 }
 
 export function progressCount(value) {

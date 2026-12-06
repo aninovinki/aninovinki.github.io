@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=104';
+} from './constants.js?v=108';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU, progressLimit, progressLimitLabel,
-} from './utils.js?v=104';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey } from './storage.js?v=104';
+} from './utils.js?v=108';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey } from './storage.js?v=108';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
@@ -58,12 +58,34 @@ export function renderSkeletons(count = 12) {
 
 export function renderTransferMenu() {
   return `<details class="transfer-menu">
-    <summary class="pill-btn">Импорт и экспорт</summary>
+    <summary class="pill-btn">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="7 10 12 15 17 10"></polyline>
+        <line x1="12" y1="15" x2="12" y2="3"></line>
+      </svg>
+      <span>Импорт и экспорт</span>
+      <svg class="transfer-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m6 9 6 6 6-6"></path>
+      </svg>
+    </summary>
     <div class="transfer-options">
-      <button type="button" data-transfer="lib">Импорт из Lib</button>
-      <button type="button" data-transfer="shiki">Импорт из Shikimori</button>
-      <button type="button" data-transfer="restore">Импорт из файла</button>
-      <button type="button" data-transfer="export">Скачать копию в JSON</button>
+      <button type="button" data-transfer="lib">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+        <span>Импорт из Lib</span>
+      </button>
+      <button type="button" data-transfer="shiki">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+        <span>Импорт из Shikimori</span>
+      </button>
+      <button type="button" data-transfer="restore">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><polyline points="9 15 12 12 15 15"></polyline></svg>
+        <span>Импорт из файла</span>
+      </button>
+      <button type="button" data-transfer="export">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        <span>Скачать копию в JSON</span>
+      </button>
     </div>
   </details>`;
 }
@@ -71,7 +93,12 @@ export function renderTransferMenu() {
 export function notificationButton(item, entry) {
   if (!entry || !canTrackEpisodes(item) || ['completed','dropped'].includes(entry.listStatus)) return '';
   const on = entry.notifyEp !== false;
-  return `<button type="button" class="mini-pill-btn ep-notify-btn ${on ? 'is-on' : 'is-muted'}" data-card-notify="${esc(item.key)}" aria-pressed="${on}">${episodeNotificationLabel(on, item)}</button>`;
+  const full = episodeNotificationLabel(on, item, false);
+  const compact = episodeNotificationLabel(on, item, true);
+  return `<button type="button" class="mini-pill-btn ep-notify-btn ${on ? 'is-on' : 'is-muted'}" data-card-notify="${esc(item.key)}" aria-pressed="${on}" aria-label="${esc(full)}" title="${esc(full)}">
+    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+    <span>${esc(compact)}</span>
+  </button>`;
 }
 
 export function cardHTML(item, showListControls = false, activeSource = 'shiki', sharedInfo = null, eager = false) {
@@ -127,12 +154,14 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
             <span class="prog-ep">${isRead ? 'Главы' : 'Серии'}<span class="prog-total"> · ${progressLimitLabel(entry)}</span></span>
             ${entry.userScore ? `<span class="prog-rate">Оценка: ★ ${esc(entry.userScore)}</span>` : ''}
           </div>
-          <div class="prog-btns" role="group" aria-label="${isRead ? 'Прогресс чтения' : 'Прогресс просмотра'}">
-            <button class="prog-step" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Убавить одну главу' : 'Убавить одну серию'}"${watched === 0 ? ' disabled' : ''}>−</button>
-            <input class="prog-value" type="text" inputmode="numeric" maxlength="15" autocomplete="off" data-ep-value="${esc(item.key)}" value="${watched}" aria-label="${isRead ? 'Сколько глав прочитано' : 'Сколько серий просмотрено'}" title="Нажмите, чтобы ввести число">
-            <button class="prog-step prog-step-add" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Отметить ещё одну главу' : 'Отметить ещё одну серию'}"${limit === null || watched >= limit ? ' disabled' : ''}>+</button>
+          <div class="prog-controls-row">
+            <div class="prog-btns" role="group" aria-label="${isRead ? 'Прогресс чтения' : 'Прогресс просмотра'}">
+              <button class="prog-step" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Убавить одну главу' : 'Убавить одну серию'}"${watched === 0 ? ' disabled' : ''}>−</button>
+              <input class="prog-value" type="text" inputmode="numeric" maxlength="15" autocomplete="off" data-ep-value="${esc(item.key)}" value="${watched}" aria-label="${isRead ? 'Сколько глав прочитано' : 'Сколько серий просмотрено'}" title="Нажмите, чтобы ввести число">
+              <button class="prog-step prog-step-add" type="button" data-ep-delta="1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Отметить ещё одну главу' : 'Отметить ещё одну серию'}"${limit === null || watched >= limit ? ' disabled' : ''}>+</button>
+            </div>
+            ${listActions}
           </div>
-          ${listActions}
         </div>`
   ) : '';
 
@@ -313,7 +342,6 @@ function renderProfileEditDrawer(profile, user) {
     <div class="profile-editor">
       <div class="profile-editor-head">
         <h4>Настройка профиля</h4>
-        <button type="button" class="link-btn" id="pers-cancel">Свернуть</button>
       </div>
 
       <div class="profile-editor-grid">
@@ -477,17 +505,7 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
                     ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg><span>Закрыть редактор</span>'
                     : '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"></path><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"></path></svg><span>Настроить профиль</span>'}
                 </button>
-                ${renderTransferMenu()}
-                <button type="button" class="btn-secondary btn-ic" id="profile-share-btn" title="Поделиться своими списками по ссылке">
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
-                  <span>Поделиться</span>
-                </button>
                 ${u ? `
-                  ${authState.isAdmin ? `
-                    <button class="btn-secondary btn-ic" type="button" id="profile-admin-btn" title="Открыть административную панель">
-                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-                      <span>Админ-панель</span>
-                    </button>` : ''}
                   <button class="btn-secondary" type="button" id="auth-sync-now" title="Синхронизировать с облаком">↻ Синхр.</button>
                   <button class="btn-secondary" type="button" id="auth-logout">Выйти</button>
                 ` : `
@@ -502,7 +520,6 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
               <div class="local-storage-note-text">
                 <strong>Как хранятся данные без входа:</strong> ваши списки тайтлов, серии и настройки профиля сохраняются локально в этом браузере и не пропадут после перезагрузки страницы. Но они не переносятся на другие устройства и могут стереться при очистке кэша/данных браузера.
               </div>
-              <button type="button" class="btn-secondary" data-auth-tab="login">Сохранить в облаке →</button>
             </div>` : ''}
 
           ${editingProfile ? renderProfileEditDrawer(profile, u) : ''}
@@ -566,11 +583,16 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
 
           ${topGenres.length ? `
             <div class="profile-block" id="prof-sec-genres" ${showGenres ? '' : 'hidden'}>
-              <label for="profile-genre-filter">Любимые жанры</label>
-              <select id="profile-genre-filter" class="genre-filter">
-                <option value="">Все жанры · ${allItems.length}</option>
-                ${topGenres.map(([g, count]) => `<option value="${esc(g)}" ${activeGenre === g ? 'selected' : ''}>${esc(g)} · ${count}</option>`).join('')}
-              </select>
+              <h4>Любимые жанры</h4>
+              <div class="profile-genres-row" role="group" aria-label="Фильтр по любимым жанрам">
+                <button type="button" class="subtab profile-genre-btn ${!activeGenre ? 'active' : ''}" data-profile-genre="" aria-pressed="${!activeGenre}">
+                  Все жанры <span class="cnt">${allItems.length}</span>
+                </button>
+                ${topGenres.map(([g, count]) => `
+                  <button type="button" class="subtab profile-genre-btn ${activeGenre === g ? 'active' : ''}" data-profile-genre="${esc(g)}" aria-pressed="${activeGenre === g}">
+                    ${esc(g)} <span class="cnt">${count}</span>
+                  </button>`).join('')}
+              </div>
             </div>` : ''}
 
           ${allItems.length && !showRecent && !activeGenre && !activeStatus ? `
@@ -875,12 +897,12 @@ export function renderModalFull(d) {
               <button type="button" class="mini-btn" id="m-ep-inc" aria-label="${isRead ? 'Плюс глава' : 'Плюс серия'}">+</button>
             </div>
 
-            <select id="m-user-score" aria-label="Ваша личная оценка" ${listStatus ? '' : 'hidden'}>
-              <option value="0">Оценка</option>
-              ${scoreOpts}
-            </select>
-
-            <button type="button" class="remove-list-btn" id="m-remove-list" ${listStatus ? '' : 'hidden'}>✕ Убрать из списка</button>
+            <div class="select-wrap score-select-wrap" id="m-user-score-wrap" ${listStatus ? '' : 'hidden'}>
+              <select id="m-user-score" aria-label="Ваша личная оценка">
+                <option value="0">Оценка</option>
+                ${scoreOpts}
+              </select>
+            </div>
           </div>
           <div class="tracker-hint" id="m-tracker-hint" ${showEpControls ? '' : 'hidden'}>
             ${isRead ? '«Главы» — ваш личный счётчик: сколько глав вы уже прочитали.' : '«Серии» — ваш личный счётчик: сколько серий этого аниме вы уже посмотрели.'}
@@ -891,8 +913,8 @@ export function renderModalFull(d) {
               <input type="date" class="personal-date-input" id="m-watch-date" value="${esc(getUserDate(d.key))}">
               <button type="button" class="mini-pill-btn" id="m-date-today">Сегодня</button>
               <button type="button" class="mini-pill-btn" id="m-date-clear" ${getUserDate(d.key) ? '' : 'hidden'}>Сбросить</button>
+              ${canTrackEpisodes(d) ? `<button type="button" class="mini-pill-btn ep-notify-btn ${entry?.notifyEp === false ? 'is-muted' : 'is-on'}" id="m-ep-notify" aria-pressed="${entry?.notifyEp !== false}" ${!listStatus || ['completed', 'dropped'].includes(listStatus) ? 'hidden' : ''}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg><span class="ep-notify-lbl">${esc(episodeNotificationLabel(entry?.notifyEp !== false, d, false))}</span></button>` : ''}
             </div>
-            ${canTrackEpisodes(d) ? `<button type="button" class="mini-pill-btn ep-notify-btn ${entry?.notifyEp === false ? 'is-muted' : 'is-on'}" id="m-ep-notify" ${!listStatus || ['completed', 'dropped'].includes(listStatus) ? 'hidden' : ''}>${episodeNotificationLabel(entry?.notifyEp !== false, d)}</button>` : ''}
             <textarea class="personal-note-input" id="m-user-note" rows="2" maxlength="1000" placeholder="Личный комментарий или мнение о тайтле (сохраняется всегда, видно только вам)…">${esc(getUserNote(d.key))}</textarea>
           </div>
         </div>
@@ -956,7 +978,7 @@ export function renderModalFull(d) {
           <h4>Персонажи (${d.characters.length})</h4>
           ${extraCharsCount > 0 ? `<button type="button" class="link-btn" id="show-all-chars">Показать ещё ${extraCharsCount}</button>` : ''}
         </div>
-        <input type="search" class="tl-char-input" id="title-character-filter" placeholder="Найти персонажа в этом тайтле" aria-label="Найти персонажа в этом тайтле"><ul class="chars-grid" id="chars-grid">${visibleChars.map(charCardHTML).join('')}</ul>
+        <input type="search" class="tl-char-input title-char-filter" id="title-character-filter" placeholder="Найти персонажа в этом тайтле" aria-label="Найти персонажа в этом тайтле"><ul class="chars-grid" id="chars-grid">${visibleChars.map(charCardHTML).join('')}</ul>
       </section>` : ''}
   `;
 }

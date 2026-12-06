@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=104';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl } from './utils.js?v=104';
+} from './constants.js?v=108';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl, tierTextColor } from './utils.js?v=108';
 import {
   userList, exportListJSON, importListFile, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -16,25 +16,25 @@ import {
   addCustomTier, removeCustomTier, createNewTierList, switchTierList, deleteCustomTierList,
   changeTierTitle, toggleTierListPoolItem, isCharSavedForTier, tierCharacterSection, tierCharacterKey, getWheelItems, saveWheelItems,
   getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=104';
+} from './storage.js?v=108';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   alternativeChapterTotal, fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources, findExactCatalogTitle,
-} from './api.js?v=104';
+} from './api.js?v=108';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderTransferMenu, renderAvatarInner, readingChapterBadge, animeEpisodeLabel, rememberChapterCount, notificationButton,
-} from './ui.js?v=105';
+} from './ui.js?v=108';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=104';
-import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=104';
-import { openAccountDeletion } from './account-delete.js?v=104';
+} from './auth.js?v=108';
+import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=108';
+import { openAccountDeletion } from './account-delete.js?v=108';
 
 // --- Состояние приложения ---
 const state = {
@@ -181,8 +181,6 @@ const $sharedStatusTabs = document.getElementById('shared-status-tabs');
 const $accountBtn = document.getElementById('account-btn');
 const $accAvatar = document.getElementById('acc-avatar');
 const $accLabel = document.getElementById('acc-label');
-const $mylistAccountBtn = document.getElementById('mylist-account-btn');
-const $mylistSyncLabel = document.getElementById('mylist-sync-label');
 const $authModal = document.getElementById('auth-modal');
 const $authBody = document.getElementById('auth-body');
 const $modal = document.getElementById('modal');
@@ -1008,7 +1006,11 @@ function renderListSubtabs() {
   }
 
   const tl = getTierList();
-  const placedTotal = tl.tierDefs.titles.reduce((acc, t) => acc + (tl.titles[t.id]?.length || 0), 0)
+  const sectionKeys = new Set(Object.values(userList).filter(it => (it.mediaType || 'anime') === state.media).map(it => it.key));
+  for (const it of (tl.extraTitles || [])) {
+    if ((it?.mediaType || 'anime') === state.media) sectionKeys.add(it.key);
+  }
+  const placedTotal = tl.tierDefs.titles.reduce((acc, t) => acc + (tl.titles[t.id] || []).filter(key => sectionKeys.has(key)).length, 0)
     + tl.tierDefs.characters.reduce((acc, t) => acc + (tl.characters[t.id] || []).filter(key =>
       tl.savedChars[key] && tierCharacterSection(tl.savedChars[key]) === state.media).length, 0);
   counts.tierlist = placedTotal;
@@ -1301,12 +1303,14 @@ function renderMyList() {
   $moreWrap.hidden = true;
   renderListSubtabs();
   if (state.listTab === 'tierlist') {
+    if ($viewSwitcher) $viewSwitcher.hidden = true;
     $mylistFilters.hidden = true;
     if ($grid) $grid.hidden = true;
     if ($tierlistWrap) $tierlistWrap.hidden = false;
     renderTierListView();
     return;
   }
+  if ($viewSwitcher) $viewSwitcher.hidden = false;
   if ($grid) $grid.hidden = false;
   if ($tierlistWrap) $tierlistWrap.hidden = true;
   $mylistFilters.hidden = false;
@@ -2412,19 +2416,11 @@ function updateAuthUI() {
     const label = userProfile.nickname || u.displayName || 'Профиль';
     $accAvatar.innerHTML = renderAvatarInner(userProfile, u);
     $accLabel.textContent = label;
-    $mylistSyncLabel.textContent = authState.sync === 'syncing' ? 'Синхронизация…'
-      : authState.sync === 'error' ? 'Облако: нет связи'
-      : `Облако: ${label}`;
-    $mylistAccountBtn.title = authState.sync === 'error'
-      ? (authState.error || 'Не удалось связаться с облаком. Нажмите, чтобы повторить синхронизацию.')
-      : 'Профиль и облачная синхронизация списков';
   } else {
     $accAvatar.innerHTML = DEFAULT_USER_SVG;
     // Пока Firebase не ответил — не показываем «Войти», чтобы не было мигания при перезагрузке
     $accountBtn.classList.toggle('is-auth-pending', !authResolved);
     $accLabel.textContent = authResolved ? 'Войти' : '';
-    $mylistSyncLabel.textContent = authResolved ? 'Войти для синхронизации' : 'Проверка входа…';
-    $mylistAccountBtn.title = 'Войти для синхронизации списков между устройствами';
   }
   if (u) $accountBtn.classList.remove('is-auth-pending');
   if (!$authModal.hidden) renderAuthModal();
@@ -2463,9 +2459,7 @@ function renderAuthModal() {
     const url = e.currentTarget?.dataset.openBanner;
     if (url) openLightbox([{ originalUrl: url, label: 'Шапка профиля в полном размере' }], 0);
   });
-  document.getElementById('profile-share-btn')?.addEventListener('click', () => openShareModal(profileFilter.media && profileFilter.media !== 'all' ? 'current' : 'all', profileFilter.media || 'all'));
   const closeEditor = () => { editingProfile = false; renderAuthModal(); };
-  document.getElementById('pers-cancel')?.addEventListener('click', closeEditor);
   document.getElementById('pers-cancel-2')?.addEventListener('click', closeEditor);
 
   // Загрузка аватара и интерактивный выбор области прямо в рамке
@@ -2621,11 +2615,13 @@ function renderAuthModal() {
     });
   });
 
-  // Фильтр по любимому жанру (включая кнопку «Все») прямо в профиле
-  $authBody.querySelector('#profile-genre-filter')?.addEventListener('change', event => {
-    profileFilter = { ...profileFilter, genre: event.target.value, status: '', showAll: false };
-    renderAuthModal();
-    $authBody.querySelector('#profile-genre-filter')?.focus();
+  // Фильтр по любимому жанру прямо в профиле
+  $authBody.querySelectorAll('[data-profile-genre]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const g = btn.dataset.profileGenre || '';
+      profileFilter = { ...profileFilter, genre: profileFilter.genre === g ? '' : g, status: '', showAll: false };
+      renderAuthModal();
+    });
   });
 
   // Фильтр по статусу (клик по карточкам статистики в профиле)
@@ -2775,11 +2771,6 @@ function renderAuthModal() {
     showToast('Вы вышли из аккаунта');
   });
 
-  document.getElementById('profile-admin-btn')?.addEventListener('click', () => {
-    closeAuthModal();
-    openAdminModal();
-  });
-
   document.getElementById('auth-sync-now')?.addEventListener('click', async () => {
     await forceSyncNow();
     showToast('Профиль и списки синхронизированы!');
@@ -2805,7 +2796,6 @@ function closeAuthModal(fromPop = false) {
 }
 
 $accountBtn.addEventListener('click', openAuthModal);
-$mylistAccountBtn.addEventListener('click', openAuthModal);
 document.getElementById('auth-close').addEventListener('click', () => closeAuthModal());
 $authModal.addEventListener('click', e => { if (e.target === $authModal) closeAuthModal(); });
 
@@ -3183,6 +3173,9 @@ $libImportDialog?.addEventListener('close', () => {
   libImportController?.abort();
   libImportController = null;
   $libImportRun.disabled = false;
+});
+$libImportDialog?.addEventListener('click', e => {
+  if (e.target === $libImportDialog && !$libImportRun.disabled) $libImportDialog.close();
 });
 
 $libImportForm?.addEventListener('submit', async event => {
@@ -3735,12 +3728,8 @@ $grid.addEventListener('click', e => {
     const entry = getListEntry(key);
     if (!canTrackEpisodes(entry)) return;
     const enabled = toggleEntryNotify(key);
-    notifyBtn.textContent = episodeNotificationLabel(enabled, entry);
-    notifyBtn.setAttribute('aria-pressed', String(enabled));
-    notifyBtn.title = episodeNotificationLabel(enabled, entry);
-    notifyBtn.setAttribute('aria-label', notifyBtn.title);
-    notifyBtn.classList.toggle('is-on', enabled);
-    notifyBtn.classList.toggle('is-muted', !enabled);
+    const host = notifyBtn.parentElement;
+    if (host) host.innerHTML = notificationButton(entry, entry);
     showToast(enabled ? 'Уведомления включены' : 'Уведомления для этого тайтла отключены');
     return;
   }
@@ -4133,7 +4122,7 @@ function wireModalTracker(detail, trackerItem = detail) {
   const $epInc = document.getElementById('m-ep-inc');
   const $epLimit = document.getElementById('m-ep-limit');
   const $scoreSel = document.getElementById('m-user-score');
-  const $removeBtn = document.getElementById('m-remove-list');
+  const $scoreWrap = document.getElementById('m-user-score-wrap');
   const $hint = document.getElementById('m-tracker-hint');
   const $dateWrap = document.getElementById('m-date-wrap');
   const $watchDate = document.getElementById('m-watch-date');
@@ -4157,8 +4146,8 @@ function wireModalTracker(detail, trackerItem = detail) {
     const st = entry?.listStatus || '';
     const showEp = Boolean(inList && !isAnnounced);
     $epWrap.hidden = !showEp;
-    $scoreSel.hidden = !inList;
-    $removeBtn.hidden = !inList;
+    if ($scoreWrap) $scoreWrap.hidden = !inList;
+    else $scoreSel.hidden = !inList;
     if ($hint) $hint.hidden = !showEp;
     if ($dateWrap) $dateWrap.hidden = false;
     const savedD = entry?.watchedDate || getUserDate(detail.key);
@@ -4169,7 +4158,11 @@ function wireModalTracker(detail, trackerItem = detail) {
       $epNotifyBtn.hidden = !inList || ['completed', 'dropped'].includes(st);
       $epNotifyBtn.classList.toggle('is-on', on);
       $epNotifyBtn.classList.toggle('is-muted', !on);
-      $epNotifyBtn.textContent = episodeNotificationLabel(on, entry);
+      $epNotifyBtn.setAttribute('aria-pressed', String(on));
+      const lbl = $epNotifyBtn.querySelector('.ep-notify-lbl');
+      const labelText = episodeNotificationLabel(on, entry || detail, false);
+      if (lbl) lbl.textContent = labelText;
+      else $epNotifyBtn.textContent = labelText;
     }
 
     $statusBtn.className = `status-trigger ${st ? `st-${st}` : ''}`;
@@ -4304,15 +4297,6 @@ function wireModalTracker(detail, trackerItem = detail) {
     const next = setListEntry(trackerItem, { favorite: nextFav });
     syncTrackerUI(next, false);
     showToast(nextFav ? 'Добавлено в «Любимое»' : 'Убрано из «Любимого»');
-  });
-
-  $removeBtn.addEventListener('click', () => {
-    setMenuOpen(false);
-    askConfirmRemove(detail.title, () => {
-      setListEntry(trackerItem, { listStatus: '' });
-      syncTrackerUI(null, false);
-      showToast('Убрано из списков');
-    });
   });
 
   $epDec.addEventListener('click', () => {
@@ -5173,10 +5157,6 @@ function closeOnboardModal(fromPop = false) {
 
 document.getElementById('onboard-close')?.addEventListener('click', () => closeOnboardModal());
 document.getElementById('onboard-start-btn')?.addEventListener('click', () => closeOnboardModal());
-document.getElementById('onboard-shiki-btn')?.addEventListener('click', () => {
-  closeOnboardModal();
-  openShikiImportModal();
-});
 $onboardModal?.addEventListener('click', e => {
   if (e.target === $onboardModal) closeOnboardModal();
 });
@@ -5355,6 +5335,8 @@ function renderStopControls() {
   stopMessage.textContent = stopStep === 1
     ? `Шаг 1 из 2. Тайтлов с включённой подпиской: ${count}. Отключить их все?`
     : 'Шаг 2 из 2. Вы перестанете получать уведомления о новых сериях и главах. Подтвердить отключение?';
+  stopNext.classList.toggle('btn-danger', stopStep === 2);
+  stopNext.classList.toggle('btn-primary', stopStep !== 2);
   stopNext.textContent = stopStep === 1 ? 'Продолжить' : 'Отключить все подписки';
 }
 
@@ -5699,11 +5681,25 @@ updateNotifBadge();
 setTimeout(() => { checkNewEpisodes({ manual: false }); }, 3500);
 setInterval(() => { checkNewEpisodes({ manual: false }); }, 1000 * 60 * 15);
 
+const TIER_COLOR_PRESETS = [
+  { hex: '#f87171', name: 'Коралл' },
+  { hex: '#fb923c', name: 'Янтарь' },
+  { hex: '#facc15', name: 'Золото' },
+  { hex: '#4ade80', name: 'Лайм' },
+  { hex: '#2dd4bf', name: 'Бирюза' },
+  { hex: '#60a5fa', name: 'Небо' },
+  { hex: '#818cf8', name: 'Индиго' },
+  { hex: '#a78bfa', name: 'Аметист' },
+  { hex: '#f472b6', name: 'Сакура' },
+  { hex: '#94a3b8', name: 'Графит' },
+];
+
 // --- Тир-лист (тайтлы из списка и персонажи) ---
 const $tierlistWrap = document.getElementById('tierlist-wrap');
 const tierState = {
   mode: 'titles', // 'titles' | 'characters'
   listSection: 'all',
+  poolQueries: { titles: '', characters: '' },
   scope: 'section', // 'section' | 'all'
   cardSize: (localStorage.getItem('aninovinki_tl_size_v1') || 'md'),
   dragKey: null,
@@ -5713,6 +5709,8 @@ const tierState = {
   syncingListChars: false,
   scannedTitleKeys: new Set(),
   showAddTier: false,
+  newTierColor: '#818cf8',
+  newTierName: '',
   showNewList: false,
   showPoolPicker: false,
 };
@@ -5882,9 +5880,12 @@ function renderTierListView() {
       </div>
     </div>
     ${kind === 'titles' ? `<div class="tl-section-controls">
-      <label>Раздел списка <select id="tl-list-section" class="pill-btn">
-        ${sections.map(s => `<option value="${s.id}"${s.id === tierState.listSection ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}
-      </select></label>
+      <label for="tl-list-section">Раздел списка</label>
+      <div class="select-wrap tl-section-select-wrap">
+        <select id="tl-list-section">
+          ${sections.map(s => `<option value="${s.id}"${s.id === tierState.listSection ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}
+        </select>
+      </div>
       ${candidatesToAdd.length ? `<button type="button" class="mini-pill-btn" data-tl-add-section>Добавить из раздела (${candidatesToAdd.length})</button>` : ''}
     </div>` : ''}
     ${tl.id !== 'default' && tierState.showPoolPicker ? (() => {
@@ -5914,17 +5915,39 @@ function renderTierListView() {
             </div>` : '<div class="tl-char-hint">Сначала добавьте элементы в основной список или найдите персонажей ниже.</div>'}
         </div>`;
     })() : ''}
-    ${tierState.showAddTier ? `
-      <div class="tl-add-tier-bar">
-        <input type="text" class="tl-new-tier-name" id="tl-new-tier-name" maxlength="24" placeholder="Название тира (например: Шедевр, Топ-1)…">
-        <input type="color" class="tl-new-tier-color" id="tl-new-tier-color" value="#a78bfa" title="Цвет тира">
-        <button type="button" class="btn-primary" id="tl-create-tier-btn">Создать</button>
-      </div>` : ''}
-    ${kind === 'titles' ? `<div class="tl-title-search"><input id="tl-title-query" type="search" class="tl-char-input" aria-label="Название тайтла" placeholder="Поиск по части названия" autocomplete="off"><div id="tl-title-results" class="tl-title-results" aria-live="polite"></div></div>` : ''}
+    ${tierState.showAddTier ? (() => {
+      const curColor = tierState.newTierColor || '#818cf8';
+      const isPreset = TIER_COLOR_PRESETS.some(c => c.hex.toLowerCase() === curColor.toLowerCase());
+      return `
+      <div class="tl-add-tier-card">
+        <div class="tl-add-tier-top">
+          <span class="tl-color-preview" id="tl-color-preview" style="background:${esc(curColor)};color:${tierTextColor(curColor)}">${esc(tierState.newTierName.trim() || 'S+')}</span>
+          <input type="text" class="tl-new-tier-name" id="tl-new-tier-name" maxlength="24" value="${esc(tierState.newTierName)}" placeholder="Название тира (Шедевр, Топ-1)…">
+          <button type="button" class="btn-primary tl-create-btn" id="tl-create-tier-btn">Создать</button>
+        </div>
+        <div class="tl-color-palette" role="radiogroup" aria-label="Цвет тира">
+          ${TIER_COLOR_PRESETS.map(c => {
+            const active = curColor.toLowerCase() === c.hex.toLowerCase();
+            return `
+              <button type="button" class="tl-swatch-btn ${active ? 'is-active' : ''}" data-tl-swatch="${c.hex}"
+                role="radio" aria-checked="${active}" aria-label="${esc(c.name)}" title="${esc(c.name)}"
+                style="--swatch:${c.hex};color:${tierTextColor(c.hex)}">
+                ${active ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}
+              </button>`;
+          }).join('')}
+          <label class="tl-swatch-custom ${!isPreset ? 'is-active' : ''}" title="Выбрать свой цвет" style="${!isPreset ? `--custom-color:${esc(curColor)}` : ''}">
+            <span class="tl-swatch-custom-inner" style="${!isPreset ? `background:${esc(curColor)};color:${tierTextColor(curColor)}` : ''}">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+            </span>
+            <input type="color" class="tl-native-color-overlay" id="tl-new-tier-color" value="${esc(curColor)}" aria-label="Выбрать произвольный цвет">
+          </label>
+        </div>
+      </div>`;
+    })() : ''}
+    ${kind === 'titles' ? `<div class="tl-title-search"><input id="tl-title-query" type="search" class="tl-char-input" aria-label="Название тайтла" placeholder="Найти и добавить тайтл из каталога…" autocomplete="off"><div id="tl-title-results" class="tl-title-results" aria-live="polite"></div></div>` : ''}
     ${kind === 'characters' ? `
       <div class="tl-char-finder">
-        <input type="search" class="tl-char-input" id="tl-char-search" value="${esc(tierState.charSearch)}" placeholder="Найти и добавить персонажа (например: Луффи, Годжо, Лелуш)…">
-        <button type="button" class="btn-secondary" id="tl-char-find-btn">Найти</button>
+        <input type="search" class="tl-char-input" id="tl-char-search" value="${esc(tierState.charSearch)}" placeholder="Найти и добавить персонажа…" aria-label="Найти и добавить персонажа">
       </div>
       ${tierState.syncingListChars ? '<div class="tl-char-hint">Подгружаем персонажей из ваших тайтлов…</div>' : ''}
       ${tierState.charSearching ? '<div class="tl-char-hint">Ищем персонажей…</div>' : ''}
@@ -5947,7 +5970,7 @@ function renderTierListView() {
         const keys = (buckets[t.id] || []).filter(k => itemMap.has(k));
         return `
           <div class="tl-row" data-tl-drop="${esc(t.id)}">
-            <div class="tl-label" style="background:${esc(t.color)}">
+            <div class="tl-label" style="background:${esc(t.color)};color:${tierTextColor(t.color)}">
               <span class="tl-label-text">${esc(t.label)}</span>
               ${defs.length > 1 ? `<button type="button" class="tl-label-del" data-tl-del-tier="${esc(t.id)}" title="Удалить тир">×</button>` : ''}
             </div>
@@ -5968,17 +5991,38 @@ function renderTierListView() {
   const poolHtml = `
     <div class="tl-pool-wrap" data-tl-drop="">
       <div class="tl-pool-head">
-        <span>Не распределены (${poolItems.length})</span>
+        <span data-pool-count aria-live="polite">Не распределены (${poolItems.length})</span>
         <span class="tl-pool-tip">Перетащите карточку в нужный ряд</span>
       </div>
+      <input type="search" class="tl-char-input tl-pool-query" aria-label="Поиск среди нераспределённых карточек" placeholder="${kind === 'characters' ? 'Найти персонажа по имени' : 'Найти тайтл по названию'}" value="${esc(tierState.poolQueries[kind])}" autocomplete="off">
       <div class="tl-pool" data-tl-drop="">
         ${poolItems.map(it => tierCardHTML(it, '')).join('')}
         ${emptyHint}
+        <p class="tl-empty" data-pool-no-match hidden>По этому запросу ничего не найдено.</p>
       </div>
     </div>`;
 
   $tierlistWrap.className = `tierlist-wrap tl-size-${tierState.cardSize || 'md'}`;
   $tierlistWrap.innerHTML = toolbarHtml + rowsHtml + poolHtml;
+  const poolInput = $tierlistWrap.querySelector('.tl-pool-query');
+  const poolCards = $tierlistWrap.querySelectorAll('.tl-pool [data-tl-key]');
+  function filterPool() {
+    tierState.poolQueries[kind] = poolInput.value;
+    const query = poolInput.value.trim();
+    let shown = 0;
+    for (const card of poolCards) {
+      const item = itemMap.get(card.dataset.tlKey);
+      const names = kind === 'characters' ? { title: item.name, origTitle: item.origName } : item;
+      card.hidden = Boolean(query && fuzzyTitleScore(names, query) < 120);
+      if (!card.hidden) shown++;
+    }
+    $tierlistWrap.querySelector('[data-pool-count]').textContent = query
+      ? `Не распределены (${shown} из ${poolCards.length})`
+      : `Не распределены (${poolCards.length})`;
+    $tierlistWrap.querySelector('[data-pool-no-match]').hidden = !poolCards.length || shown > 0;
+  }
+  poolInput.addEventListener('input', filterPool);
+  if (poolInput.value) filterPool();
   $tierlistWrap.querySelectorAll('[data-tier-chapters], [data-tier-episodes]').forEach(label => observeTierProgress(label, itemMap.get(label.dataset.tierChapters || label.dataset.tierEpisodes)));
 }
 
@@ -6200,6 +6244,13 @@ $tierlistWrap?.addEventListener('click', e => {
     renderTierListView();
     return;
   }
+  const swatchBtn = e.target.closest('[data-tl-swatch]');
+  if (swatchBtn) {
+    const hex = swatchBtn.dataset.tlSwatch;
+    tierState.newTierColor = hex;
+    syncTierColorPickerUI(hex, true);
+    return;
+  }
   if (e.target.closest('[data-tl-toggle-add]')) {
     tierState.showAddTier = !tierState.showAddTier;
     renderTierListView();
@@ -6215,7 +6266,9 @@ $tierlistWrap?.addEventListener('click', e => {
       nameEl?.focus();
       return;
     }
-    addCustomTier(tierState.mode, label, colorEl?.value || '#a78bfa');
+    const chosenColor = colorEl?.value || tierState.newTierColor || '#818cf8';
+    addCustomTier(tierState.mode, label, chosenColor);
+    tierState.newTierName = '';
     tierState.showAddTier = false;
     renderListSubtabs();
     renderTierListView();
@@ -6235,10 +6288,6 @@ $tierlistWrap?.addEventListener('click', e => {
     renderListSubtabs();
     renderTierListView();
     showToast('Тир-лист очищен');
-    return;
-  }
-  if (e.target.closest('#tl-char-find-btn')) {
-    runTierCharSearch();
     return;
   }
   const addCharBtn = e.target.closest('[data-tl-add-char]');
@@ -6289,8 +6338,49 @@ $tierlistWrap?.addEventListener('keydown', e => {
   }
 });
 
+const TIER_SWATCH_CHECK_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
+function syncTierColorPickerUI(hex, syncInput = false) {
+  const preview = document.getElementById('tl-color-preview');
+  const textCol = tierTextColor(hex);
+  if (preview) {
+    preview.style.background = hex;
+    preview.style.color = textCol;
+  }
+  const colorInput = document.getElementById('tl-new-tier-color');
+  if (syncInput && colorInput && colorInput.value.toLowerCase() !== hex.toLowerCase()) {
+    colorInput.value = hex;
+  }
+  let matchedPreset = false;
+  $tierlistWrap?.querySelectorAll('[data-tl-swatch]').forEach(btn => {
+    const active = btn.dataset.tlSwatch.toLowerCase() === hex.toLowerCase();
+    if (active) matchedPreset = true;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-checked', String(active));
+    btn.innerHTML = active ? TIER_SWATCH_CHECK_SVG : '';
+  });
+  const customWrap = $tierlistWrap?.querySelector('.tl-swatch-custom');
+  const customInner = customWrap?.querySelector('.tl-swatch-custom-inner');
+  if (customWrap && customInner) {
+    customWrap.classList.toggle('is-active', !matchedPreset);
+    customInner.style.background = matchedPreset ? '' : hex;
+    customInner.style.color = matchedPreset ? '' : textCol;
+  }
+}
+
 let tierCharDebounce = null;
 $tierlistWrap?.addEventListener('input', e => {
+  if (e.target?.id === 'tl-new-tier-color') {
+    tierState.newTierColor = e.target.value;
+    syncTierColorPickerUI(e.target.value, false);
+    return;
+  }
+  if (e.target?.id === 'tl-new-tier-name') {
+    tierState.newTierName = e.target.value;
+    const preview = document.getElementById('tl-color-preview');
+    if (preview) preview.textContent = e.target.value.trim() || 'S+';
+    return;
+  }
   if (e.target?.id !== 'tl-char-search') return;
   tierCharCtrl?.abort();
   clearTimeout(tierCharDebounce);
