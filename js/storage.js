@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=113';
-import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=113';
+import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=114';
+import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=114';
 
 const LIB_GENERIC_FORMATS = new Set(['AnimeLib', 'MangaLib', 'RanobeLib', '']);
 
@@ -274,7 +274,7 @@ export function setListEntry(item, patch, save = true) {
     duration: item.duration || null,
     seasonRu: item.seasonRu || '',
     genres: item.genres || [],
-    listStatus: 'planned',
+    listStatus: patch.favorite === true && patch.listStatus === undefined ? '' : 'planned',
     favorite: false,
     watchedEp: 0,
     userScore: 0,
@@ -285,7 +285,10 @@ export function setListEntry(item, patch, save = true) {
     addedAt: now,
   };
 
-  if (patch.listStatus === '') {
+  const shouldRemove = patch.remove === true
+    || (patch.listStatus === '' && patch.favorite !== true)
+    || (patch.favorite === false && !prev.listStatus && !patch.listStatus);
+  if (shouldRemove) {
     const store = readTierStore();
     const removed = userList[key] || item;
     const linked = Object.keys(store.savedChars).filter(charKey => characterFromTitle(store.savedChars[charKey], removed));
@@ -499,7 +502,9 @@ export async function importListFile(file) {
   for (const [k, raw] of Object.entries(items)) {
     if (!isSafeKey(k)) continue;
     if (!raw || typeof raw !== 'object' || !raw.id || !raw.title) continue;
-    const status = typeof raw.listStatus === 'string' && Object.hasOwn(LIST_STATUS_MAP, raw.listStatus) ? raw.listStatus : 'planned';
+    const status = (raw.listStatus === '' && raw.favorite === true)
+      ? ''
+      : (typeof raw.listStatus === 'string' && Object.hasOwn(LIST_STATUS_MAP, raw.listStatus) ? raw.listStatus : 'planned');
     const key = raw.key || k;
     if (!isSafeKey(key)) continue;
     const lib = raw.source === 'lib' ? parseLibTitleUrl(raw.externalUrl, raw.title) : null;

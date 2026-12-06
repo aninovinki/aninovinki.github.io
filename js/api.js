@@ -2,11 +2,11 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=113';
+} from './constants.js?v=114';
 import {
   formatDate, formatDescription, formatSeasonStr, normalizeUrl,
   expandSearchCandidates, fuzzyTitleScore,
-} from './utils.js?v=113';
+} from './utils.js?v=114';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -420,69 +420,6 @@ const SHIKI_MANGA_DETAIL_Q = `
       characterRoles {
         rolesEn
         character { id name russian poster { originalUrl main2xUrl mainUrl } }
-      }
-    }
-  }`;
-
-const SHIKI_REL_FIELDS = `
-  id
-  related {
-    relationKind
-    relationText
-    manga {
-      id
-      name
-      russian
-      kind
-      score
-      status
-      airedOn { year month day }
-      poster { originalUrl main2xUrl mainUrl }
-    }
-    anime {
-      id
-      name
-      russian
-      kind
-      score
-      season
-      status
-      airedOn { year month day }
-      poster { originalUrl main2xUrl mainUrl }
-    }
-  }`;
-
-const SHIKI_ANIME_REL_Q = `
-  query ($ids: String, $limit: Int) {
-    animes(ids: $ids, limit: $limit) { ${SHIKI_REL_FIELDS} }
-  }`;
-
-const SHIKI_MANGA_REL_Q = `
-  query ($ids: String, $limit: Int) {
-    mangas(ids: $ids, limit: $limit) { ${SHIKI_REL_FIELDS} }
-  }`;
-
-const AL_REL_ONLY_Q = `
-  query ($id: Int) {
-    Media(id: $id) {
-      id
-      relations {
-        edges {
-          relationType
-          node {
-            id
-            type
-            countryOfOrigin
-            title { romaji english native }
-            format
-            status
-            averageScore
-            season
-            seasonYear
-            startDate { year month day }
-            coverImage { extraLarge large }
-          }
-        }
       }
     }
   }`;

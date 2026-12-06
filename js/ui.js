@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=113';
+} from './constants.js?v=114';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU, progressLimit, progressLimitLabel,
-} from './utils.js?v=113';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey, getCustomLists, getEpisodeReviews, getEpisodeReviewStats } from './storage.js?v=113';
+} from './utils.js?v=114';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey, getCustomLists, getEpisodeReviews, getEpisodeReviewStats } from './storage.js?v=114';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
@@ -199,14 +199,19 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
     </div>` : '';
 
   const isFav = Boolean(entry?.favorite);
+  const quickClass = st ? `st-${esc(st)}` : (isFav ? 'st-favorite' : '');
+  const quickText = st ? stLabelShort : (isFav ? 'Любимое' : '+ В список');
+  const quickTitle = st
+    ? `В списке: ${stLabelFull}${isFav ? ' · Любимое' : ''} (нажмите, чтобы изменить)`
+    : (isFav ? 'В списке: Любимое (нажмите, чтобы изменить)' : 'Выбрать статус и добавить в список');
   return `<li>
     <article class="card" data-card-key="${esc(item.key)}">
-      <button class="list-quick-btn ${st ? `st-${esc(st)}` : ''} ${isFav ? 'is-fav' : ''}" type="button"
+      <button class="list-quick-btn ${quickClass} ${isFav ? 'is-fav' : ''}" type="button"
         data-quick-list="${esc(item.key)}"
         aria-haspopup="listbox"
-        title="${st ? `В списке: ${stLabelFull}${isFav ? ' · Любимое' : ''} (нажмите, чтобы изменить)` : 'Выбрать статус и добавить в список'}">
+        title="${quickTitle}">
         ${isFav ? '<svg class="fav-mini-heart" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>' : ''}
-        <span>${st ? esc(stLabelShort) : '+ В список'}</span>
+        <span>${esc(quickText)}</span>
       </button>
       <button class="card-open" type="button" data-source="${esc(openSource)}" data-id="${esc(openId)}" data-media="${esc(mediaType)}" ${openByMal ? 'data-by-mal="1"' : ''} aria-label="Подробнее: ${esc(displayTitle)}">
         <span class="poster-wrap">
@@ -671,7 +676,7 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
                       </span>
                       <span class="pmc-info">
                         <span class="pmc-title">${esc(it.titleRu || it.title)}</span>
-                        <span class="pmc-meta">${activeMedia === 'all' ? `${esc(secTag)} · ` : ''}${esc(getStatusLabel(it.listStatus, isRead))}${it.watchedEp ? ` · ${esc(it.watchedEp)} ${isRead ? 'гл.' : 'эп.'}` : ''}${it.userScore ? ` · ★ ${esc(it.userScore)}` : ''}</span>
+                        <span class="pmc-meta">${activeMedia === 'all' ? `${esc(secTag)} · ` : ''}${it.listStatus ? esc(getStatusLabel(it.listStatus, isRead)) : (it.favorite ? 'Любимое' : '')}${it.watchedEp ? ` · ${esc(it.watchedEp)} ${isRead ? 'гл.' : 'эп.'}` : ''}${it.userScore ? ` · ★ ${esc(it.userScore)}` : ''}</span>
                       </span>
                     </button>`;
                   }).join('')}
@@ -870,8 +875,9 @@ export function renderModalFull(d) {
   const extraCharsCount = Math.max(0, d.characters.length - 12);
 
   const customLists = getCustomLists();
+  const inList = Boolean(entry);
   const isAnnounced = d.status === 'anons' || d.status === 'NOT_YET_RELEASED';
-  const showEpControls = Boolean(listStatus && !isAnnounced);
+  const showEpControls = Boolean(inList && !isAnnounced);
   const isFav = Boolean(entry?.favorite);
 
   const scoreOpts = Array.from({ length: 10 }, (_, i) => 10 - i)
@@ -906,7 +912,7 @@ export function renderModalFull(d) {
               <button type="button" class="status-trigger ${listStatus ? `st-${esc(listStatus)}` : ''}" id="m-list-status" aria-haspopup="listbox" aria-expanded="false" aria-controls="m-list-menu">
                 <span class="status-trigger-main">
                   <span class="status-dot ${listStatus ? `st-${esc(listStatus)}` : ''}" aria-hidden="true"></span>
-                  <span class="status-trigger-label" id="m-list-status-label">${listStatus ? esc(getStatusLabel(listStatus, isRead, false)) : '+ Добавить в список'}</span>
+                  <span class="status-trigger-label" id="m-list-status-label">${listStatus ? esc(getStatusLabel(listStatus, isRead, false)) : (isFav ? '+ Выбрать статус' : '+ Добавить в список')}</span>
                 </span>
                 <svg class="status-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="m6 9 6 6 6-6"></path>
@@ -931,7 +937,7 @@ export function renderModalFull(d) {
                         <span class="status-opt-check" aria-hidden="true">✓</span>
                       </button>`;
                   }).join('')}` : ''}
-                <button type="button" class="status-opt status-opt-clear" role="option" aria-selected="false" data-status-val="" ${listStatus ? '' : 'hidden'}>
+                <button type="button" class="status-opt status-opt-clear" role="option" aria-selected="false" data-status-val="" ${inList ? '' : 'hidden'}>
                   <span class="status-opt-label">Убрать из списка</span>
                 </button>
               </div>
@@ -956,7 +962,7 @@ export function renderModalFull(d) {
               <button type="button" class="mini-btn" id="m-ep-inc" aria-label="${isRead ? 'Плюс глава' : 'Плюс серия'}">+</button>
             </div>
 
-            <div class="select-wrap score-select-wrap" id="m-user-score-wrap" ${listStatus ? '' : 'hidden'}>
+            <div class="select-wrap score-select-wrap" id="m-user-score-wrap" ${inList ? '' : 'hidden'}>
               <select id="m-user-score" aria-label="Ваша личная оценка">
                 <option value="0">Оценка</option>
                 ${scoreOpts}
@@ -973,7 +979,7 @@ export function renderModalFull(d) {
               <input type="date" class="personal-date-input" id="m-watch-date" value="${esc(getUserDate(d.key))}">
               <button type="button" class="mini-pill-btn" id="m-date-today">Сегодня</button>
               <button type="button" class="mini-pill-btn" id="m-date-clear" ${getUserDate(d.key) ? '' : 'hidden'}>Сбросить</button>
-              <button type="button" class="mini-pill-btn ep-notify-btn ${entry?.notifyEp === false ? 'is-muted' : 'is-on'}" id="m-ep-notify" aria-pressed="${entry?.notifyEp !== false}" ${!listStatus ? 'hidden' : ''}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg><span class="ep-notify-lbl">${esc(episodeNotificationLabel(entry?.notifyEp !== false, d, false))}</span></button>
+              <button type="button" class="mini-pill-btn ep-notify-btn ${entry?.notifyEp === false ? 'is-muted' : 'is-on'}" id="m-ep-notify" aria-pressed="${entry?.notifyEp !== false}" ${!inList ? 'hidden' : ''}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg><span class="ep-notify-lbl">${esc(episodeNotificationLabel(entry?.notifyEp !== false, d, false))}</span></button>
             </div>
             <textarea class="personal-note-input" id="m-user-note" rows="2" maxlength="1000" placeholder="Личный комментарий или мнение о тайтле (сохраняется всегда, видно только вам)…">${esc(getUserNote(d.key))}</textarea>
           </div>

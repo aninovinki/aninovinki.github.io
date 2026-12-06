@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=113';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl, tierTextColor } from './utils.js?v=113';
+} from './constants.js?v=114';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl, tierTextColor } from './utils.js?v=114';
 import {
   userList, exportListJSON, importListFile, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -18,25 +18,25 @@ import {
   getCustomLists, getCustomListById, createCustomList, deleteCustomList, toggleTitleInCustomList,
   getWheelItems, saveWheelItems, getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
   getEpisodeReviewStats, setEpisodeReview,
-} from './storage.js?v=113';
+} from './storage.js?v=114';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   alternativeChapterTotal, fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources, findExactCatalogTitle,
-} from './api.js?v=113';
+} from './api.js?v=114';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull, renderEpisodeReviewsHTML,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderTransferMenu, renderAvatarInner, readingChapterBadge, animeEpisodeLabel, rememberChapterCount, notificationButton,
-} from './ui.js?v=113';
+} from './ui.js?v=114';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=113';
-import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=113';
-import { openAccountDeletion } from './account-delete.js?v=113';
+} from './auth.js?v=114';
+import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=114';
+import { openAccountDeletion } from './account-delete.js?v=114';
 
 // --- Состояние приложения ---
 const state = {
@@ -1026,7 +1026,7 @@ function renderListSubtabs() {
   const counts = { all: entries.length, favorite: 0 };
   for (const s of LIST_STATUSES) counts[s.id] = 0;
   for (const e of entries) {
-    counts[e.listStatus] = (counts[e.listStatus] || 0) + 1;
+    if (e.listStatus) counts[e.listStatus] = (counts[e.listStatus] || 0) + 1;
     if (e.favorite) counts.favorite += 1;
   }
 
@@ -2109,10 +2109,15 @@ function refreshCardStatusUI(key, { inPlaceOnly = false } = {}) {
   const isRead = isReadMedia(mt);
   const stShort = st ? getStatusLabel(st, isRead, true) : '';
   const stFull = st ? getStatusLabel(st, isRead, false) : '';
+  const quickClass = st ? `st-${st}` : (isFav ? 'st-favorite' : '');
+  const quickText = st ? stShort : (isFav ? 'Любимое' : '+ В список');
+  const quickTitle = st
+    ? `В списке: ${stFull}${isFav ? ' · Любимое' : ''}`
+    : (isFav ? 'В списке: Любимое (нажмите, чтобы изменить)' : 'Выбрать статус и добавить в список');
   document.querySelectorAll(`[data-quick-list="${CSS.escape(key)}"]`).forEach(btn => {
-    btn.className = `list-quick-btn ${st ? `st-${st}` : ''} ${isFav ? 'is-fav' : ''}`;
-    btn.innerHTML = `${isFav ? FAV_HEART_SVG : ''}<span>${esc(st ? stShort : '+ В список')}</span>`;
-    btn.title = st ? `В списке: ${stFull}${isFav ? ' · Любимое' : ''}` : 'Выбрать статус и добавить в список';
+    btn.className = `list-quick-btn ${quickClass} ${isFav ? 'is-fav' : ''}`;
+    btn.innerHTML = `${isFav ? FAV_HEART_SVG : ''}<span>${esc(quickText)}</span>`;
+    btn.title = quickTitle;
   });
   const host = $grid.querySelector(`[data-card-key="${CSS.escape(key)}"] [data-mylist-notify]`);
   if (host) host.innerHTML = notificationButton(entry || cardIndex.get(key), entry);
@@ -4076,7 +4081,7 @@ function openQuickStatusPop(btn, key) {
       <span class="status-dot st-${esc(s.id)}" aria-hidden="true"></span>
       <span class="status-opt-label">${esc(isRead ? s.readLabel : s.label)}</span>
       <span class="status-opt-check" aria-hidden="true">✓</span>
-    </button>`).join('') + customPopHtml + (curSt
+    </button>`).join('') + customPopHtml + ((curSt || curFav)
     ? '<button type="button" class="status-opt status-opt-clear" role="option" aria-selected="false" data-qpop-val=""><span class="status-opt-label">Убрать из списка</span></button>'
     : '');
 
@@ -4635,7 +4640,7 @@ function wireModalTracker(detail, trackerItem = detail) {
     $statusBtn.className = `status-trigger ${st ? `st-${st}` : ''}`;
     const dot = $statusBtn.querySelector('.status-dot');
     if (dot) dot.className = `status-dot ${st ? `st-${st}` : ''}`;
-    if ($statusLabel) $statusLabel.textContent = st ? getStatusLabel(st, isRead, false) : '+ Добавить в список';
+    if ($statusLabel) $statusLabel.textContent = st ? getStatusLabel(st, isRead, false) : (entry?.favorite ? '+ Выбрать статус' : '+ Добавить в список');
     if ($favBtn) {
       const isFav = Boolean(entry?.favorite);
       $favBtn.classList.toggle('is-fav', isFav);

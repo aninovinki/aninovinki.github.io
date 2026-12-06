@@ -8791,3 +8791,12 @@ html[data-theme="light"] .ep-rev-note {
     grid-column: 1 / -1;
   }
 }
+
+.list-quick-btn.st-favorite {
+  background: rgba(244, 63, 94, 0.9);
+  color: #fff;
+  border-color: rgba(251, 113, 133, 0.55);
+}
+.status-dot.st-favorite {
+  background: #f43f5e;
+}
