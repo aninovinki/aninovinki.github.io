@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=112';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl, tierTextColor } from './utils.js?v=112';
+} from './constants.js?v=113';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl, tierTextColor } from './utils.js?v=113';
 import {
   userList, exportListJSON, importListFile, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -12,30 +12,31 @@ import {
   getSavedTheme, saveTheme, getSavedSource, saveSource,
   getNotifState, saveNotifState, getUnreadNotifCount, markAllNotifsRead,
   markNotifRead, clearAllNotifs, toggleEntryNotify, disableAllEntryNotifications,
-  TIER_IDS, getTierList, saveTierList, setTierPlacement, resetTierList, toggleCharForTier, addCharsBatchForTier,
+  TIER_IDS, getTierList, saveTierList, setTierPlacement, resetTierList, clearAllTierItems, toggleCharForTier, addCharsBatchForTier,
   addCustomTier, removeCustomTier, moveTierRow, createNewTierList, switchTierList, deleteCustomTierList,
   changeTierTitle, toggleTierListPoolItem, isCharSavedForTier, tierCharacterSection, tierCharacterKey,
   getCustomLists, getCustomListById, createCustomList, deleteCustomList, toggleTitleInCustomList,
   getWheelItems, saveWheelItems, getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=112';
+  getEpisodeReviewStats, setEpisodeReview,
+} from './storage.js?v=113';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   alternativeChapterTotal, fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources, findExactCatalogTitle,
-} from './api.js?v=112';
+} from './api.js?v=113';
 import {
-  renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
+  renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull, renderEpisodeReviewsHTML,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderTransferMenu, renderAvatarInner, readingChapterBadge, animeEpisodeLabel, rememberChapterCount, notificationButton,
-} from './ui.js?v=112';
+} from './ui.js?v=113';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=112';
-import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=112';
-import { openAccountDeletion } from './account-delete.js?v=112';
+} from './auth.js?v=113';
+import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=113';
+import { openAccountDeletion } from './account-delete.js?v=113';
 
 // --- Состояние приложения ---
 const state = {
@@ -1627,6 +1628,7 @@ function isAnyModalOpen() {
     !$modal.hidden || !$authModal.hidden || !$cropModal.hidden || !$historyModal.hidden
     || ($notifModal && !$notifModal.hidden)
     || ($wheelModal && !$wheelModal.hidden)
+    || ($epRevModal && !$epRevModal.hidden)
     || ($sideDrawer && !$sideDrawer.hidden)
     || ($shikiModal && !$shikiModal.hidden)
     || ($shareModal && !$shareModal.hidden)
@@ -1939,6 +1941,35 @@ function reloadCatalog(updateUrl = true) {
   loadPage(false);
 }
 
+function updateCardEpReviewBadge(key) {
+  if (!key) return;
+  const stats = getEpisodeReviewStats(key);
+  const card = $grid.querySelector(`article.card[data-card-key="${CSS.escape(key)}"]`);
+  if (card) {
+    const badge = card.querySelector('.prog-ep-rev-badge');
+    if (badge) {
+      if (stats.count) {
+        badge.hidden = false;
+        badge.textContent = stats.avgScore ? `★ ${stats.avgScore}` : String(stats.count);
+        badge.title = stats.avgScore ? `Средняя оценка: ${stats.avgScore} (${stats.count} зап.)` : `Записей: ${stats.count}`;
+      } else {
+        badge.hidden = true;
+        badge.textContent = '';
+      }
+    }
+  }
+  const modalCount = document.getElementById('m-ep-rev-count');
+  if (modalCount && activeDetail?.key === key) {
+    if (stats.count) {
+      modalCount.hidden = false;
+      modalCount.textContent = String(stats.count);
+    } else {
+      modalCount.hidden = true;
+      modalCount.textContent = '';
+    }
+  }
+}
+
 // --- Обновление прогресса и бейджей на карточке НА МЕСТЕ (без перерисовки сетки и дёрганья!) ---
 function updateCardProgressInPlace(key) {
   const entry = getListEntry(key);
@@ -1950,6 +1981,7 @@ function updateCardProgressInPlace(key) {
   const limit = progressLimit(entry);
   const total = card.querySelector('.prog-total');
   if (total) total.textContent = ` · ${progressLimitLabel(entry)}`;
+  updateCardEpReviewBadge(key);
   if (isReadMedia(entry.mediaType)) updateChapterBadges(card, entry);
   const episodes = card.querySelector('.card-episodes');
   if (episodes) episodes.textContent = animeEpisodeLabel(entry);
@@ -4159,6 +4191,14 @@ $grid.addEventListener('click', e => {
     });
     return;
   }
+  const openEpRevBtn = e.target.closest('[data-open-ep-reviews]');
+  if (openEpRevBtn) {
+    e.stopPropagation();
+    const key = openEpRevBtn.dataset.openEpReviews;
+    const item = getListEntry(key) || cardIndex.get(key);
+    if (item) openEpReviewsModal(item);
+    return;
+  }
   const epBtn = e.target.closest('[data-ep-delta]');
   if (epBtn) {
     const key = epBtn.dataset.key;
@@ -4673,6 +4713,46 @@ function wireModalTracker(detail, trackerItem = detail) {
     syncTrackerUI(getListEntry(detail.key), true);
     showToast(on ? 'Уведомления включены' : 'Уведомления для этого тайтла отключены');
   });
+  const $epListBtn = document.getElementById('m-ep-list-btn');
+  const $epRevPanel = document.getElementById('m-ep-reviews-panel');
+  const inlineEpState = {
+    filter: 'all',
+    page: Math.floor(Math.max(0, (Number(getListEntry(detail.key)?.watchedEp) || 1) - 1) / 25),
+    jumpEp: 0,
+  };
+  let inlineEpMounted = false;
+  const toggleInlineEpReviews = (forceOpen = false, scrollToPanel = false) => {
+    if (!$epRevPanel) return;
+    const willOpen = forceOpen ? true : $epRevPanel.hidden;
+    if (willOpen) {
+      if (!inlineEpMounted) {
+        mountEpisodeReviewsPanel($epRevPanel, detail, inlineEpState, () => {
+          updateCardEpReviewBadge(detail.key);
+        });
+        inlineEpMounted = true;
+      }
+      $epRevPanel.hidden = false;
+      $epListBtn?.setAttribute('aria-expanded', 'true');
+      $epListBtn?.classList.add('is-open');
+      if (scrollToPanel) {
+        requestAnimationFrame(() => $epRevPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+      }
+    } else {
+      $epRevPanel.hidden = true;
+      $epListBtn?.setAttribute('aria-expanded', 'false');
+      $epListBtn?.classList.remove('is-open');
+    }
+  };
+  $epListBtn?.addEventListener('click', e => {
+    e.stopPropagation();
+    toggleInlineEpReviews(false, false);
+  });
+  $mBody.querySelectorAll('[data-toggle-ep-reviews]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      toggleInlineEpReviews($epRevPanel?.hidden ? true : false, $epRevPanel?.hidden);
+    });
+  });
   let noteSaveTimer = null;
   const saveNoteNow = () => {
     if (!$userNote) return;
@@ -5057,6 +5137,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if ($quickStatusPop && !$quickStatusPop.hidden) return closeQuickStatusPop();
     if ($confirmModal && !$confirmModal.hidden) return closeConfirmDialog();
+    if ($epRevModal && !$epRevModal.hidden) return closeEpReviewsModal();
     if ($wheelModal && !$wheelModal.hidden) return closeWheelModal();
     if ($notifModal && !$notifModal.hidden) return closeNotifModal();
     if ($onboardModal && !$onboardModal.hidden) return closeOnboardModal();
@@ -5136,6 +5217,7 @@ window.addEventListener('popstate', () => {
   }
   if (overlayHistoryDepth > 0) overlayHistoryDepth -= 1;
   if ($confirmModal && !$confirmModal.hidden) return closeConfirmDialog(true);
+  if ($epRevModal && !$epRevModal.hidden) return closeEpReviewsModal(true);
   if ($onboardModal && !$onboardModal.hidden) return closeOnboardModal(true);
   if ($tcopyModal && !$tcopyModal.hidden) return closeTitleCopyModal(true);
   if (!$lightbox.hidden) return closeLightbox();
@@ -5509,6 +5591,174 @@ $adminModal?.addEventListener('click', e => {
 
 // --- Окно подтверждения важных действий (1 этап для «Убрать из списка», 3 этапа для сброса профиля) ---
 const $confirmModal = document.getElementById('confirm-modal');
+const $epRevModal = document.getElementById('ep-reviews-modal');
+const $epRevModalKind = document.getElementById('ep-rev-modal-kind');
+const $epRevModalTitle = document.getElementById('ep-rev-modal-title');
+const $epRevModalBody = document.getElementById('ep-rev-modal-body');
+const $epRevClose = document.getElementById('ep-rev-close');
+const $epRevOpenTitle = document.getElementById('ep-rev-open-title');
+let epRevModalItem = null;
+
+function mountEpisodeReviewsPanel($container, item, uiState, onUpdated) {
+  if (!$container || !item?.key) return;
+  $container._epRevCtx = { item, uiState, onUpdated };
+  const getCtx = () => $container._epRevCtx;
+
+  const render = () => {
+    const ctx = getCtx();
+    if (!ctx?.item?.key) return;
+    $container.innerHTML = renderEpisodeReviewsHTML(ctx.item, ctx.uiState);
+  };
+
+  render();
+  if ($container.dataset.epRevWired === '1') return;
+  $container.dataset.epRevWired = '1';
+
+  const noteTimers = new Map();
+  const updateSummaryAndRow = $row => {
+    const ctx = getCtx();
+    if (!ctx?.item?.key) return;
+    const stats = getEpisodeReviewStats(ctx.item.key);
+    const $rated = $container.querySelector('[data-ep-rev-rated]');
+    const $avg = $container.querySelector('[data-ep-rev-avg]');
+    const $total = $container.querySelector('[data-ep-rev-total]');
+    const $ratedFilter = $container.querySelector('[data-ep-rev-filter="rated"]');
+    if ($rated) $rated.textContent = String(stats.ratedCount);
+    if ($avg) $avg.textContent = stats.avgScore ? `★ ${stats.avgScore}` : '—';
+    if ($total) $total.textContent = String(stats.count);
+    if ($ratedFilter) $ratedFilter.textContent = `С оценкой / отзывом (${stats.count})`;
+    if ($row) {
+      const scoreVal = Number($row.querySelector('[data-ep-rev-score]')?.value) || 0;
+      const noteVal = ($row.querySelector('[data-ep-rev-note]')?.value || '').trim();
+      $row.classList.toggle('is-reviewed', scoreVal > 0 || noteVal.length > 0);
+    }
+    ctx.onUpdated?.();
+  };
+
+  const jumpToEpisode = rawVal => {
+    const ctx = getCtx();
+    if (!ctx) return;
+    const ep = Math.max(1, Math.min(20000, Math.floor(Number(String(rawVal || '').replace(/\D/g, '')) || 0)));
+    if (!ep) return;
+    ctx.uiState.filter = 'all';
+    ctx.uiState.jumpEp = Math.max(ctx.uiState.jumpEp || 0, ep);
+    ctx.uiState.page = Math.floor((ep - 1) / 25);
+    render();
+    requestAnimationFrame(() => {
+      const $row = $container.querySelector(`[data-ep-rev-row="${ep}"]`);
+      $row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      $row?.querySelector('.ep-rev-score')?.focus({ preventScroll: true });
+    });
+  };
+
+  $container.addEventListener('click', e => {
+    const ctx = getCtx();
+    if (!ctx) return;
+    const filterBtn = e.target.closest('[data-ep-rev-filter]');
+    if (filterBtn) {
+      ctx.uiState.filter = filterBtn.dataset.epRevFilter === 'rated' ? 'rated' : 'all';
+      ctx.uiState.page = 0;
+      render();
+      return;
+    }
+    const pageBtn = e.target.closest('[data-ep-rev-page]');
+    if (pageBtn) {
+      ctx.uiState.page = Number(pageBtn.dataset.epRevPage) || 0;
+      render();
+      return;
+    }
+    if (e.target.closest('.ep-rev-jump-btn')) {
+      jumpToEpisode($container.querySelector('.ep-rev-jump-input')?.value);
+    }
+  });
+
+  $container.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.classList.contains('ep-rev-jump-input')) {
+      e.preventDefault();
+      jumpToEpisode(e.target.value);
+    }
+  });
+
+  $container.addEventListener('change', e => {
+    const sel = e.target.closest('[data-ep-rev-score]');
+    const ctx = getCtx();
+    if (!sel || !ctx?.item?.key) return;
+    const ep = Number(sel.dataset.epRevScore);
+    const score = Number(sel.value) || 0;
+    const $row = sel.closest('[data-ep-rev-row]');
+    setEpisodeReview(ctx.item.key, ep, { score });
+    if (ctx.uiState.filter === 'rated' && score === 0 && !($row?.querySelector('[data-ep-rev-note]')?.value || '').trim()) {
+      render();
+      ctx.onUpdated?.();
+    } else {
+      updateSummaryAndRow($row);
+    }
+  });
+
+  $container.addEventListener('input', e => {
+    const ta = e.target.closest('[data-ep-rev-note]');
+    const ctx = getCtx();
+    if (!ta || !ctx?.item?.key) return;
+    const ep = Number(ta.dataset.epRevNote);
+    const $row = ta.closest('[data-ep-rev-row]');
+    clearTimeout(noteTimers.get(ep));
+    noteTimers.set(ep, setTimeout(() => {
+      noteTimers.delete(ep);
+      const cur = getCtx();
+      if (!cur?.item?.key) return;
+      setEpisodeReview(cur.item.key, ep, { note: ta.value });
+      updateSummaryAndRow($row);
+    }, 400));
+  });
+
+  $container.addEventListener('focusout', e => {
+    const ta = e.target.closest('[data-ep-rev-note]');
+    const ctx = getCtx();
+    if (!ta || !ctx?.item?.key) return;
+    const ep = Number(ta.dataset.epRevNote);
+    if (noteTimers.has(ep)) {
+      clearTimeout(noteTimers.get(ep));
+      noteTimers.delete(ep);
+    }
+    const $row = ta.closest('[data-ep-rev-row]');
+    setEpisodeReview(ctx.item.key, ep, { note: ta.value });
+    updateSummaryAndRow($row);
+  });
+}
+
+function openEpReviewsModal(item) {
+  if (!$epRevModal || !$epRevModalBody || !item?.key) return;
+  epRevModalItem = item;
+  const isRead = isReadMedia(item);
+  if ($epRevModalKind) $epRevModalKind.textContent = isRead ? 'Главы' : 'Серии';
+  if ($epRevModalTitle) $epRevModalTitle.textContent = item.title || 'Тайтл';
+  const epRevState = {
+    filter: 'all',
+    page: Math.floor(Math.max(0, (Number(item.watchedEp) || 1) - 1) / 25),
+    jumpEp: 0,
+  };
+  mountEpisodeReviewsPanel($epRevModalBody, item, epRevState, () => updateCardEpReviewBadge(item.key));
+  if ($epRevModal.hidden) pushOverlayHistory('ep-reviews');
+  $epRevModal.hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+
+function closeEpReviewsModal(fromPop = false) {
+  if (!$epRevModal || $epRevModal.hidden) return;
+  $epRevModal.hidden = true;
+  if (!isAnyModalOpen()) document.body.style.overflow = '';
+  if (!fromPop) popOverlayHistory();
+}
+
+$epRevClose?.addEventListener('click', () => closeEpReviewsModal());
+$epRevModal?.addEventListener('click', e => {
+  if (e.target === $epRevModal) closeEpReviewsModal();
+});
+$epRevOpenTitle?.addEventListener('click', () => {
+  const item = epRevModalItem;
+  closeEpReviewsModal();
+  if (item) openModal(item.source || 'shiki', item.id, true, { mediaType: item.mediaType, preview: item });
+});
 const $confirmStep = document.getElementById('confirm-step');
 const $confirmTitle = document.getElementById('confirm-title');
 const $confirmDesc = document.getElementById('confirm-desc');
@@ -6255,7 +6505,7 @@ function tierCardHTML(item, currentTier) {
   return `
     <div class="tl-item" draggable="true" data-tl-key="${esc(item.key)}" data-tl-tier="${esc(currentTier)}" title="${esc(title)} (перетащите или дважды нажмите, чтобы открыть)">
       <button type="button" class="tl-item-del" ${isChar ? 'data-tl-del-char' : 'data-tl-del-title'}="${esc(item.key)}" aria-label="Убрать ${esc(title)} из тир-листа">×</button>
-      <img src="${esc(img || '')}" alt="${esc(title)}" loading="lazy" decoding="async">
+      <img src="${esc(img || '')}" alt="${esc(title)}" draggable="false" loading="lazy" decoding="async">
       <span class="tl-item-name">${esc(title)}</span>
       ${!isChar && isReadMedia(item.mediaType) ? `<small data-tier-chapters="${esc(item.key)}">${esc(readingChapterBadge(item))}</small>` : !isChar ? `<small class="tier-episodes" data-tier-episodes="${esc(item.key)}">${esc(animeEpisodeLabel(item))}</small>` : ''}
     </div>`;
@@ -6388,6 +6638,7 @@ function renderTierListView() {
         </div>
         <button type="button" class="mini-pill-btn ${tierState.showAddTier ? 'is-active' : ''}" data-tl-toggle-add="1">+ Свой тир</button>
         <button type="button" class="mini-pill-btn" data-tl-reset="1">Сбросить тиры</button>
+        <button type="button" class="mini-pill-btn tl-danger-btn" data-tl-clear-all="1"${itemMap.size ? '' : ' disabled'}>Убрать всё</button>
       </div>
     </div>
     ${kind === 'titles' ? `<div class="tl-section-controls">
@@ -6547,7 +6798,10 @@ function renderTierListView() {
     <div class="tl-pool-wrap" data-tl-drop="">
       <div class="tl-pool-head">
         <span data-pool-count aria-live="polite">Не распределены (${poolItems.length})</span>
-        <span class="tl-pool-tip">Перетащите карточку в нужный ряд</span>
+        <div class="tl-pool-head-actions">
+          <span class="tl-pool-tip">Перетащите карточку в нужный ряд</span>
+          ${poolItems.length ? `<button type="button" class="mini-pill-btn tl-danger-btn" data-tl-clear-pool="1">Убрать нераспределённые (${poolItems.length})</button>` : ''}
+        </div>
       </div>
       <input type="search" class="tl-char-input tl-pool-query" aria-label="Поиск среди нераспределённых карточек" placeholder="${kind === 'characters' ? 'Найти персонажа по имени' : 'Найти тайтл по названию'}" value="${esc(tierState.poolQueries[kind])}" autocomplete="off">
       <div class="tl-pool" data-tl-drop="">
@@ -6895,6 +7149,53 @@ $tierlistWrap?.addEventListener('click', e => {
     showToast('Тир-лист очищен');
     return;
   }
+  if (e.target.closest('[data-tl-clear-all]')) {
+    const keys = [...getTierSourceMap().keys()];
+    if (!keys.length) return;
+    openConfirmDialog({
+      steps: [{
+        badge: 'Тир-лист',
+        title: 'Убрать все карточки из тир-листа?',
+        desc: `Будут убраны все ${keys.length} карточек из рядов и пула текущего тир-листа. Ваши «Мои списки» останутся нетронутыми — вы сможете добавить нужные тайтлы обратно в любой момент.`,
+        okLabel: 'Да, убрать всё',
+      }],
+      onConfirm: () => {
+        clearAllTierItems(tierState.mode, keys);
+        renderListSubtabs();
+        renderTierListView();
+        showToast('Все карточки убраны из тир-листа');
+      },
+    });
+    return;
+  }
+  if (e.target.closest('[data-tl-clear-pool]')) {
+    const tl = getTierList();
+    const kind = tierState.mode;
+    const itemMap = getTierSourceMap();
+    const placedSet = new Set();
+    for (const t of tl.tierDefs[kind]) {
+      for (const k of (tl[kind][t.id] || [])) {
+        if (itemMap.has(k)) placedSet.add(k);
+      }
+    }
+    const poolKeys = [...itemMap.keys()].filter(k => !placedSet.has(k));
+    if (!poolKeys.length) return;
+    openConfirmDialog({
+      steps: [{
+        badge: 'Тир-лист',
+        title: 'Убрать нераспределённые?',
+        desc: `Убрать ${poolKeys.length} карточек из «Не распределены»? Уже расставленные по тирам карточки останутся на месте.`,
+        okLabel: 'Да, убрать',
+      }],
+      onConfirm: () => {
+        clearAllTierItems(kind, poolKeys);
+        renderListSubtabs();
+        renderTierListView();
+        showToast('Нераспределённые карточки убраны');
+      },
+    });
+    return;
+  }
   const addCharBtn = e.target.closest('[data-tl-add-char]');
   if (addCharBtn) {
     const ch = tierState.charResults.find(c => c.key === addCharBtn.dataset.tlAddChar);
@@ -7049,29 +7350,60 @@ $tierlistWrap?.addEventListener('input', e => {
   tierCharDebounce = setTimeout(() => runTierCharSearch(), 340);
 });
 
+$tierlistWrap?.addEventListener('mousedown', e => {
+  if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
+  try {
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) sel.removeAllRanges();
+  } catch {}
+});
+
 $tierlistWrap?.addEventListener('dragstart', e => {
-  if (e.target.closest('button')) return;
-  const itemEl = e.target.closest('[data-tl-key]');
+  const targetEl = e.target instanceof Element ? e.target : e.target?.parentElement;
+  if (targetEl?.closest('input, textarea, select')) return;
+  if (targetEl?.closest('button')) {
+    e.preventDefault();
+    return;
+  }
+  const itemEl = targetEl?.closest('[data-tl-key]');
   if (itemEl) {
+    try { window.getSelection()?.removeAllRanges(); } catch {}
     tierState.dragRowId = null;
     tierState.dragKey = itemEl.dataset.tlKey;
-    itemEl.classList.add('is-dragging');
     if (e.dataTransfer) {
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', tierState.dragKey);
+      const rect = itemEl.getBoundingClientRect();
+      if (typeof e.dataTransfer.setDragImage === 'function') {
+        e.dataTransfer.setDragImage(itemEl, Math.round(rect.width / 2), Math.round(rect.height / 2));
+      }
     }
+    requestAnimationFrame(() => {
+      if (tierState.dragKey === itemEl.dataset.tlKey) itemEl.classList.add('is-dragging');
+    });
     return;
   }
-  const rowLabel = e.target.closest('[data-tl-row-drag]');
+  const rowLabel = targetEl?.closest('[data-tl-row-drag]');
   if (rowLabel) {
+    try { window.getSelection()?.removeAllRanges(); } catch {}
     tierState.dragKey = null;
     tierState.dragRowId = rowLabel.dataset.tlRowDrag;
-    rowLabel.closest('.tl-row')?.classList.add('is-row-dragging');
     if (e.dataTransfer) {
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', tierState.dragRowId);
+      const rect = rowLabel.getBoundingClientRect();
+      if (typeof e.dataTransfer.setDragImage === 'function') {
+        e.dataTransfer.setDragImage(rowLabel, Math.round(rect.width / 2), Math.round(rect.height / 2));
+      }
     }
+    requestAnimationFrame(() => {
+      if (tierState.dragRowId === rowLabel.dataset.tlRowDrag) {
+        rowLabel.closest('.tl-row')?.classList.add('is-row-dragging');
+      }
+    });
+    return;
   }
+  e.preventDefault();
 });
 
 $tierlistWrap?.addEventListener('dragend', e => {

@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=112';
-import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=112';
+import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=113';
+import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=113';
 
 const LIB_GENERIC_FORMATS = new Set(['AnimeLib', 'MangaLib', 'RanobeLib', '']);
 
@@ -14,6 +14,7 @@ const PROFILE_KEY = 'aninovinki_profile_v1';
 const LEGACY_FAV_KEY = 'aninovinki_favs_v1';
 const THEME_KEY = 'aninovinki_theme_v1';
 const SRC_KEY = 'aninovinki_source_v1';
+const EP_REVIEWS_KEY = 'aninovinki_ep_reviews_v1';
 
 function readJSON(key, fallback) {
   try {
@@ -473,6 +474,7 @@ export function exportListJSON() {
     exportedAt: new Date().toISOString(),
     items: userList,
     customLists: getCustomLists(),
+    episodeReviews: getAllEpisodeReviews(),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -553,9 +555,18 @@ export async function importListFile(file) {
     if (Array.isArray(parsed?.customLists)) {
       mergeImportedCustomLists(parsed.customLists);
     }
+    if (parsed?.episodeReviews && typeof parsed.episodeReviews === 'object') {
+      mergeImportedEpisodeReviews(parsed.episodeReviews);
+    }
     if (onListChangeCb) onListChangeCb(userList);
   } else if (Array.isArray(parsed?.customLists) && parsed.customLists.length) {
-    if (mergeImportedCustomLists(parsed.customLists) && onListChangeCb) onListChangeCb(userList);
+    let extrasChanged = mergeImportedCustomLists(parsed.customLists);
+    if (parsed?.episodeReviews && typeof parsed.episodeReviews === 'object') {
+      if (mergeImportedEpisodeReviews(parsed.episodeReviews)) extrasChanged = true;
+    }
+    if (extrasChanged && onListChangeCb) onListChangeCb(userList);
+  } else if (parsed?.episodeReviews && typeof parsed.episodeReviews === 'object') {
+    if (mergeImportedEpisodeReviews(parsed.episodeReviews) && onListChangeCb) onListChangeCb(userList);
   }
   return { added: missing.length, existing: entries.length - missing.length };
 }
@@ -650,6 +661,8 @@ export function resetLocalAccountData() {
   writeJSON(CUSTOM_LISTS_KEY, []);
   writeJSON(WHEEL_KEY, []);
   writeJSON(WHEEL_HIST_KEY, []);
+  for (const k of Object.keys(epReviewsStore)) delete epReviewsStore[k];
+  writeJSON(EP_REVIEWS_KEY, {});
   Object.assign(userProfile, {
     nickname: '',
     bio: '',
@@ -1071,6 +1084,29 @@ export function resetTierList(kind, media = 'anime') {
   return tl;
 }
 
+export function clearAllTierItems(kind, keys = []) {
+  if ((kind !== 'titles' && kind !== 'characters') || !Array.isArray(keys) || !keys.length) return getTierList();
+  const tl = getTierList();
+  const keySet = new Set(keys.filter(isSafeKey));
+  if (!keySet.size) return tl;
+  if (kind === 'titles') {
+    tl.extraTitles = tl.extraTitles.filter(t => !keySet.has(t.key));
+    tl.poolTitles = tl.poolTitles.filter(k => !keySet.has(k));
+    tl.hiddenTitles = [...new Set([...tl.hiddenTitles, ...keySet])];
+    for (const t of tl.tierDefs.titles) {
+      tl.titles[t.id] = (tl.titles[t.id] || []).filter(k => !keySet.has(k));
+    }
+  } else {
+    tl.poolChars = tl.poolChars.filter(k => !keySet.has(k));
+    tl.hiddenChars = [...new Set([...tl.hiddenChars, ...keySet])];
+    for (const t of tl.tierDefs.characters) {
+      tl.characters[t.id] = (tl.characters[t.id] || []).filter(k => !keySet.has(k));
+    }
+  }
+  saveTierList(tl);
+  return tl;
+}
+
 export function addCustomTier(kind, label, color = '#a78bfa') {
   if (kind !== 'titles' && kind !== 'characters') return null;
   const clean = String(label || '').trim().slice(0, 24);
@@ -1376,6 +1412,115 @@ function mergeImportedCustomLists(importedRaw) {
   return changed;
 }
 
+function normalizeOneEpReview(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const rawScore = Number(raw.score);
+  const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(10, Math.round(rawScore))) : 0;
+  const note = typeof raw.note === 'string' ? raw.note.slice(0, 500) : '';
+  if (score === 0 && !note.trim()) return null;
+  const updatedAt = finiteNumber(raw.updatedAt, Date.now());
+  return { score, note, updatedAt };
+}
+
+function normalizeEpisodeReviews(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [titleKey, eps] of Object.entries(raw)) {
+    if (!isSafeKey(titleKey) || !eps || typeof eps !== 'object' || Array.isArray(eps)) continue;
+    const cleanEps = {};
+    for (const [epKey, rec] of Object.entries(eps)) {
+      const epNum = Math.floor(Number(epKey));
+      if (!Number.isFinite(epNum) || epNum < 1 || epNum > 20000) continue;
+      const norm = normalizeOneEpReview(rec);
+      if (norm) cleanEps[String(epNum)] = norm;
+    }
+    if (Object.keys(cleanEps).length) out[titleKey] = cleanEps;
+  }
+  return out;
+}
+
+const epReviewsStore = normalizeEpisodeReviews(readJSON(EP_REVIEWS_KEY, {}));
+
+export function getAllEpisodeReviews() {
+  const copy = {};
+  for (const [titleKey, eps] of Object.entries(epReviewsStore)) {
+    const epCopy = {};
+    for (const [epKey, rec] of Object.entries(eps)) {
+      epCopy[epKey] = { ...rec };
+    }
+    copy[titleKey] = epCopy;
+  }
+  return copy;
+}
+
+export function getEpisodeReviews(key) {
+  if (!isSafeKey(key) || !epReviewsStore[key]) return {};
+  return epReviewsStore[key];
+}
+
+export function getEpisodeReviewStats(key) {
+  const eps = getEpisodeReviews(key);
+  let count = 0;
+  let ratedCount = 0;
+  let scoreSum = 0;
+  let maxEp = 0;
+  for (const [epKey, rec] of Object.entries(eps)) {
+    if (!rec) continue;
+    count += 1;
+    const epNum = Number(epKey) || 0;
+    if (epNum > maxEp) maxEp = epNum;
+    if (rec.score > 0) {
+      ratedCount += 1;
+      scoreSum += rec.score;
+    }
+  }
+  const avgScore = ratedCount > 0 ? Math.round((scoreSum / ratedCount) * 10) / 10 : 0;
+  return { count, ratedCount, avgScore, maxEp };
+}
+
+export function setEpisodeReview(key, epNum, patch = {}) {
+  if (!isSafeKey(key)) return null;
+  const num = Math.floor(Number(epNum));
+  if (!Number.isFinite(num) || num < 1 || num > 20000) return null;
+  const epKey = String(num);
+  const prev = epReviewsStore[key]?.[epKey] || { score: 0, note: '', updatedAt: 0 };
+  const nextRaw = {
+    score: patch.score !== undefined ? patch.score : prev.score,
+    note: patch.note !== undefined ? patch.note : prev.note,
+    updatedAt: Date.now(),
+  };
+  const next = normalizeOneEpReview(nextRaw);
+  if (next) {
+    if (!epReviewsStore[key]) epReviewsStore[key] = {};
+    epReviewsStore[key][epKey] = next;
+  } else if (epReviewsStore[key]) {
+    delete epReviewsStore[key][epKey];
+    if (!Object.keys(epReviewsStore[key]).length) delete epReviewsStore[key];
+  }
+  writeJSON(EP_REVIEWS_KEY, epReviewsStore);
+  if (onListChangeCb) onListChangeCb(userList);
+  return next;
+}
+
+function mergeImportedEpisodeReviews(raw) {
+  const clean = normalizeEpisodeReviews(raw);
+  let changed = false;
+  for (const [titleKey, eps] of Object.entries(clean)) {
+    if (!epReviewsStore[titleKey]) epReviewsStore[titleKey] = {};
+    for (const [epKey, rec] of Object.entries(eps)) {
+      const existing = epReviewsStore[titleKey][epKey];
+      if (!existing || (rec.updatedAt || 0) >= (existing.updatedAt || 0)) {
+        if (!existing || existing.score !== rec.score || existing.note !== rec.note) {
+          epReviewsStore[titleKey][epKey] = { ...rec };
+          changed = true;
+        }
+      }
+    }
+  }
+  if (changed) writeJSON(EP_REVIEWS_KEY, epReviewsStore);
+  return changed;
+}
+
 export function getCloudExtras() {
   return {
     dates: { ...userDates },
@@ -1383,6 +1528,7 @@ export function getCloudExtras() {
     customLists: getCustomLists(),
     wheelItems: getWheelItems(),
     wheelHistory: getWheelHistory(),
+    episodeReviews: getAllEpisodeReviews(),
   };
 }
 
@@ -1423,5 +1569,11 @@ export function mergeRemoteExtras(data) {
   }
   if (Array.isArray(data.wheelHistory)) {
     writeJSON(WHEEL_HIST_KEY, data.wheelHistory.filter(x => x && x.id && x.title).slice(0, 50));
+  }
+  if (data.episodeReviews && typeof data.episodeReviews === 'object') {
+    const clean = normalizeEpisodeReviews(data.episodeReviews);
+    for (const k of Object.keys(epReviewsStore)) delete epReviewsStore[k];
+    Object.assign(epReviewsStore, clean);
+    writeJSON(EP_REVIEWS_KEY, epReviewsStore);
   }
 }

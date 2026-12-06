@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=112';
+} from './constants.js?v=113';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU, progressLimit, progressLimitLabel,
-} from './utils.js?v=112';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey, getCustomLists } from './storage.js?v=112';
+} from './utils.js?v=113';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey, getCustomLists, getEpisodeReviews, getEpisodeReviewStats } from './storage.js?v=113';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
@@ -161,12 +161,22 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
           </div>
           ${notifySlot}
         </div>`
-      : `<div class="card-progress">
+      : (() => {
+          const epStats = getEpisodeReviewStats(entry.key);
+          const epRevBadge = epStats.count
+            ? `<span class="prog-ep-rev-badge" title="${epStats.avgScore ? `Средняя оценка: ${epStats.avgScore} (${epStats.count} зап.)` : `Записей: ${epStats.count}`}">${epStats.avgScore ? `★ ${epStats.avgScore}` : epStats.count}</span>`
+            : `<span class="prog-ep-rev-badge" hidden></span>`;
+          return `<div class="card-progress">
           <div class="prog-info prog-info-editable">
-            <span class="prog-ep">${isRead ? 'Главы' : 'Серии'}<span class="prog-total"> · ${progressLimitLabel(entry)}</span></span>
+            <button type="button" class="prog-ep prog-ep-btn" data-open-ep-reviews="${esc(entry.key)}" title="${isRead ? 'Оценить и прокомментировать главы' : 'Оценить и прокомментировать серии'}">
+              <span>${isRead ? 'Главы' : 'Серии'}<span class="prog-total"> · ${progressLimitLabel(entry)}</span></span>
+              ${epRevBadge}
+              <span class="prog-ep-chev" aria-hidden="true">▾</span>
+            </button>
             ${entry.userScore ? `<span class="prog-rate">Оценка: ★ ${esc(entry.userScore)}</span>` : ''}
           </div>
-          <div class="prog-controls-row">
+          <div class="prog-controls-row">`;
+        })()
             <div class="prog-btns" role="group" aria-label="${isRead ? 'Прогресс чтения' : 'Прогресс просмотра'}">
               <button class="prog-step" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Убавить одну главу' : 'Убавить одну серию'}"${watched === 0 ? ' disabled' : ''}>−</button>
               <input class="prog-value" type="text" inputmode="numeric" maxlength="15" autocomplete="off" data-ep-value="${esc(item.key)}" value="${watched}" aria-label="${isRead ? 'Сколько глав прочитано' : 'Сколько серий просмотрено'}" title="Нажмите, чтобы ввести число">
@@ -867,10 +877,11 @@ export function renderModalFull(d) {
   const scoreOpts = Array.from({ length: 10 }, (_, i) => 10 - i)
     .map(n => `<option value="${n}" ${userScore === n ? 'selected' : ''}>${n}</option>`).join('');
 
+  const epRevStats = getEpisodeReviewStats(d.key);
   const yearMatch = String(d.airedRu || '').match(/\b(19|20)\d{2}\b/);
   const seasonYearBadge = d.seasonRu || (yearMatch ? `${yearMatch[0]} г.` : '');
   const titleBadges = [
-    { text: isRead ? epValue : animeEpisodeLabel(d), accent: false },
+    { text: isRead ? epValue : animeEpisodeLabel(d), accent: false, toggleEpReviews: !isAnnounced },
     seasonYearBadge ? { text: seasonYearBadge, accent: true } : null,
     d.format ? { text: d.format, accent: false } : null,
     d.statusRu ? { text: d.statusRu, accent: false } : null,
@@ -886,7 +897,7 @@ export function renderModalFull(d) {
       <div class="sheet-head">
         <h3 id="m-title" class="copyable-text" data-open-title-copy="1" title="Нажмите, чтобы выбрать и скопировать название">${esc(d.title)}</h3>
         ${d.altTitles.length ? `<p class="orig-names copyable-text" data-open-title-copy="1" title="Нажмите, чтобы выбрать и скопировать нужное название">${esc(d.altTitles.join(' · '))}</p>` : ''}
-        ${titleBadges.length ? `<div class="title-meta-pills">${titleBadges.map(b => `<span class="title-meta-pill ${b.accent ? 'is-accent' : ''}">${esc(b.text)}</span>`).join('')}</div>` : ''}
+        ${titleBadges.length ? `<div class="title-meta-pills">${titleBadges.map(b => b.toggleEpReviews ? `<button type="button" class="title-meta-pill title-meta-pill-btn ${b.accent ? 'is-accent' : ''}" data-toggle-ep-reviews="1" title="${isRead ? 'Оценить и прокомментировать главы' : 'Оценить и прокомментировать серии'}">${esc(b.text)} <span aria-hidden="true">▾</span></button>` : `<span class="title-meta-pill ${b.accent ? 'is-accent' : ''}">${esc(b.text)}</span>`).join('')}</div>` : ''}
         ${countdown ? `<div class="next-ep-pill"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg><span>${esc(countdown)}</span></div>` : ''}
 
         <div class="tracker-box" id="tracker-box">
@@ -934,7 +945,11 @@ export function renderModalFull(d) {
             </button>
 
             <div class="ep-stepper" id="m-ep-wrap" title="${isRead ? 'Сколько глав вы уже прочитали' : 'Сколько серий вы уже посмотрели'}" ${showEpControls ? '' : 'hidden'}>
-              <span>${isRead ? 'Главы:' : 'Серии:'}</span>
+              <button type="button" class="ep-list-trigger" id="m-ep-list-btn" aria-expanded="false" aria-controls="m-ep-reviews-panel" title="${isRead ? 'Оценить и прокомментировать главы' : 'Оценить и прокомментировать серии'}">
+                <span>${isRead ? 'Главы' : 'Серии'}</span>
+                <span class="ep-list-rev-count" id="m-ep-rev-count"${epRevStats.count ? '' : ' hidden'}>${epRevStats.count}</span>
+                <span class="ep-list-chev" aria-hidden="true">▾</span>
+              </button>
               <button type="button" class="mini-btn" id="m-ep-dec" aria-label="${isRead ? 'Минус глава' : 'Минус серия'}">−</button>
               <input type="text" inputmode="numeric" pattern="[0-9]*" id="m-ep-input" value="${esc(watchedEp)}" aria-label="${isRead ? 'Сколько глав вы уже прочитали' : 'Сколько серий вы уже посмотрели'}">
               <span id="m-ep-limit">${progressLimit(d) === null ? '' : `/ ${progressLimit(d)}`}</span>
@@ -951,6 +966,7 @@ export function renderModalFull(d) {
           <div class="tracker-hint" id="m-tracker-hint" ${showEpControls ? '' : 'hidden'}>
             ${isRead ? '«Главы» — ваш личный счётчик: сколько глав вы уже прочитали.' : '«Серии» — ваш личный счётчик: сколько серий этого аниме вы уже посмотрели.'}
           </div>
+          <div class="ep-reviews-panel" id="m-ep-reviews-panel" hidden></div>
           <div class="tracker-personal" id="m-personal-wrap">
             <div class="personal-date-row" id="m-date-wrap">
               <label class="personal-lbl" for="m-watch-date">${isRead ? 'Дата прочтения:' : 'Дата просмотра:'}</label>
@@ -1030,5 +1046,96 @@ export function renderModalFull(d) {
         </div>
         <input type="search" class="tl-char-input title-char-filter" id="title-character-filter" placeholder="Найти персонажа в этом тайтле" aria-label="Найти персонажа в этом тайтле"><ul class="chars-grid" id="chars-grid">${visibleChars.map(charCardHTML).join('')}</ul>
       </section>` : ''}
+  `;
+}
+
+const EP_REV_CHUNK = 25;
+
+export function renderEpisodeReviewsHTML(item, opts = {}) {
+  const isRead = isReadMedia(item);
+  const unitCap = isRead ? 'Глава' : 'Серия';
+  const unitsGen = isRead ? 'глав' : 'серий';
+  const entry = getListEntry(item?.key);
+  const watchedEp = Math.max(0, Number(entry?.watchedEp ?? item?.watchedEp) || 0);
+  const knownEp = Math.max(Number(item?.episodes) || 0, Number(item?.episodesAired) || 0);
+  const stats = getEpisodeReviewStats(item?.key);
+  const reviews = getEpisodeReviews(item?.key);
+  const jumpEp = Math.max(0, Math.min(20000, Math.floor(Number(opts.jumpEp) || 0)));
+  const rawTotal = (knownEp > 0 || watchedEp > 0 || stats.maxEp > 0 || jumpEp > 0)
+    ? Math.max(knownEp, watchedEp, stats.maxEp, jumpEp)
+    : 12;
+  const totalCount = Math.max(1, Math.min(20000, rawTotal));
+  const filter = opts.filter === 'rated' ? 'rated' : 'all';
+
+  let epNumbers = [];
+  let pageCount = 1;
+  let page = 0;
+  if (filter === 'rated') {
+    epNumbers = Object.keys(reviews)
+      .map(n => Number(n))
+      .filter(n => Number.isFinite(n) && n >= 1)
+      .sort((a, b) => a - b);
+  } else {
+    pageCount = Math.max(1, Math.ceil(totalCount / EP_REV_CHUNK));
+    page = Math.max(0, Math.min(pageCount - 1, Math.floor(Number(opts.page) || 0)));
+    const start = page * EP_REV_CHUNK + 1;
+    const end = Math.min(totalCount, start + EP_REV_CHUNK - 1);
+    for (let ep = start; ep <= end; ep++) epNumbers.push(ep);
+  }
+
+  const pageButtons = filter === 'all' && pageCount > 1
+    ? `<div class="ep-rev-pages" role="tablist" aria-label="Диапазон ${unitsGen}">
+        ${Array.from({ length: pageCount }, (_, p) => {
+          const s = p * EP_REV_CHUNK + 1;
+          const e = Math.min(totalCount, s + EP_REV_CHUNK - 1);
+          return `<button type="button" class="ep-rev-page-btn${p === page ? ' is-active' : ''}" data-ep-rev-page="${p}" role="tab" aria-selected="${p === page}">${s}–${e}</button>`;
+        }).join('')}
+      </div>`
+    : '';
+
+  const rowsHtml = epNumbers.length
+    ? epNumbers.map(ep => {
+        const rec = reviews[String(ep)] || null;
+        const sc = rec?.score || 0;
+        const note = rec?.note || '';
+        const scoreOptions = Array.from({ length: 10 }, (_, i) => 10 - i)
+          .map(n => `<option value="${n}"${sc === n ? ' selected' : ''}>${n}</option>`).join('');
+        return `
+          <div class="ep-rev-row${rec ? ' is-reviewed' : ''}${ep === watchedEp ? ' is-current' : ''}" data-ep-rev-row="${ep}">
+            <div class="ep-rev-num">
+              <span>${unitCap} ${ep}</span>
+              ${ep === watchedEp ? `<span class="ep-rev-cur-dot" title="Текущий прогресс"></span>` : ''}
+            </div>
+            <div class="select-wrap ep-rev-score-wrap">
+              <select class="ep-rev-score" data-ep-rev-score="${ep}" aria-label="Оценка для ${isRead ? 'главы' : 'серии'} ${ep}">
+                <option value="0">Оценка</option>
+                ${scoreOptions}
+              </select>
+            </div>
+            <textarea class="ep-rev-note" rows="1" maxlength="500" data-ep-rev-note="${ep}" placeholder="Комментарий или заметка…">${esc(note)}</textarea>
+          </div>`;
+      }).join('')
+    : `<div class="ep-rev-empty">Пока нет оценок или комментариев. Выберите «Все», чтобы оценить нужную ${isRead ? 'главу' : 'серию'}.</div>`;
+
+  return `
+    <div class="ep-rev-head">
+      <div class="ep-rev-summary" data-ep-rev-summary="1">
+        <span class="ep-rev-stat">Оценено: <strong data-ep-rev-rated>${stats.ratedCount}</strong></span>
+        <span class="ep-rev-stat">Средняя: <strong data-ep-rev-avg>${stats.avgScore ? `★ ${stats.avgScore}` : '—'}</strong></span>
+        <span class="ep-rev-stat">Записей: <strong data-ep-rev-total>${stats.count}</strong></span>
+      </div>
+      <div class="ep-rev-controls">
+        <div class="ep-rev-filter-group" role="group" aria-label="Фильтр записей">
+          <button type="button" class="ep-rev-filter-btn${filter === 'all' ? ' is-active' : ''}" data-ep-rev-filter="all">Все (${totalCount})</button>
+          <button type="button" class="ep-rev-filter-btn${filter === 'rated' ? ' is-active' : ''}" data-ep-rev-filter="rated">С оценкой / отзывом (${stats.count})</button>
+        </div>
+        <div class="ep-rev-jump">
+          <input type="text" inputmode="numeric" pattern="[0-9]*" class="ep-rev-jump-input" placeholder="№" aria-label="Номер ${isRead ? 'главы' : 'серии'}">
+          <button type="button" class="mini-pill-btn ep-rev-jump-btn">Перейти</button>
+        </div>
+      </div>
+    </div>
+    ${pageButtons}
+    <div class="ep-rev-list">${rowsHtml}</div>
   `;
 }

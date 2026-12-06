@@ -21,16 +21,16 @@
   <link rel="dns-prefetch" href="https://shikimori.one">
   <link rel="dns-prefetch" href="https://desu.shikimori.io">
   <link rel="dns-prefetch" href="https://www.gstatic.com">
-  <link rel="modulepreload" href="js/app.js?v=112">
-  <link rel="modulepreload" href="js/constants.js?v=112">
-  <link rel="modulepreload" href="js/utils.js?v=112">
-  <link rel="modulepreload" href="js/storage.js?v=112">
-  <link rel="modulepreload" href="js/api.js?v=112">
-  <link rel="modulepreload" href="js/ui.js?v=112">
-  <link rel="modulepreload" href="js/auth.js?v=112">
+  <link rel="modulepreload" href="js/app.js?v=113">
+  <link rel="modulepreload" href="js/constants.js?v=113">
+  <link rel="modulepreload" href="js/utils.js?v=113">
+  <link rel="modulepreload" href="js/storage.js?v=113">
+  <link rel="modulepreload" href="js/api.js?v=113">
+  <link rel="modulepreload" href="js/ui.js?v=113">
+  <link rel="modulepreload" href="js/auth.js?v=113">
   <script>try{var r=document.documentElement,t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')r.dataset.theme=t;var p=JSON.parse(localStorage.getItem('aninovinki_profile_v1')||'null');if(p){if(p.accent&&/^[a-z]{3,16}$/.test(p.accent)&&p.accent!=='indigo')r.dataset.accent=p.accent;if(p.density==='list'||p.density==='grid')r.dataset.density=p.density;}}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
-  <link rel="stylesheet" href="css/styles.css?v=112">
+  <link rel="stylesheet" href="css/styles.css?v=113">
   <noscript><style>body{opacity:1!important}</style></noscript>
 </head>
 <body>
@@ -1049,6 +1049,23 @@
   </div>
 </div>
 
+<!-- Модальное окно оценок и комментариев к сериям / главам -->
+<div class="modal util-modal ep-reviews-modal" id="ep-reviews-modal" hidden>
+  <div class="ep-reviews-sheet" role="dialog" aria-modal="true" aria-labelledby="ep-rev-modal-title">
+    <div class="ep-rev-modal-head">
+      <div class="ep-rev-modal-title-wrap">
+        <span class="ep-rev-modal-kind" id="ep-rev-modal-kind">Серии</span>
+        <h3 id="ep-rev-modal-title">Оценки и комментарии</h3>
+      </div>
+      <div class="ep-rev-modal-actions">
+        <button type="button" class="btn-secondary ep-rev-open-title" id="ep-rev-open-title">О тайтле</button>
+        <button class="circle-btn title-copy-close" id="ep-rev-close" type="button" aria-label="Закрыть">×</button>
+      </div>
+    </div>
+    <div class="ep-rev-modal-body" id="ep-rev-modal-body"></div>
+  </div>
+</div>
+
 <!-- Окно подтверждения важных действий (удаление из списка / 3-этапный сброс профиля) -->
 <div class="modal util-modal confirm-modal" id="confirm-modal" hidden>
   <div class="confirm-sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc">
@@ -1068,6 +1085,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=112"></script>
+<script type="module" src="js/app.js?v=113"></script>
 </body>
 </html>
