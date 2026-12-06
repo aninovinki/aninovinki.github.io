@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=116';
+} from './constants.js?v=117';
 import {
   esc, scoreClass, safeImageUrl, safeCssUrl, normalizeUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU, progressLimit, progressLimitLabel,
-} from './utils.js?v=116';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey, getCustomLists, getEpisodeReviews, getEpisodeReviewStats } from './storage.js?v=116';
+} from './utils.js?v=117';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey, getCustomLists, getEpisodeReviews, getEpisodeReviewStats } from './storage.js?v=117';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
@@ -198,11 +198,15 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
     </div>` : '';
 
   const isFav = Boolean(entry?.favorite);
-  const quickClass = st ? `st-${esc(st)}` : (isFav ? 'st-favorite' : '');
-  const quickText = st ? stLabelShort : (isFav ? 'Любимое' : '+ В список');
+  const customNames = !st && !isFav
+    ? getCustomLists().filter(cl => cl.items.includes(item.key)).map(cl => cl.name)
+    : [];
+  const quickClass = st ? `st-${esc(st)}` : (isFav ? 'st-favorite' : (customNames.length ? 'st-custom' : ''));
+  const customShort = customNames.length > 1 ? `${customNames[0]} +${customNames.length - 1}` : (customNames[0] || '');
+  const quickText = st ? stLabelShort : (isFav ? 'Любимое' : (customShort || '+ В список'));
   const quickTitle = st
     ? `В списке: ${stLabelFull}${isFav ? ' · Любимое' : ''} (нажмите, чтобы изменить)`
-    : (isFav ? 'В списке: Любимое (нажмите, чтобы изменить)' : 'Выбрать статус и добавить в список');
+    : (isFav ? 'В списке: Любимое (нажмите, чтобы изменить)' : (customNames.length ? `Категория: ${customNames.join(', ')} (нажмите, чтобы изменить)` : 'Выбрать статус и добавить в список'));
   return `<li>
     <article class="card" data-card-key="${esc(item.key)}">
       <button class="list-quick-btn ${quickClass} ${isFav ? 'is-fav' : ''}" type="button"
@@ -675,7 +679,7 @@ export function renderAuthModalHTML(authState, tab = 'login', stats = {}, profil
                       </span>
                       <span class="pmc-info">
                         <span class="pmc-title">${esc(it.titleRu || it.title)}</span>
-                        <span class="pmc-meta">${activeMedia === 'all' ? `${esc(secTag)} · ` : ''}${it.listStatus ? esc(getStatusLabel(it.listStatus, isRead)) : (it.favorite ? 'Любимое' : '')}${it.watchedEp ? ` · ${esc(it.watchedEp)} ${isRead ? 'гл.' : 'эп.'}` : ''}${it.userScore ? ` · ★ ${esc(it.userScore)}` : ''}</span>
+                        <span class="pmc-meta">${activeMedia === 'all' ? `${esc(secTag)} · ` : ''}${it.listStatus ? esc(getStatusLabel(it.listStatus, isRead)) : (it.favorite ? 'Любимое' : 'В категории')}${it.watchedEp ? ` · ${esc(it.watchedEp)} ${isRead ? 'гл.' : 'эп.'}` : ''}${it.userScore ? ` · ★ ${esc(it.userScore)}` : ''}</span>
                       </span>
                     </button>`;
                   }).join('')}
@@ -911,7 +915,7 @@ export function renderModalFull(d) {
               <button type="button" class="status-trigger ${listStatus ? `st-${esc(listStatus)}` : ''}" id="m-list-status" aria-haspopup="listbox" aria-expanded="false" aria-controls="m-list-menu">
                 <span class="status-trigger-main">
                   <span class="status-dot ${listStatus ? `st-${esc(listStatus)}` : ''}" aria-hidden="true"></span>
-                  <span class="status-trigger-label" id="m-list-status-label">${listStatus ? esc(getStatusLabel(listStatus, isRead, false)) : (isFav ? '+ Выбрать статус' : '+ Добавить в список')}</span>
+                  <span class="status-trigger-label" id="m-list-status-label">${listStatus ? esc(getStatusLabel(listStatus, isRead, false)) : (inList ? '+ Выбрать статус' : '+ Добавить в список')}</span>
                 </span>
                 <svg class="status-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="m6 9 6 6 6-6"></path>

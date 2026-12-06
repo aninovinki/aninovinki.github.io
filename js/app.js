@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=116';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl, tierTextColor } from './utils.js?v=116';
+} from './constants.js?v=117';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl, tierTextColor } from './utils.js?v=117';
 import {
   userList, exportListJSON, importListFile, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -15,28 +15,28 @@ import {
   TIER_IDS, getTierList, saveTierList, setTierPlacement, resetTierList, clearAllTierItems, toggleCharForTier, addCharsBatchForTier,
   addCustomTier, removeCustomTier, moveTierRow, createNewTierList, switchTierList, deleteCustomTierList,
   changeTierTitle, toggleTierListPoolItem, isCharSavedForTier, tierCharacterSection, tierCharacterKey,
-  getCustomLists, getCustomListById, createCustomList, deleteCustomList, toggleTitleInCustomList,
+  getCustomLists, getCustomListById, getTitleCustomLists, createCustomList, deleteCustomList, toggleTitleInCustomList,
   getWheelItems, saveWheelItems, getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
   getEpisodeReviewStats, setEpisodeReview,
-} from './storage.js?v=116';
+} from './storage.js?v=117';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   alternativeChapterTotal, fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources, findExactCatalogTitle,
-} from './api.js?v=116';
+} from './api.js?v=117';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull, renderEpisodeReviewsHTML,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderTransferMenu, renderAvatarInner, readingChapterBadge, animeEpisodeLabel, rememberChapterCount, notificationButton,
-} from './ui.js?v=116';
+} from './ui.js?v=117';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=116';
-import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=116';
-import { openAccountDeletion } from './account-delete.js?v=116';
+} from './auth.js?v=117';
+import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=117';
+import { openAccountDeletion } from './account-delete.js?v=117';
 
 // --- Состояние приложения ---
 const state = {
@@ -2109,11 +2109,15 @@ function refreshCardStatusUI(key, { inPlaceOnly = false } = {}) {
   const isRead = isReadMedia(mt);
   const stShort = st ? getStatusLabel(st, isRead, true) : '';
   const stFull = st ? getStatusLabel(st, isRead, false) : '';
-  const quickClass = st ? `st-${st}` : (isFav ? 'st-favorite' : '');
-  const quickText = st ? stShort : (isFav ? 'Любимое' : '+ В список');
+  const customNames = !st && !isFav
+    ? getCustomLists().filter(cl => cl.items.includes(key)).map(cl => cl.name)
+    : [];
+  const quickClass = st ? `st-${st}` : (isFav ? 'st-favorite' : (customNames.length ? 'st-custom' : ''));
+  const customShort = customNames.length > 1 ? `${customNames[0]} +${customNames.length - 1}` : (customNames[0] || '');
+  const quickText = st ? stShort : (isFav ? 'Любимое' : (customShort || '+ В список'));
   const quickTitle = st
     ? `В списке: ${stFull}${isFav ? ' · Любимое' : ''}`
-    : (isFav ? 'В списке: Любимое (нажмите, чтобы изменить)' : 'Выбрать статус и добавить в список');
+    : (isFav ? 'В списке: Любимое (нажмите, чтобы изменить)' : (customNames.length ? `Категория: ${customNames.join(', ')} (нажмите, чтобы изменить)` : 'Выбрать статус и добавить в список'));
   document.querySelectorAll(`[data-quick-list="${CSS.escape(key)}"]`).forEach(btn => {
     btn.className = `list-quick-btn ${quickClass} ${isFav ? 'is-fav' : ''}`;
     btn.innerHTML = `${isFav ? FAV_HEART_SVG : ''}<span>${esc(quickText)}</span>`;
@@ -4081,7 +4085,7 @@ function openQuickStatusPop(btn, key) {
       <span class="status-dot st-${esc(s.id)}" aria-hidden="true"></span>
       <span class="status-opt-label">${esc(isRead ? s.readLabel : s.label)}</span>
       <span class="status-opt-check" aria-hidden="true">✓</span>
-    </button>`).join('') + customPopHtml + ((curSt || curFav)
+    </button>`).join('') + customPopHtml + ((curSt || curFav || customLists.some(cl => cl.items.includes(key)))
     ? '<button type="button" class="status-opt status-opt-clear" role="option" aria-selected="false" data-qpop-val=""><span class="status-opt-label">Убрать из списка</span></button>'
     : '');
 
@@ -4139,10 +4143,25 @@ $quickStatusPop?.addEventListener('click', e => {
   const isRead = isReadMedia(item.mediaType || state.media);
   if (val === '') {
     askConfirmRemove(item.title, () => {
-      setListEntry(item, { listStatus: '' });
+      setListEntry(item, { remove: true });
       refreshCardStatusUI(key);
       showToast(`«${item.title}» убрано из списков`);
     });
+    return;
+  }
+  const existing = getListEntry(key);
+  if (existing?.listStatus === val) {
+    if (existing.favorite || getTitleCustomLists(key).length > 0) {
+      setListEntry(item, { listStatus: '', keepEntry: true });
+      refreshCardStatusUI(key);
+      showToast(`Убрано из «${getStatusLabel(val, isRead)}»`);
+    } else {
+      askConfirmRemove(item.title, () => {
+        setListEntry(item, { remove: true });
+        refreshCardStatusUI(key);
+        showToast(`«${item.title}» убрано из списков`);
+      });
+    }
     return;
   }
   const next = setListEntry(item, { listStatus: val });
@@ -4650,7 +4669,7 @@ function wireModalTracker(detail, trackerItem = detail) {
     $statusBtn.className = `status-trigger ${st ? `st-${st}` : ''}`;
     const dot = $statusBtn.querySelector('.status-dot');
     if (dot) dot.className = `status-dot ${st ? `st-${st}` : ''}`;
-    if ($statusLabel) $statusLabel.textContent = st ? getStatusLabel(st, isRead, false) : (entry?.favorite ? '+ Выбрать статус' : '+ Добавить в список');
+    if ($statusLabel) $statusLabel.textContent = st ? getStatusLabel(st, isRead, false) : (inList ? '+ Выбрать статус' : '+ Добавить в список');
     if ($favBtn) {
       const isFav = Boolean(entry?.favorite);
       $favBtn.classList.toggle('is-fav', isFav);
@@ -4810,10 +4829,25 @@ function wireModalTracker(detail, trackerItem = detail) {
     setMenuOpen(false);
     if (val === '') {
       askConfirmRemove(detail.title, () => {
-        setListEntry(trackerItem, { listStatus: '' });
+        setListEntry(trackerItem, { remove: true });
         syncTrackerUI(null, false);
         showToast('Убрано из списков');
       });
+      return;
+    }
+    const cur = getListEntry(detail.key);
+    if (cur?.listStatus === val) {
+      if (cur.favorite || getTitleCustomLists(detail.key).length > 0) {
+        const next = setListEntry(trackerItem, { listStatus: '', keepEntry: true });
+        syncTrackerUI(next, false);
+        showToast(`Убрано из «${getStatusLabel(val, isRead)}»`);
+      } else {
+        askConfirmRemove(detail.title, () => {
+          setListEntry(trackerItem, { remove: true });
+          syncTrackerUI(null, false);
+          showToast('Убрано из списков');
+        });
+      }
       return;
     }
     const next = setListEntry(trackerItem, { listStatus: val });

@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=116';
-import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=116';
+import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=117';
+import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=117';
 
 const LIB_GENERIC_FORMATS = new Set(['AnimeLib', 'MangaLib', 'RanobeLib', '']);
 
@@ -246,9 +246,11 @@ export function getListEntry(key) {
   return userList[key] || null;
 }
 
-export function setListEntry(item, patch, save = true) {
+export function setListEntry(item, patch = {}, save = true) {
   const key = item.key;
   const now = Date.now();
+  const { keepEntry = false, remove = false, ...cleanPatch } = patch || {};
+  const customCount = getTitleCustomLists(key).length;
   const prev = userList[key] || {
     key: item.key,
     mediaType: item.mediaType || 'anime',
@@ -274,7 +276,7 @@ export function setListEntry(item, patch, save = true) {
     duration: item.duration || null,
     seasonRu: item.seasonRu || '',
     genres: item.genres || [],
-    listStatus: patch.favorite === true && patch.listStatus === undefined ? '' : 'planned',
+    listStatus: keepEntry || (cleanPatch.favorite === true && cleanPatch.listStatus === undefined) ? '' : 'planned',
     favorite: false,
     watchedEp: 0,
     userScore: 0,
@@ -285,9 +287,9 @@ export function setListEntry(item, patch, save = true) {
     addedAt: now,
   };
 
-  const shouldRemove = patch.remove === true
-    || (patch.listStatus === '' && patch.favorite !== true)
-    || (patch.favorite === false && !prev.listStatus && !patch.listStatus);
+  const shouldRemove = remove === true
+    || (cleanPatch.listStatus === '' && !keepEntry && cleanPatch.favorite !== true)
+    || (cleanPatch.favorite === false && !prev.listStatus && !cleanPatch.listStatus && customCount === 0);
   if (shouldRemove) {
     const store = readTierStore();
     const removed = userList[key] || item;
@@ -338,8 +340,8 @@ export function setListEntry(item, patch, save = true) {
     volumes: item.volumes ?? prev.volumes,
     nextEpisodeAt: item.nextEpisodeAt ?? prev.nextEpisodeAt ?? null,
     notifyEp: prev.notifyEp !== false,
-    ...patch,
-    favorite: patch.favorite !== undefined ? Boolean(patch.favorite) : Boolean(prev.favorite),
+    ...cleanPatch,
+    favorite: cleanPatch.favorite !== undefined ? Boolean(cleanPatch.favorite) : Boolean(prev.favorite),
     addedAt: prev.addedAt || now,
     updatedAt: now,
   };
@@ -347,7 +349,7 @@ export function setListEntry(item, patch, save = true) {
   if (isSaekanoPilot(item)) Object.assign(next, { episodes: 1, episodesAired: 1, status: 'released' });
 
   // Если выбрали «Просмотрено» и известно число эпизодов — выставим прогресс
-  if (patch.listStatus === 'completed' && patch.watchedEp === undefined && next.episodes && progressLimit(next) === next.episodes) {
+  if (cleanPatch.listStatus === 'completed' && cleanPatch.watchedEp === undefined && next.episodes && progressLimit(next) === next.episodes) {
     next.watchedEp = next.episodes;
   }
   next.watchedEp = progressCount(next.watchedEp);
@@ -502,7 +504,7 @@ export async function importListFile(file) {
   for (const [k, raw] of Object.entries(items)) {
     if (!isSafeKey(k)) continue;
     if (!raw || typeof raw !== 'object' || !raw.id || !raw.title) continue;
-    const status = (raw.listStatus === '' && raw.favorite === true)
+    const status = raw.listStatus === ''
       ? ''
       : (typeof raw.listStatus === 'string' && Object.hasOwn(LIST_STATUS_MAP, raw.listStatus) ? raw.listStatus : 'planned');
     const key = raw.key || k;
@@ -1377,10 +1379,14 @@ export function toggleTitleInCustomList(listId, itemOrKey) {
     list.items = list.items.filter(k => k !== key);
     list.updatedAt = Date.now();
     saveCustomLists(lists);
+    if (userList[key] && !userList[key].listStatus && !userList[key].favorite && getTitleCustomLists(key).length === 0) {
+      setListEntry(userList[key], { remove: true }, false);
+      writeJSON(LIST_KEY, userList);
+    }
     return { added: false, list };
   }
   if (!userList[key] && itemOrKey && typeof itemOrKey === 'object') {
-    setListEntry(itemOrKey, { listStatus: 'planned' }, false);
+    setListEntry(itemOrKey, { listStatus: '', keepEntry: true }, false);
     writeJSON(LIST_KEY, userList);
   }
   list.items = [...list.items, key];
