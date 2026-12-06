@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=114';
+} from './constants.js?v=115';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU, progressLimit, progressLimitLabel,
-} from './utils.js?v=114';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey, getCustomLists, getEpisodeReviews, getEpisodeReviewStats } from './storage.js?v=114';
+} from './utils.js?v=115';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey, getCustomLists, getEpisodeReviews, getEpisodeReviewStats } from './storage.js?v=115';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
@@ -161,22 +161,21 @@ export function cardHTML(item, showListControls = false, activeSource = 'shiki',
           </div>
           ${notifySlot}
         </div>`
-      : (() => {
-          const epStats = getEpisodeReviewStats(entry.key);
-          const epRevBadge = epStats.count
-            ? `<span class="prog-ep-rev-badge" title="${epStats.avgScore ? `Средняя оценка: ${epStats.avgScore} (${epStats.count} зап.)` : `Записей: ${epStats.count}`}">${epStats.avgScore ? `★ ${epStats.avgScore}` : epStats.count}</span>`
-            : `<span class="prog-ep-rev-badge" hidden></span>`;
-          return `<div class="card-progress">
+      : `<div class="card-progress">
           <div class="prog-info prog-info-editable">
             <button type="button" class="prog-ep prog-ep-btn" data-open-ep-reviews="${esc(entry.key)}" title="${isRead ? 'Оценить и прокомментировать главы' : 'Оценить и прокомментировать серии'}">
               <span>${isRead ? 'Главы' : 'Серии'}<span class="prog-total"> · ${progressLimitLabel(entry)}</span></span>
-              ${epRevBadge}
+              ${(() => {
+                const epStats = getEpisodeReviewStats(entry.key);
+                return epStats.count
+                  ? `<span class="prog-ep-rev-badge" title="${epStats.avgScore ? `Средняя оценка: ${epStats.avgScore} (${epStats.count} зап.)` : `Записей: ${epStats.count}`}">${epStats.avgScore ? `★ ${epStats.avgScore}` : epStats.count}</span>`
+                  : `<span class="prog-ep-rev-badge" hidden></span>`;
+              })()}
               <span class="prog-ep-chev" aria-hidden="true">▾</span>
             </button>
             ${entry.userScore ? `<span class="prog-rate">Оценка: ★ ${esc(entry.userScore)}</span>` : ''}
           </div>
-          <div class="prog-controls-row">`;
-        })()
+          <div class="prog-controls-row">
             <div class="prog-btns" role="group" aria-label="${isRead ? 'Прогресс чтения' : 'Прогресс просмотра'}">
               <button class="prog-step" type="button" data-ep-delta="-1" data-key="${esc(item.key)}" aria-label="${isRead ? 'Убавить одну главу' : 'Убавить одну серию'}"${watched === 0 ? ' disabled' : ''}>−</button>
               <input class="prog-value" type="text" inputmode="numeric" maxlength="15" autocomplete="off" data-ep-value="${esc(item.key)}" value="${watched}" aria-label="${isRead ? 'Сколько глав прочитано' : 'Сколько серий просмотрено'}" title="Нажмите, чтобы ввести число">
