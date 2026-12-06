@@ -1,5 +1,5 @@
-import { deleteOwnAccount, getAccountDeleteProviders, verifyAccountForDeletion } from './auth.js?v=111';
-import { exportListJSON } from './storage.js?v=111';
+import { deleteOwnAccount, getAccountDeleteProviders, verifyAccountForDeletion } from './auth.js?v=112';
+import { exportListJSON } from './storage.js?v=112';
 
 const dialog = document.getElementById('delete-account-dialog');
 const byId = id => document.getElementById(`delete-account-${id}`);

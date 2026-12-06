@@ -1,4 +1,4 @@
-import { PLACEHOLDER_SVG, RU_SEASON } from './constants.js?v=111';
+import { PLACEHOLDER_SVG, RU_SEASON } from './constants.js?v=112';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

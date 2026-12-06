@@ -1,8 +1,8 @@
 import {
   GENRES, MANGA_GENRES, VIEWS, getViewsForMedia, MEDIA_SECTIONS, isReadMedia,
   LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, buildSeasonOptions, PLACEHOLDER_SVG,
-} from './constants.js?v=111';
-import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl, tierTextColor } from './utils.js?v=111';
+} from './constants.js?v=112';
+import { canTrackEpisodes, episodeNotificationLabel, esc, formatCountdown, fuzzyTitleScore, isSaekanoPilot, makeManualListCard, parseLibTitleUrl, posterSources, progressLimit, progressLimitLabel, safeImageUrl, tierTextColor } from './utils.js?v=112';
 import {
   userList, exportListJSON, importListFile, getListEntry, setListEntry, setListProgress, persistList, resetLocalAccountData,
   getUserNote, setUserNote, getUserDate, setUserDate,
@@ -17,25 +17,25 @@ import {
   changeTierTitle, toggleTierListPoolItem, isCharSavedForTier, tierCharacterSection, tierCharacterKey,
   getCustomLists, getCustomListById, createCustomList, deleteCustomList, toggleTitleInCustomList,
   getWheelItems, saveWheelItems, getWheelHistory, addWheelHistory, removeWheelHistoryItem, clearWheelHistory,
-} from './storage.js?v=111';
+} from './storage.js?v=112';
 import {
   cardIndex, fetchCatalogPage, fetchSchedule, fetchRandomAnime, fetchAnimeDetail,
   alternativeChapterTotal, fetchCharacterDetail, searchCharactersShiki, hydrateShikiTitlesByIds, fetchShikimoriUserList, fetchHdBannerByMalId,
   prefetchOtherSources, findExactCatalogTitle,
-} from './api.js?v=111';
+} from './api.js?v=112';
 import {
   renderSkeletons, cardHTML, renderScheduleHTML, renderModalSkeleton, renderModalFull,
   charCardHTML, sideCharCardHTML, renderCharacterSkeleton, renderCharacterFull,
   renderAuthModalHTML, renderTransferMenu, renderAvatarInner, readingChapterBadge, animeEpisodeLabel, rememberChapterCount, notificationButton,
-} from './ui.js?v=111';
+} from './ui.js?v=112';
 import {
   initAuth, getAuthState, onAuthStatusChange, onCloudListSynced,
   loginWithEmail, registerWithEmail, loginWithGoogle, logoutAccount, forceSyncNow,
   submitFeedbackMessage,
   isAdminUser, fetchAdminFeedback, updateAdminFeedbackStatus, deleteAdminFeedback, fetchAdminUsers,
-} from './auth.js?v=111';
-import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=111';
-import { openAccountDeletion } from './account-delete.js?v=111';
+} from './auth.js?v=112';
+import { fetchLibTitleInfo, fetchLibUserLists, fetchLibChapterCount, findLibReadingTitle } from './lib-import.js?v=112';
+import { openAccountDeletion } from './account-delete.js?v=112';
 
 // --- Состояние приложения ---
 const state = {
@@ -92,6 +92,9 @@ const $schedule = document.getElementById('schedule-wrap');
 const $head = document.getElementById('head');
 const $headSub = document.getElementById('head-sub');
 const $viewSwitcher = document.getElementById('view-switcher');
+const $sizeSwitcher = document.getElementById('size-switcher');
+const $mylistTierlistBtn = document.getElementById('mylist-tierlist-btn');
+const $mylistTierlistCnt = document.getElementById('mylist-tierlist-cnt');
 const $filtersControls = document.getElementById('filters-controls');
 const $filterToggle = document.getElementById('filter-toggle');
 const $filterCount = document.getElementById('filter-count');
@@ -292,9 +295,23 @@ function applyDensity(density) {
     btn.setAttribute('aria-pressed', String(active));
   });
 }
+function applyCardSize(size) {
+  const val = (size === 'sm' || size === 'lg') ? size : 'md';
+  if (val === 'md') {
+    delete document.documentElement.dataset.cardSize;
+  } else {
+    document.documentElement.dataset.cardSize = val;
+  }
+  $sizeSwitcher?.querySelectorAll('.size-btn').forEach(btn => {
+    const active = btn.dataset.cardSize === val;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+}
 applyTheme(getSavedTheme());
 applyAccent(userProfile.accent);
 applyDensity(userProfile.density);
+applyCardSize(userProfile.cardSize);
 
 $viewSwitcher?.addEventListener('click', e => {
   const btn = e.target.closest('[data-layout]');
@@ -302,6 +319,13 @@ $viewSwitcher?.addEventListener('click', e => {
   const layout = btn.dataset.layout;
   setProfilePatch({ density: layout });
   applyDensity(layout);
+});
+$sizeSwitcher?.addEventListener('click', e => {
+  const btn = e.target.closest('[data-card-size]');
+  if (!btn) return;
+  const size = btn.dataset.cardSize;
+  setProfilePatch({ cardSize: size });
+  applyCardSize(size);
 });
 $themeToggle.addEventListener('click', () => switchThemeAnimated($themeToggle));
 
@@ -1037,11 +1061,13 @@ function renderListSubtabs() {
       </div>`;
   }).join('');
   const addCustomBtn = `<button class="subtab subtab-add-custom ${customListCreatorOpen ? 'is-open' : ''}" type="button" id="add-custom-list-btn" aria-expanded="${customListCreatorOpen}">+ Свой список</button>`;
-  const tierTabHtml = `
-    <button class="subtab" role="tab" type="button" data-subtab="tierlist" aria-selected="${state.listTab === 'tierlist'}">
-      Тир-лист <span class="cnt">${counts.tierlist || 0}</span>
-    </button>`;
-  $listSubtabs.innerHTML = baseHtml + customHtml + addCustomBtn + tierTabHtml;
+  $listSubtabs.innerHTML = baseHtml + customHtml + addCustomBtn;
+  if ($mylistTierlistBtn) {
+    const isTl = state.listTab === 'tierlist';
+    $mylistTierlistBtn.classList.toggle('is-active', isTl);
+    $mylistTierlistBtn.setAttribute('aria-pressed', String(isTl));
+  }
+  if ($mylistTierlistCnt) $mylistTierlistCnt.textContent = String(counts.tierlist || 0);
 }
 
 function updateHeading() {
@@ -1055,6 +1081,7 @@ function updateHeading() {
 
   $filtersControls.style.display = hideFilters ? 'none' : '';
   if ($viewSwitcher) $viewSwitcher.hidden = isSchedule || isTierList;
+  if ($sizeSwitcher) $sizeSwitcher.hidden = isSchedule || isTierList;
   if (hideFilters) setFiltersOpen(false);
   $mylistBar.hidden = !isMyList;
   if ($customListCreator && !isMyList) {
@@ -1434,6 +1461,7 @@ function renderMyList() {
   renderListSubtabs();
   if (state.listTab === 'tierlist') {
     if ($viewSwitcher) $viewSwitcher.hidden = true;
+    if ($sizeSwitcher) $sizeSwitcher.hidden = true;
     if ($customListCreator) $customListCreator.hidden = true;
     if ($customListToolbar) $customListToolbar.hidden = true;
     $mylistFilters.hidden = true;
@@ -1443,6 +1471,7 @@ function renderMyList() {
     return;
   }
   if ($viewSwitcher) $viewSwitcher.hidden = false;
+  if ($sizeSwitcher) $sizeSwitcher.hidden = false;
   if ($grid) $grid.hidden = false;
   if ($tierlistWrap) $tierlistWrap.hidden = true;
   if ($customListCreator) $customListCreator.hidden = !customListCreatorOpen;
@@ -2134,6 +2163,14 @@ $listSubtabs.addEventListener('click', e => {
   renderMyList();
 });
 
+$mylistTierlistBtn?.addEventListener('click', () => {
+  customListPickerOpen = false;
+  customListPickerQuery = '';
+  state.listTab = 'tierlist';
+  syncHash();
+  renderMyList();
+});
+
 $customListCreator?.addEventListener('submit', e => {
   e.preventDefault();
   const res = createCustomList($customListName?.value || '');
@@ -2715,6 +2752,7 @@ function saveSessionHint(st) {
 function updateAuthUI() {
   applyAccent(userProfile.accent);
   applyDensity(userProfile.density);
+  applyCardSize(userProfile.cardSize);
   const u = authState.user;
   if (u) {
     const label = userProfile.nickname || u.displayName || 'Профиль';
@@ -3982,11 +4020,12 @@ function openQuickStatusPop(btn, key) {
 
   const customLists = getCustomLists();
   const customPopHtml = customLists.length
-    ? `<div class="qpop-sep" aria-hidden="true"></div><div class="qpop-sec-lbl">Мои списки</div>`
+    ? `<div class="qpop-sep" aria-hidden="true"></div><div class="qpop-sec-lbl">Мои категории</div>`
       + customLists.map(cl => {
         const active = cl.items.includes(key);
         return `
-        <button type="button" class="status-opt ${active ? 'is-selected' : ''}" role="option" aria-selected="${active}" data-qpop-custom="${esc(cl.id)}">
+        <button type="button" class="status-opt status-opt-custom ${active ? 'is-selected' : ''}" role="option" aria-selected="${active}" data-qpop-custom="${esc(cl.id)}">
+          <span class="status-dot st-custom" aria-hidden="true"></span>
           <span class="status-opt-label">${esc(cl.name)}</span>
           <span class="status-opt-check" aria-hidden="true">✓</span>
         </button>`;
@@ -4089,7 +4128,7 @@ $grid.addEventListener('click', e => {
   if (notifyBtn) {
     const key = notifyBtn.dataset.cardNotify;
     const entry = getListEntry(key);
-    if (!canTrackEpisodes(entry)) return;
+    if (!entry) return;
     const enabled = toggleEntryNotify(key);
     const host = notifyBtn.parentElement;
     if (host) host.innerHTML = notificationButton(entry, entry);
@@ -4265,26 +4304,39 @@ function swapOneSideSlot() {
 
   const nextChar = sidePool[sideNextIdx % sidePool.length];
   sideNextIdx = (sideNextIdx + 1) % sidePool.length;
+  if (!hasRealCharacterPhoto(nextChar)) return;
 
-  // Предзагружаем портрет до начала смены
+  // Предзагружаем портрет до начала смены и не показываем сломанные обложки
   const pre = new Image();
+  pre.onerror = () => {
+    sidePool = sidePool.filter(c => c.key !== nextChar.key && c.image !== nextChar.image);
+  };
+  pre.onload = () => {
+    const oldCard = slot.querySelector('.side-char-card');
+    if (oldCard) oldCard.classList.add('leaving');
+    setTimeout(() => {
+      if ($modal.hidden || !slot.isConnected) return;
+      slot.innerHTML = sideCharCardHTML(nextChar, 0);
+    }, 440);
+  };
   pre.src = nextChar.image;
+}
 
-  const oldCard = slot.querySelector('.side-char-card');
-  if (oldCard) oldCard.classList.add('leaving');
+const NO_CHAR_PHOTO_RE = /(?:^|\/)(?:missing(?:_[^/?#]*)?|default(?:_avatar)?|no[-_]?image|no[-_]?photo|placeholder|questionmark[^/?#]*|qm_\d+)\.(?:jpe?g|png|webp|gif|svg)(?:[?#]|$)/i;
 
-  setTimeout(() => {
-    if ($modal.hidden || !slot.isConnected) return;
-    slot.innerHTML = sideCharCardHTML(nextChar, 0);
-  }, 440);
+function hasRealCharacterPhoto(ch) {
+  const img = String(ch?.image || '').trim();
+  if (!img || img === PLACEHOLDER_SVG || img.startsWith('data:image/svg')) return false;
+  if (!/^https?:\/\//i.test(img)) return false;
+  return !NO_CHAR_PHOTO_RE.test(img);
 }
 
 function renderSideCharacters(characters = []) {
   stopSideRotation();
   sideHovered = false;
   sideTurn = 0;
-  // Берём главных + второстепенных (до 24 персонажей) для живой смены
-  sidePool = characters.slice(0, 24);
+  // Берём только персонажей с реальным фото (до 24) для живой смены по бокам
+  sidePool = (characters || []).filter(hasRealCharacterPhoto).slice(0, 24);
   if (!sidePool.length) {
     $sideLeft.innerHTML = '';
     $sideRight.innerHTML = '';
@@ -4530,7 +4582,7 @@ function wireModalTracker(detail, trackerItem = detail) {
     if ($dateClear) $dateClear.hidden = !savedD;
     if ($epNotifyBtn) {
       const on = entry?.notifyEp !== false;
-      $epNotifyBtn.hidden = !inList || ['completed', 'dropped'].includes(st);
+      $epNotifyBtn.hidden = !inList;
       $epNotifyBtn.classList.toggle('is-on', on);
       $epNotifyBtn.classList.toggle('is-muted', !on);
       $epNotifyBtn.setAttribute('aria-pressed', String(on));
@@ -4588,11 +4640,10 @@ function wireModalTracker(detail, trackerItem = detail) {
       $userNote.value = getUserNote(detail.key);
     }
     const customIds = new Set(getCustomLists().filter(cl => cl.items.includes(detail.key)).map(cl => cl.id));
-    document.querySelectorAll('[data-m-custom-list]').forEach(pill => {
-      const active = customIds.has(pill.dataset.mCustomList);
-      pill.classList.toggle('is-active', active);
-      pill.setAttribute('aria-pressed', String(active));
-      if (pill.lastElementChild) pill.lastElementChild.textContent = active ? '✓' : '+';
+    $statusMenu.querySelectorAll('[data-m-custom-list]').forEach(opt => {
+      const active = customIds.has(opt.dataset.mCustomList);
+      opt.classList.toggle('is-selected', active);
+      opt.setAttribute('aria-selected', String(active));
     });
     refreshCardStatusUI(detail.key, { inPlaceOnly });
   };
@@ -4638,25 +4689,23 @@ function wireModalTracker(detail, trackerItem = detail) {
     saveNoteNow();
   });
 
-  document.getElementById('m-custom-lists-row')?.addEventListener('click', e => {
-    const pill = e.target.closest('[data-m-custom-list]');
-    if (!pill) return;
-    const listId = pill.dataset.mCustomList;
-    const res = toggleTitleInCustomList(listId, trackerItem);
-    if (!res.list) return;
-    pill.classList.toggle('is-active', res.added);
-    pill.setAttribute('aria-pressed', String(res.added));
-    if (pill.lastElementChild) pill.lastElementChild.textContent = res.added ? '✓' : '+';
-    syncTrackerUI(getListEntry(detail.key), false);
-    showToast(res.added ? `Добавлено в «${res.list.name}»` : `Убрано из «${res.list.name}»`);
-  });
-
   $statusBtn.addEventListener('click', e => {
     e.stopPropagation();
     setMenuOpen($statusMenu.hidden);
   });
 
   $statusMenu.addEventListener('click', e => {
+    const customOpt = e.target.closest('[data-m-custom-list]');
+    if (customOpt) {
+      e.stopPropagation();
+      const listId = customOpt.dataset.mCustomList;
+      const res = toggleTitleInCustomList(listId, trackerItem);
+      if (res.list) {
+        syncTrackerUI(getListEntry(detail.key), false);
+        showToast(res.added ? `Добавлено в «${res.list.name}»` : `Убрано из «${res.list.name}»`);
+      }
+      return;
+    }
     const opt = e.target.closest('[data-status-val]');
     if (!opt) return;
     e.stopPropagation();
@@ -7649,6 +7698,13 @@ document.addEventListener('error', event => {
   const imported = key && (getListEntry(key) || cardIndex.get(key));
   if (imported?.source === 'lib' && !image.dataset.catalogCoverTried) loadCatalogCoverForLib(imported, image);
   delete image.dataset.imageFallback;
+  const sideSlot = image.closest('.side-slot');
+  if (sideSlot) {
+    const failedSrc = image.getAttribute('src') || '';
+    sidePool = sidePool.filter(c => c.image !== failedSrc);
+    sideSlot.remove();
+    return;
+  }
   if (fallback === 'poster') image.src = PLACEHOLDER_SVG;
   else image.style.visibility = 'hidden';
 }, true);

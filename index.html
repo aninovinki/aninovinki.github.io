@@ -21,13 +21,13 @@
   <link rel="dns-prefetch" href="https://shikimori.one">
   <link rel="dns-prefetch" href="https://desu.shikimori.io">
   <link rel="dns-prefetch" href="https://www.gstatic.com">
-  <link rel="modulepreload" href="js/app.js?v=111">
-  <link rel="modulepreload" href="js/constants.js?v=111">
-  <link rel="modulepreload" href="js/utils.js?v=111">
-  <link rel="modulepreload" href="js/storage.js?v=111">
-  <link rel="modulepreload" href="js/api.js?v=111">
-  <link rel="modulepreload" href="js/ui.js?v=111">
-  <link rel="modulepreload" href="js/auth.js?v=111">
+  <link rel="modulepreload" href="js/app.js?v=112">
+  <link rel="modulepreload" href="js/constants.js?v=112">
+  <link rel="modulepreload" href="js/utils.js?v=112">
+  <link rel="modulepreload" href="js/storage.js?v=112">
+  <link rel="modulepreload" href="js/api.js?v=112">
+  <link rel="modulepreload" href="js/ui.js?v=112">
+  <link rel="modulepreload" href="js/auth.js?v=112">
   <script>try{var r=document.documentElement,t=localStorage.getItem('aninovinki_theme_v1');if(t==='light'||t==='dark')r.dataset.theme=t;var p=JSON.parse(localStorage.getItem('aninovinki_profile_v1')||'null');if(p){if(p.accent&&/^[a-z]{3,16}$/.test(p.accent)&&p.accent!=='indigo')r.dataset.accent=p.accent;if(p.density==='list'||p.density==='grid')r.dataset.density=p.density;}}catch(e){}</script>
   <style>html[data-theme="dark"],html[data-theme="dark"] body{background:#0b0d13;color:#eef1f8}html[data-theme="light"],html[data-theme="light"] body{background:#f4f6fb;color:#111827}.skip{position:absolute;left:-9999px;top:0}[hidden]{display:none!important}svg{max-width:24px;max-height:24px}.search-box{width:0;opacity:0;overflow:hidden}</style>
   <link rel="stylesheet" href="css/styles.css?v=112">
@@ -193,6 +193,12 @@
         </button>
       </div>
 
+      <div class="view-switcher size-switcher" id="size-switcher" role="group" aria-label="Размер карточек">
+        <button type="button" class="view-btn size-btn" data-card-size="sm" aria-pressed="false" title="Мелкие карточки — больше тайтлов на экране">Мелкие</button>
+        <button type="button" class="view-btn size-btn active" data-card-size="md" aria-pressed="true" title="Средние карточки">Средние</button>
+        <button type="button" class="view-btn size-btn" data-card-size="lg" aria-pressed="false" title="Крупные карточки">Крупные</button>
+      </div>
+
       <div class="toolbar-actions" id="filters-controls">
         <button class="pill-btn filter-toggle-btn" id="filter-toggle" type="button" aria-expanded="false" aria-controls="filters-panel">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
@@ -296,6 +302,15 @@
   <section class="mylist-bar" id="mylist-bar" hidden>
     <div class="subtabs" id="list-subtabs" role="tablist" aria-label="Статусы просмотра"></div>
     <div class="mylist-io">
+      <button class="pill-btn tierlist-featured-btn" id="mylist-tierlist-btn" type="button" data-subtab="tierlist" aria-pressed="false" title="Составить тир-лист тайтлов и персонажей">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="4" rx="1"></rect>
+          <rect x="3" y="10" width="14" height="4" rx="1"></rect>
+          <rect x="3" y="16" width="10" height="4" rx="1"></rect>
+        </svg>
+        <span>Тир-лист</span>
+        <span class="tierlist-cnt" id="mylist-tierlist-cnt">0</span>
+      </button>
       <div id="mylist-transfer"></div>
       <input id="mylist-backup-file" type="file" accept=".json,application/json" hidden>
       <button class="pill-btn" id="mylist-share-btn" type="button" title="Поделиться вашим списком с друзьями">
@@ -1053,6 +1068,6 @@
 <!-- Всплывающие уведомления (toast) -->
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="js/app.js?v=111"></script>
+<script type="module" src="js/app.js?v=112"></script>
 </body>
 </html>

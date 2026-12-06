@@ -2,11 +2,11 @@ import {
   SHIKI_API, ANILIST_API, KITSU_API, PER_PAGE, CACHE_TTL, PLACEHOLDER_SVG,
   GENRES, MANGA_GENRES, AL_GENRE_RU, RU_STATUS, RU_FORMAT, RU_RATING, RU_ROLE, RU_RELATION,
   VIEWS, getViewsForMedia, isReadMedia,
-} from './constants.js?v=111';
+} from './constants.js?v=112';
 import {
   formatDate, formatDescription, formatSeasonStr, normalizeUrl,
   expandSearchCandidates, fuzzyTitleScore,
-} from './utils.js?v=111';
+} from './utils.js?v=112';
 
 const listCache = new Map();
 const detailCache = new Map();
@@ -172,6 +172,69 @@ const SHIKI_DETAIL_Q = `
       characterRoles {
         rolesEn
         character { id name russian poster { originalUrl main2xUrl mainUrl } }
+      }
+    }
+  }`;
+
+const SHIKI_REL_FIELDS = `
+  id
+  related {
+    relationKind
+    relationText
+    manga {
+      id
+      name
+      russian
+      kind
+      score
+      status
+      airedOn { year month day }
+      poster { originalUrl main2xUrl mainUrl }
+    }
+    anime {
+      id
+      name
+      russian
+      kind
+      score
+      season
+      status
+      airedOn { year month day }
+      poster { originalUrl main2xUrl mainUrl }
+    }
+  }`;
+
+const SHIKI_ANIME_REL_Q = `
+  query ($ids: String, $limit: Int) {
+    animes(ids: $ids, limit: $limit) { ${SHIKI_REL_FIELDS} }
+  }`;
+
+const SHIKI_MANGA_REL_Q = `
+  query ($ids: String, $limit: Int) {
+    mangas(ids: $ids, limit: $limit) { ${SHIKI_REL_FIELDS} }
+  }`;
+
+const AL_REL_ONLY_Q = `
+  query ($id: Int) {
+    Media(id: $id) {
+      id
+      relations {
+        edges {
+          relationType
+          node {
+            id
+            type
+            countryOfOrigin
+            title { romaji english native }
+            format
+            status
+            averageScore
+            season
+            seasonYear
+            startDate { year month day }
+            coverImage { extraLarge large }
+          }
+        }
       }
     }
   }`;
@@ -357,6 +420,69 @@ const SHIKI_MANGA_DETAIL_Q = `
       characterRoles {
         rolesEn
         character { id name russian poster { originalUrl main2xUrl mainUrl } }
+      }
+    }
+  }`;
+
+const SHIKI_REL_FIELDS = `
+  id
+  related {
+    relationKind
+    relationText
+    manga {
+      id
+      name
+      russian
+      kind
+      score
+      status
+      airedOn { year month day }
+      poster { originalUrl main2xUrl mainUrl }
+    }
+    anime {
+      id
+      name
+      russian
+      kind
+      score
+      season
+      status
+      airedOn { year month day }
+      poster { originalUrl main2xUrl mainUrl }
+    }
+  }`;
+
+const SHIKI_ANIME_REL_Q = `
+  query ($ids: String, $limit: Int) {
+    animes(ids: $ids, limit: $limit) { ${SHIKI_REL_FIELDS} }
+  }`;
+
+const SHIKI_MANGA_REL_Q = `
+  query ($ids: String, $limit: Int) {
+    mangas(ids: $ids, limit: $limit) { ${SHIKI_REL_FIELDS} }
+  }`;
+
+const AL_REL_ONLY_Q = `
+  query ($id: Int) {
+    Media(id: $id) {
+      id
+      relations {
+        edges {
+          relationType
+          node {
+            id
+            type
+            countryOfOrigin
+            title { romaji english native }
+            format
+            status
+            averageScore
+            season
+            seasonYear
+            startDate { year month day }
+            coverImage { extraLarge large }
+          }
+        }
       }
     }
   }`;
@@ -1490,6 +1616,104 @@ export async function hydrateShikiTitlesByIds(ids, signal, isRead = false) {
     : (data.animes || []).map(normalizeShikiCard);
 }
 
+const CORE_REL_KINDS = new Set(['prequel', 'sequel', 'parent_story', 'full_story', 'adaptation']);
+const RELATIVE_REL_KINDS = new Set(['prequel', 'sequel', 'parent_story', 'full_story']);
+const AL_CORE_REL_KINDS = new Set(['PREQUEL', 'SEQUEL', 'PARENT', 'SOURCE', 'ADAPTATION']);
+const AL_RELATIVE_REL_KINDS = new Set(['PREQUEL', 'SEQUEL', 'PARENT']);
+
+function relItemKey(r) {
+  return `${isReadMedia(r?.mediaType) ? 'm' : 'a'}:${r?.id}`;
+}
+
+async function expandShikiRelated(detail) {
+  const base = Array.isArray(detail?.related) ? detail.related : [];
+  if (!base.length) return base;
+  const selfIsRead = isReadMedia(detail.mediaType);
+  const selfKey = `${selfIsRead ? 'm' : 'a'}:${detail.id}`;
+  const byKey = new Map();
+  for (const r of base) {
+    const k = relItemKey(r);
+    if (k !== selfKey && !byKey.has(k)) byKey.set(k, r);
+  }
+  const visitedAnime = new Set(selfIsRead ? [] : [String(detail.id)]);
+  const visitedManga = new Set(selfIsRead ? [String(detail.id)] : []);
+  const rankKind = k => (k === 'prequel' || k === 'parent_story' || k === 'full_story' ? 0 : k === 'adaptation' ? 1 : 2);
+
+  try {
+    const timeoutSig = AbortSignal.timeout(5000);
+    for (let hop = 0; hop < 2; hop++) {
+      const candidates = [...byKey.values()]
+        .filter(r => CORE_REL_KINDS.has(r.relationKind))
+        .sort((a, b) => rankKind(a.relationKind) - rankKind(b.relationKind));
+      const animeIds = [];
+      const mangaIds = [];
+      for (const r of candidates) {
+        const isRead = isReadMedia(r.mediaType);
+        const idStr = String(r.id);
+        if (isRead) {
+          if (!visitedManga.has(idStr) && mangaIds.length < 2) {
+            visitedManga.add(idStr);
+            mangaIds.push(idStr);
+          }
+        } else if (!visitedAnime.has(idStr) && animeIds.length < 6) {
+          visitedAnime.add(idStr);
+          animeIds.push(idStr);
+        }
+      }
+      if (!animeIds.length && !mangaIds.length) break;
+      const reqs = [];
+      if (animeIds.length) {
+        reqs.push(gqlFetch(SHIKI_API, SHIKI_ANIME_REL_Q, { ids: animeIds.join(','), limit: animeIds.length }, timeoutSig));
+      }
+      if (mangaIds.length) {
+        reqs.push(gqlFetch(SHIKI_API, SHIKI_MANGA_REL_Q, { ids: mangaIds.join(','), limit: mangaIds.length }, timeoutSig));
+      }
+      const results = await Promise.allSettled(reqs);
+      for (const res of results) {
+        if (res.status !== 'fulfilled') continue;
+        const rows = [...(res.value?.animes || []), ...(res.value?.mangas || [])];
+        for (const row of rows) {
+          for (const rel of mapShikiRelatedList(row.related)) {
+            const k = relItemKey(rel);
+            if (k === selfKey || byKey.has(k)) continue;
+            byKey.set(k, RELATIVE_REL_KINDS.has(rel.relationKind) ? { ...rel, relationRu: 'Франшиза' } : rel);
+          }
+        }
+      }
+    }
+  } catch {}
+  return [...byKey.values()].sort((x, y) => x.sortDate - y.sortDate);
+}
+
+async function expandAlRelated(detail) {
+  const base = Array.isArray(detail?.related) ? detail.related : [];
+  if (!base.length) return base;
+  const selfIsRead = isReadMedia(detail.mediaType);
+  const selfKey = `${selfIsRead ? 'm' : 'a'}:${detail.id}`;
+  const byKey = new Map();
+  for (const r of base) {
+    const k = relItemKey(r);
+    if (k !== selfKey && !byKey.has(k)) byKey.set(k, r);
+  }
+  const parents = base.filter(r => AL_CORE_REL_KINDS.has(r.relationKind)).slice(0, 2);
+  if (!parents.length) return [...byKey.values()];
+  try {
+    const timeoutSig = AbortSignal.timeout(5000);
+    const results = await Promise.allSettled(
+      parents.map(p => gqlFetch(ANILIST_API, AL_REL_ONLY_Q, { id: Number(p.id) }, timeoutSig))
+    );
+    for (const res of results) {
+      if (res.status !== 'fulfilled' || !res.value?.Media?.relations?.edges) continue;
+      for (const rel of mapAlRelatedList(res.value.Media.relations.edges)) {
+        const k = relItemKey(rel);
+        if (k === selfKey || byKey.has(k)) continue;
+        byKey.set(k, AL_RELATIVE_REL_KINDS.has(rel.relationKind) ? { ...rel, relationRu: 'Франшиза' } : rel);
+      }
+    }
+  } catch {}
+  return [...byKey.values()].sort((x, y) => x.sortDate - y.sortDate);
+}
+
 export async function fetchAnimeDetail(source, id, signal, opts = {}) {
   const mediaType = opts.mediaType || 'anime';
   const isRead = isReadMedia(mediaType);
@@ -1505,6 +1729,7 @@ export async function fetchAnimeDetail(source, id, signal, opts = {}) {
       const raw = isRead ? data.mangas?.[0] : data.animes?.[0];
       if (!raw) throw new Error(isRead ? 'Тайтл не найден.' : 'Аниме не найдено.');
       detail = isRead ? normalizeShikiMangaDetail(raw) : normalizeShikiDetail(raw);
+      detail.related = await expandShikiRelated(detail);
     } else if (source === 'kitsu') {
       const ep = isRead ? 'manga' : 'anime';
       const res = await kitsuFetch(`/${ep}/${encodeURIComponent(id)}?include=genres`);
@@ -1515,6 +1740,7 @@ export async function fetchAnimeDetail(source, id, signal, opts = {}) {
       const data = await gqlFetch(ANILIST_API, isRead ? AL_MANGA_DETAIL_Q : AL_DETAIL_Q, vars);
       if (!data.Media) throw new Error(isRead ? 'Тайтл не найден.' : 'Аниме не найдено.');
       detail = isRead ? normalizeAlMangaDetail(data.Media) : normalizeAlDetail(data.Media);
+      detail.related = await expandAlRelated(detail);
     }
     cacheSet(detailCache, key, detail);
     return detail;

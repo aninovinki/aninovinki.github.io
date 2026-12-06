@@ -1,5 +1,5 @@
-import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=111';
-import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=111';
+import { LIST_STATUS_MAP, isReadMedia } from './constants.js?v=112';
+import { parseLibTitleUrl, safeImageUrl, isSaekanoPilot, progressCount, progressLimit } from './utils.js?v=112';
 
 const LIB_GENERIC_FORMATS = new Set(['AnimeLib', 'MangaLib', 'RanobeLib', '']);
 
@@ -596,6 +596,7 @@ const DEFAULT_PROFILE = {
   showRecent: true,
   accent: 'indigo',
   density: 'normal',
+  cardSize: 'md',
   profileCardSize: 'medium',
   updatedAt: 0,
 };
@@ -661,6 +662,7 @@ export function resetLocalAccountData() {
     avatarRect: null,
     accent: 'indigo',
     density: 'grid',
+    cardSize: 'md',
     profileCardSize: 'medium',
     showBanner: true,
     showStats: true,

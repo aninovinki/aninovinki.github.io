@@ -1,11 +1,11 @@
 import {
   PLACEHOLDER_SVG, LIST_STATUSES, LIST_STATUS_MAP, getStatusLabel, isReadMedia,
-} from './constants.js?v=111';
+} from './constants.js?v=112';
 import {
   esc, scoreClass, safeImageUrl, formatCountdown, formatLocalTime, formatDayMonth, canTrackEpisodes, episodeNotificationLabel, posterSources,
   weekdayMon, WEEKDAYS_RU, progressLimit, progressLimitLabel,
-} from './utils.js?v=111';
-import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey, getCustomLists } from './storage.js?v=111';
+} from './utils.js?v=112';
+import { getListEntry, getUserNote, getUserDate, isCharSavedForTier, tierCharacterKey, getCustomLists } from './storage.js?v=112';
 
 function posterAttributes({ src, fallback }) {
   return `src="${esc(src)}" data-image-fallback="poster"${fallback ? ` data-poster-fallback="${esc(fallback)}"` : ''}`;
@@ -91,7 +91,7 @@ export function renderTransferMenu() {
 }
 
 export function notificationButton(item, entry) {
-  if (!entry || !canTrackEpisodes(item) || ['completed', 'dropped'].includes(entry.listStatus)) return '';
+  if (!entry) return '';
   const on = entry.notifyEp !== false;
   const full = episodeNotificationLabel(on, item, false);
   const compact = episodeNotificationLabel(on, item, true);
@@ -908,6 +908,18 @@ export function renderModalFull(d) {
                     <span class="status-opt-label">${esc(isRead ? s.readLabel : s.label)}</span>
                     <span class="status-opt-check" aria-hidden="true">✓</span>
                   </button>`).join('')}
+                ${customLists.length ? `
+                  <div class="qpop-sep" aria-hidden="true"></div>
+                  <div class="qpop-sec-lbl">Мои категории</div>
+                  ${customLists.map(cl => {
+                    const active = cl.items.includes(d.key);
+                    return `
+                      <button type="button" class="status-opt status-opt-custom ${active ? 'is-selected' : ''}" role="option" aria-selected="${active}" data-m-custom-list="${esc(cl.id)}">
+                        <span class="status-dot st-custom" aria-hidden="true"></span>
+                        <span class="status-opt-label">${esc(cl.name)}</span>
+                        <span class="status-opt-check" aria-hidden="true">✓</span>
+                      </button>`;
+                  }).join('')}` : ''}
                 <button type="button" class="status-opt status-opt-clear" role="option" aria-selected="false" data-status-val="" ${listStatus ? '' : 'hidden'}>
                   <span class="status-opt-label">Убрать из списка</span>
                 </button>
@@ -939,23 +951,13 @@ export function renderModalFull(d) {
           <div class="tracker-hint" id="m-tracker-hint" ${showEpControls ? '' : 'hidden'}>
             ${isRead ? '«Главы» — ваш личный счётчик: сколько глав вы уже прочитали.' : '«Серии» — ваш личный счётчик: сколько серий этого аниме вы уже посмотрели.'}
           </div>
-          ${customLists.length ? `
-            <div class="m-custom-lists-row" id="m-custom-lists-row">
-              <span class="m-custom-lists-lbl">Мои списки:</span>
-              <div class="m-custom-lists-pills">
-                ${customLists.map(cl => {
-                  const active = cl.items.includes(d.key);
-                  return `<button type="button" class="mini-pill-btn m-custom-list-pill ${active ? 'is-active' : ''}" data-m-custom-list="${esc(cl.id)}" aria-pressed="${active}"><span>${esc(cl.name)}</span><span aria-hidden="true">${active ? '✓' : '+'}</span></button>`;
-                }).join('')}
-              </div>
-            </div>` : ''}
           <div class="tracker-personal" id="m-personal-wrap">
             <div class="personal-date-row" id="m-date-wrap">
               <label class="personal-lbl" for="m-watch-date">${isRead ? 'Дата прочтения:' : 'Дата просмотра:'}</label>
               <input type="date" class="personal-date-input" id="m-watch-date" value="${esc(getUserDate(d.key))}">
               <button type="button" class="mini-pill-btn" id="m-date-today">Сегодня</button>
               <button type="button" class="mini-pill-btn" id="m-date-clear" ${getUserDate(d.key) ? '' : 'hidden'}>Сбросить</button>
-              ${canTrackEpisodes(d) ? `<button type="button" class="mini-pill-btn ep-notify-btn ${entry?.notifyEp === false ? 'is-muted' : 'is-on'}" id="m-ep-notify" aria-pressed="${entry?.notifyEp !== false}" ${!listStatus || ['completed', 'dropped'].includes(listStatus) ? 'hidden' : ''}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg><span class="ep-notify-lbl">${esc(episodeNotificationLabel(entry?.notifyEp !== false, d, false))}</span></button>` : ''}
+              <button type="button" class="mini-pill-btn ep-notify-btn ${entry?.notifyEp === false ? 'is-muted' : 'is-on'}" id="m-ep-notify" aria-pressed="${entry?.notifyEp !== false}" ${!listStatus ? 'hidden' : ''}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg><span class="ep-notify-lbl">${esc(episodeNotificationLabel(entry?.notifyEp !== false, d, false))}</span></button>
             </div>
             <textarea class="personal-note-input" id="m-user-note" rows="2" maxlength="1000" placeholder="Личный комментарий или мнение о тайтле (сохраняется всегда, видно только вам)…">${esc(getUserNote(d.key))}</textarea>
           </div>
